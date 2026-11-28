@@ -325,7 +325,7 @@ test('geri bildiriş: qəbul əhvalı qaldırır, yenidən et iradla yeni varian
 });
 
 test('komanda tapşırığı: bölünür, hissələr paralel gedir, rəhbər birləşdirir', async () => {
-  const dir = await tmp(); const s = await startServer(dir);
+  const dir = await tmp(); const s = await startServer(dir); let stopped = false;
   try {
     const done = waitEvent(s.base, ev => ev.type === 'team' && (ev.phase === 'done' || ev.phase === 'error'), 60000);
     const r = await post(s.base, '/api/team', { text: 'Yay kampaniyası üçün Instagram post və slogan' }).then(r => r.json());
@@ -347,5 +347,15 @@ test('komanda tapşırığı: bölünür, hissələr paralel gedir, rəhbər bir
     assert.ok(ev2.parts.find(p => p.agentId === part.agentId).file !== part.file, 'yekunda yenilənmiş hissə');
     const teams = await fetch(s.base + '/api/teams').then(r => r.json());
     assert.equal(teams[0].file, ev2.file);
-  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+    stopped = true; await s.stop();
+    // server yenidən açılır: komanda işi paneldə qalır
+    const s2 = await startServer(dir);
+    try {
+      const back = await fetch(s2.base + '/api/teams').then(r => r.json());
+      assert.equal(back[0].id, r.teamId);
+      assert.equal(back[0].status, 'done');
+      assert.equal(back[0].file, ev2.file);
+      assert.ok(back[0].parts.length >= 2 && back[0].parts.every(p => p.status === 'done'));
+    } finally { await s2.stop(); }
+  } finally { if (!stopped) await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });

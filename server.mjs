@@ -456,6 +456,19 @@ async function giveFeedback(file, verdict, note = '') {
 // kompüterində görülür, sonra CMO (yoxdursa Layihə meneceri) nəticələri birləşdirir. Kimə nə düşəcəyini
 // marşrutlaşdırma (Rəhbərin qiymətlərindən öyrənilən) təklif edir.
 const teams = new Map();
+// Server yenidən açılanda komanda işləri diskdəki iş izindən (isler.jsonl) bərpa olunur, panel boş qalmasın.
+{
+  const byTeam = new Map();
+  for (const m of taskMeta.values()) if (m.team) byTeam.set(m.team, [...(byTeam.get(m.team) || []), m]);
+  for (const [id, all] of [...byTeam].sort((a, b) => a[1][0].at - b[1][0].at)) {
+    all.sort((a, b) => a.at - b.at);
+    const merge = all.filter(m => m.merge).at(-1), latest = new Map();
+    for (const m of all) if (!m.merge) latest.set(m.agentId, m);
+    const parts = [...latest.values()].map(m => ({ agentId: m.agentId, task: m.text, status: existsSync(path.join(OUT, m.file)) ? 'done' : 'error', file: m.file }));
+    teams.set(id, { id, text: merge?.text || all[0].text, lead: merge?.agentId || null, status: merge ? 'done' : 'error',
+      error: merge ? undefined : 'Server yenidən başlayanda iş yarımçıq qaldı', parts, file: merge?.file || null, at: all[0].at });
+  }
+}
 const TEAM_MAX = Math.min(5, Math.max(2, +process.env.TEAM_MAX || 4));
 const leadOf = () => ['cmo', 'pm', 'marketer'].find(isHired) || staff.hired[0];
 
