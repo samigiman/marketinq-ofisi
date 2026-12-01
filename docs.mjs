@@ -68,7 +68,7 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       p.on('error', () => finish(null)); p.on('close', () => finish(null));
     });
   }
-  async function find(task, { env, signal, timeoutMs = 4 * 60 * 1000, onStatus = () => {} } = {}) {
+  async function find(task, { env, signal, timeoutMs = 4 * 60 * 1000, onStatus = () => {}, onResult = () => {} } = {}) {
     if (mock()) return `**Nümunə material (demo)**\n- Brend təqdimatı (Drive): rənglər, ton, loqo qaydaları.\n- Instagram şablonları (Canva): 3 post şablonu.`;
     await mkdir(cwd, { recursive: true });
     const deny = await discoverDeny(env);
@@ -95,6 +95,7 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       p.on('error', e => { clearTimeout(timer); reject(e); });
       p.on('close', () => {
         clearTimeout(timer); signal?.removeEventListener('abort', stop);
+        if (final) onResult(final);
         if (signal?.aborted) return reject(new Error('Dayandırıldı'));
         if (!final || final.is_error) return reject(new Error(final?.result || err.trim().split('\n').pop() || 'Arxivdən cavab gəlmədi'));
         resolve(String(final.result || '').trim().slice(0, 9000));

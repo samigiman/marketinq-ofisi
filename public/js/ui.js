@@ -4,12 +4,13 @@ import { STAGE } from './office.js';
 import { AGENTS, STATUS, byId, setSelectedAgent, topColor } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
-import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog } from './util.js';
+import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd } from './util.js';
 import { TEAM, DEPTS, PERSONAS, PIPE, WORLD } from '../team.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 
 const $ = id => document.getElementById(id);
+const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət']];
 const mobile = () => matchMedia('(max-width:900px)').matches;
 
 /* ---------------- lent və bildiriş ---------------- */
@@ -42,6 +43,7 @@ $('hud-l').innerHTML = `<div class="brand"><b>${esc(WORLD.company)}</b><span>${e
 $('hud-r').innerHTML = `
   <button class="iconbtn desk-only" id="btnCam" title="Kamera bucağı" aria-label="Kamera bucağı">${icon('video')}</button>
   <button class="iconbtn on desk-only" id="btnNames" title="Adları göstər" aria-label="Adları göstər" aria-pressed="true">${icon('tag')}</button>
+  <button class="iconbtn" id="btnCenter" title="Komanda Mərkəzi: indi nə gedir, xərc, xətalar, hadisələr" aria-label="Komanda Mərkəzi">${icon('gauge')}</button>
   <button class="iconbtn" id="btnBook" title="Ofisin kitabı (?)" aria-label="Ofisin kitabı">${icon('book')}</button>`;
 $('dock').innerHTML = `
   <button id="dTeam" type="button" aria-pressed="false" title="Komanda">${icon('users')}<span class="dl">Komanda</span></button>
@@ -128,7 +130,7 @@ export const followState = () => follow;
 export const stopFollow = () => { follow = false; };
 
 function renderOffice() {
-  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="campSec"></section>
+  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Ofis jurnalı</h3><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
@@ -136,6 +138,7 @@ function renderOffice() {
     <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section></div>`;
   loadBook(); loadShared(); renderTeams(); loadTrail();
   $('rX').onclick = () => setRight(false);
+  $('rCenter').onclick = e => openCenter(e.currentTarget);
   renderCampaign();
 }
 
@@ -266,7 +269,7 @@ async function sendChat(a, text) {
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ agentId: a.id, message: text, history: msgs.slice(0, -1).slice(-10), activity: activityOf(a) }) });
-    if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error || 'Cavab gəlmədi');
+    if (!r.ok || !r.body) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'Cavab gəlmədi'), { limit: r.status === 429 });
     const rd = r.body.getReader(), dec = new TextDecoder();
     for (;;) {
       const { value, done } = await rd.read(); if (done) break;
@@ -276,7 +279,12 @@ async function sendChat(a, text) {
       const clean = reply.replace(/\*[^*]*\*/g, '').trim();
       if (clean) a.say(clean.length > 70 ? '…' + clean.slice(-68) : clean);
     }
-  } catch (e) { reply = `Xəta: ${e.message}`; }
+  } catch (e) {
+    if (e.limit) { // limit və ya növbə dolub (429): söhbət tarixçəsinə xəta yazılmır, səbəb bildirişdə göstərilir
+      busyChat.delete(a.id); a.speaking = false; msgs.pop(); saveChats(); if (isOpen()) renderChat(a); toast(e.message); return;
+    }
+    reply = `Xəta: ${e.message}`;
+  }
   busyChat.delete(a.id); a.speaking = false;
   reply = reply.trim() || '…';
   msgs.push({ role: 'them', text: reply }); if (msgs.length > 40) msgs.splice(0, msgs.length - 40); saveChats();
@@ -442,6 +450,15 @@ document.body.insertAdjacentHTML('beforeend', `
       <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div>
       <p class="acts"><button type="button" class="btn" data-close>Ləğv et</button><button class="btn primary" type="submit">Başlat</button></p></form></dialog>
   <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Hazır işlər</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="bd outs" id="outItems"></div></dialog>
+  <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">Komanda Mərkəzi</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="Yenilə" title="Yenilə">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+    <div class="bd cc">
+      <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">Hazırda</h3><div id="ccNow"><div class="empty">Yüklənir…</div></div></section>
+      <section aria-labelledby="ccCostH"><h3 class="lab" id="ccCostH">Xərc</h3><div id="ccCost"><div class="empty">Yüklənir…</div></div></section>
+      <section class="wide" aria-labelledby="ccErrH"><h3 class="lab" id="ccErrH">Problemlər</h3><div id="ccErr"><div class="empty">Yüklənir…</div></div></section>
+      <section class="wide" aria-labelledby="ccLogH"><h3 class="lab" id="ccLogH">Zaman xətti</h3>
+        <div class="cc-chips" role="group" aria-label="Hadisə növü">${CC_TYPES.map(([k, t]) => `<button type="button" data-cct="${k}" aria-pressed="${k === ''}">${t}</button>`).join('')}</div>
+        <div id="ccLog"><div class="empty">Yüklənir…</div></div></section>
+    </div></dialog>
   <dialog class="dlg" id="pcDlg" aria-labelledby="pcH"><div class="hd"><h3 id="pcH">Kompüter</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <div class="bd"><div class="ftree files" id="pcTree"></div><div class="view" id="pcView" tabindex="0" role="region" aria-label="Fayl"></div><div class="term" id="pcDlgTerm" tabindex="0" role="log" aria-label="Terminal"></div></div></dialog>`);
 document.querySelectorAll('dialog.dlg').forEach(initDialog);
@@ -490,6 +507,105 @@ $('btnOut').onclick = async e => {
       : '<div class="empty">Hələ hazır iş yoxdur. Kiməsə tapşırıq verin və ya kampaniya başladın.</div>';
   } catch { box.innerHTML = '<div class="empty">Siyahı açılmadı.</div>'; }
 };
+/* ---------------- Komanda Mərkəzi: indi nə gedir, nə qədər xərcləndi, nə pozuldu, nə baş verdi ----------------
+   Məlumat yalnız oxunur: /api/center və /api/log. Açıq olanda canlı hadisələrdən (500 ms gecikmə ilə) və hər 10 san-dən təzələnir. */
+const SRC = { task: 'Tapşırıqlar', chat: 'Söhbət', social: 'Ulduzgram', plan: 'Komanda planı', docs: 'Ortaq qovluq' };
+const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir' };
+const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı' };
+const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz' };
+const nameOf = id => byId(id)?.def.name || (id ? String(id) : '');
+let ccType = '', ccSeq = 0, ccSoonT = null, ccPoll = null, ccTick = null, ccPrev = null;
+const ccOpen = () => $('ccDlg').open;
+const dayMs = d => { const [y, m, dd] = String(d).split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
+
+function evPhrase(e) {
+  const M = {
+    job: { start: 'tapşırığa başladı', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
+    team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: e.again ? 'yekunu yenidən birləşdirir' : 'hissələri birləşdirir', done: e.again ? 'yekunu yenilədi' : 'işi hazırdır', error: 'işi alınmadı' },
+    campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', error: 'dayandı' },
+    staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı' },
+  };
+  if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
+  if (e.type === 'chat') return 'sizdən mesaj aldı';
+  return M[e.type]?.[e.phase] || [e.type, e.phase].filter(Boolean).join(' ');
+}
+const evRow = e => `<li class="cc-ev${e.error ? ' bad' : ''}"><time datetime="${new Date(e.t).toISOString()}">${hm(e.t)}</time>
+  <span class="cc-b"><b>${esc(nameOf(e.agentId) || WHO[e.type] || 'Ofis')}</b> ${esc(evPhrase(e))}${e.text ? ` <span class="muted">“${esc(e.text)}”</span>` : ''}${e.error ? ` <span class="cc-errtx">${esc(e.error)}</span>` : ''}</span>
+  ${e.file ? fileLink(e.file, e.text || 'Nəticə', 'bax') : ''}</li>`;
+
+function ccNow(c) {
+  const q = c.queue || {}, qs = (x, name) => `<div class="cc-stat"><span class="small muted">${name}</span><b>${x.running} işləyir</b><span class="small muted">${x.waiting} gözləyir${x.max ? ` · eyni anda ən çox ${x.max}` : ''}</span></div>`;
+  const run = c.running || [], tm = c.teams || [];
+  $('ccNow').innerHTML = `<div class="cc-stats">${qs(q.work || { running: 0, waiting: 0 }, 'İş növbəsi')}${qs(q.social || { running: 0, waiting: 0 }, 'Sosial növbə')}
+      <div class="cc-stat"><span class="small muted">Heyət</span><b>${c.staff.busy} məşğul</b><span class="small muted">${c.staff.hired} nəfərdən</span></div></div>
+    ${run.length ? `<ul class="cc-list">${run.map(j => `<li><span class="cc-b"><b>${esc(nameOf(j.agentId))}</b> <span class="muted">${esc(j.text)}</span></span>${j.since ? `<span class="mono small" data-since="${j.since}">${dur(Date.now() - j.since)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="empty cc-gap">Hazırda işləyən tapşırıq yoxdur.</p>'}
+    ${tm.map(t => `<div class="cc-team"><div class="cc-th"><b>${esc(t.text)}</b><span class="chip">${TST[t.status] || esc(t.status)}</span></div>
+      <div class="cc-parts"><span class="small muted">${esc(nameOf(t.lead))}:</span>${(t.parts || []).map(p => `<span class="chip st-${esc(p.status)}">${esc(nameOf(p.agentId))} · ${PST[p.status] || esc(p.status)}</span>`).join('') || '<span class="small muted">plan hazırlanır</span>'}</div></div>`).join('')}`;
+}
+
+function ccBar(label, used, lim, env, hitMsg) {
+  const on = lim > 0, pct = on ? Math.min(100, used / lim * 100) : 0, hit = on && used >= lim, warn = on && !hit && pct >= 80;
+  return `<div class="cc-meter${hit ? ' hit' : warn ? ' warn' : ''}"><div class="cc-mh"><b>${label}</b><span class="mono">${usd(used)}${on ? ` / ${usd(lim)}` : ''}</span></div>
+    ${on ? `<div class="cc-bar" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${Math.min(used, lim)}" aria-valuetext="${usd(used)} / ${usd(lim)}"><i style="width:${pct}%"></i></div>` : ''}
+    <p class="small ${hit ? 'cc-hit' : 'muted'}">${hit ? hitMsg : on ? `Gündəlik limitin ${Math.round(pct)}%-i işlənib.` : `Limit söndürülüb (${env}).`}</p></div>`;
+}
+function ccCost(c) {
+  const { used, limits, today, recent } = c.cost, demo = live.mode !== 'live';
+  const spent = today.total || today.calls || recent.some(d => d.total || d.calls);
+  if (demo && !spent) { $('ccCost').innerHTML = `<p class="cc-demo">Demo rejimində xərc qeyd olunmur: model çağırılmır. Canlı rejimdə burada bu günkü xərc, limitlər və son 7 gün görünəcək.</p>`; return; }
+  const ag = Object.entries(today.byAgent || {}), so = Object.entries(today.bySource || {});
+  const tbl = (head, rows) => rows.length ? `<table class="cc-tbl"><thead><tr><th scope="col">${head}</th><th scope="col">Xərc</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${usd(v)}</td></tr>`).join('')}</tbody></table>` : '';
+  const max = Math.max(...recent.map(d => d.total), 0), today0 = dayKey(Date.now());
+  $('ccCost').innerHTML = `${ccBar('İş xərci, bu gün', used.work, limits.work, 'COST_DAILY_USD', 'Limit dolub: yeni işlər qəbul olunmur.')}
+    ${ccBar('Ulduzgram kvotası, bu gün', used.social, limits.social, 'SOCIAL_BUDGET_USD', 'Limit dolub: Ulduzgram yeni sorğu göndərmir, şablon mətnə keçir.')}
+    <p class="small cc-gap">Bu gün cəmi <b>${usd(today.total)}</b>, ${today.calls} çağırış.${today.unknown > 0 ? ` ${today.unknown} çağırış üçün qiymət məlumatı gəlməyib: onlar məbləğə və limitə daxil deyil.` : ''}</p>
+    <div class="cc-two">${tbl('İşçi', ag.slice(0, 6).map(([k, v]) => [nameOf(k), v]))}${tbl('Mənbə', so.map(([k, v]) => [SRC[k] || k, v]))}</div>
+    ${recent.length ? `<h4 class="cc-sub">Son 7 gün, yalnız qeydi olan günlər</h4><ul class="cc-days">${recent.slice().reverse().map(d => `<li><span>${d.day === today0 ? 'Bu gün' : dayLabel(dayMs(d.day)).slice(0, 5)}</span><span class="cc-spark" aria-hidden="true"><i style="width:${max ? Math.max(d.total ? 2 : 0, d.total / max * 100) : 0}%"></i></span><span class="mono">${usd(d.total)}</span><span class="small muted">${d.calls} çağ.</span></li>`).join('')}</ul>` : ''}`;
+}
+function ccErr(c) {
+  const list = c.errors || [], now = Date.now();
+  $('ccErr').innerHTML = list.length ? `<ul class="cc-list">${list.map(e => `<li class="bad"><span class="cc-b"><b>${esc(nameOf(e.agentId) || WHO[e.type] || 'Ofis')}</b> ${esc(evPhrase(e))}${e.text ? ` <span class="muted">“${esc(e.text)}”</span>` : ''}<br><span class="cc-errtx">${esc(e.error)}</span></span><span class="mono small muted">${dayKey(e.t) === dayKey(now) ? '' : dayLabel(e.t, now).slice(0, 5) + ' '}${hm(e.t)}</span></li>`).join('')}</ul>`
+    : '<p class="empty">Qeydə alınmış xəta yoxdur.</p>';
+}
+function ccTimeline(list) {
+  if (!list.length) { $('ccLog').innerHTML = `<p class="empty cc-gap">${ccType ? 'Bu növdə hadisə yoxdur.' : 'Hələ hadisə yoxdur. Tapşırıq verin, burada görünəcək.'}</p>`; return; }
+  let html = '', day = '', now = Date.now();
+  for (const e of list.slice().reverse()) {
+    const k = dayKey(e.t); if (k !== day) { day = k; html += `<li class="cc-day">${dayLabel(e.t, now)}</li>`; }
+    html += evRow(e);
+  }
+  $('ccLog').innerHTML = `<ol class="cc-tl">${html}</ol>`;
+}
+async function ccLoad() {
+  const seq = ++ccSeq;
+  if (!live.on) { for (const id of ['ccNow', 'ccCost', 'ccErr', 'ccLog']) $(id).innerHTML = '<div class="empty">Server qoşulu deyil. Mərkəz server işləyəndə dolur.</div>'; return; }
+  const get = u => fetch(u, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+  const [c, l] = await Promise.all([get('/api/center').catch(() => null), get(`/api/log?limit=40${ccType ? '&type=' + ccType : ''}`).catch(() => null)]);
+  if (seq !== ccSeq || !ccOpen()) return;
+  if (c) { ccNow(c); ccCost(c); ccErr(c); $('ccAt').textContent = 'Yeniləndi ' + hm(c.at); }
+  else if (!ccPrev) for (const id of ['ccNow', 'ccCost', 'ccErr']) $(id).innerHTML = '<div class="empty">Yüklənmədi. Yenilə düyməsini basın.</div>';
+  if (l) ccTimeline(l); else if (!ccPrev) $('ccLog').innerHTML = '<div class="empty">Yüklənmədi.</div>';
+  ccPrev = ccPrev || !!(c || l);
+}
+const ccSoon = () => { if (!ccOpen()) return; clearTimeout(ccSoonT); ccSoonT = setTimeout(ccLoad, 500); };
+function openCenter(opener = document.activeElement) {
+  ccPrev = null; ccType = '';
+  $('ccDlg').querySelectorAll('[data-cct]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cct === ''));
+  for (const id of ['ccNow', 'ccCost', 'ccErr', 'ccLog']) $(id).innerHTML = '<div class="empty">Yüklənir…</div>';
+  openDialog($('ccDlg'), opener);
+  ccLoad(); clearInterval(ccPoll); clearInterval(ccTick);
+  ccPoll = setInterval(ccLoad, 10000);
+  ccTick = setInterval(() => $('ccNow').querySelectorAll('[data-since]').forEach(el => { el.textContent = dur(Date.now() - +el.dataset.since); }), 1000);
+}
+$('ccDlg').addEventListener('dlgclose', () => { clearInterval(ccPoll); clearInterval(ccTick); clearTimeout(ccSoonT); ccSeq++; });
+$('ccRef').onclick = () => ccLoad();
+$('ccDlg').querySelectorAll('[data-cct]').forEach(b => (b.onclick = () => {
+  ccType = b.dataset.cct;
+  $('ccDlg').querySelectorAll('[data-cct]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  ccLoad();
+}));
+$('btnCenter').onclick = e => openCenter(e.currentTarget);
+for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
 $('btnBook').onclick = e => openBook('xos', e.currentTarget);
 $('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
 $('btnNames').onclick = e => { const off = document.body.classList.toggle('hide-names'); e.currentTarget.classList.toggle('on', !off); e.currentTarget.setAttribute('aria-pressed', !off); };

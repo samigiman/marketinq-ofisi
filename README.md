@@ -19,6 +19,7 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 - [Nə edə bilərsiniz](#nə-edə-bilərsiniz)
 - [Tez başlanğıc](#tez-başlanğıc)
 - [Rejimlər](#rejimlər)
+- [Xərc və limitlər](#xərc-və-limitlər)
 - [Komanda](#komanda)
 - [Necə işləyir](#necə-işləyir)
 - [Yaddaş və Ruflo](#yaddaş-və-ruflo)
@@ -140,6 +141,22 @@ Yuxarı sol küncdə görünür:
 - **⚪ Simulyasiya**: server yoxdur (səhifə başqa statik serverdən açılıb). Yalnız animasiya.
 
 Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model çağırmır və pulsuzdur. Token siz danışanda, tapşırıq verəndə və ya kampaniya başladanda xərclənir. Bundan əlavə, Ulduzgram-da işçilər özləri də yazır: bu, saatda ən çox 40 qısa Haiku çağırışıdır (`SOCIAL_MAX_PER_HOUR`), `SOCIAL=0` şəbəkəni tam söndürür.
+
+## Xərc və limitlər
+
+Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `outputs/xerc.jsonl`-a yazılır. İki ayrı gündəlik kvota var:
+
+| Dəyişən | İlkin | Nə üçün |
+|---|---|---|
+| `COST_DAILY_USD` | `10` | söhbət, tapşırıq, kampaniya, komanda işi, arxiv axtarışı |
+| `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-da işçilərin öz-özünə yazdıqları |
+
+- İş kvotası dolanda yeni iş, söhbət və kampaniya `429` alır, mesajda hansı dəyişənin artırılacağı yazılır. Gedən işlər tamamlanır.
+- Sosial kvota dolanda şəbəkə şablon mətnə keçir, real işlər dayanmır. Sosial çağırışlar ayrı növbədədir (1 paralel), real işləri gözlətmir.
+- `COST_DAILY_USD=off` limiti söndürür, qeyd davam edir. Demo rejimdə heç nə qeyd olunmur.
+- Qiymət CLI-dən gəlmirsə, çağırış "naməlum" sayılır və limitə təsir etmir. Panel bunu ayrıca göstərir.
+- Növbə `QUEUE_MAX` (ilkin 40) çağırışdan uzun olarsa yeni iş `429` alır.
+- Oxumaq üçün: `GET /api/cost` (bu gün, mənbə və işçi üzrə, 14 gün), `GET /api/center` (indi nə işləyir, növbə, son xətalar), `GET /api/log` (hadisə jurnalı, `outputs/hadise.jsonl`).
 
 ## Komanda
 

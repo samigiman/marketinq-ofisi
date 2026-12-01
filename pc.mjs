@@ -102,7 +102,8 @@ export function createComputers({ team, projectRoot, emit }) {
     });
   }
 
-  async function runClaudePc(id, { model, system, prompt, onDelta, env, timeoutMs, signal, web }) {
+  async function runClaudePc(id, opts) {
+    const { model, system, prompt, onDelta, env, timeoutMs, signal, web } = opts;
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--restricted', '--tools', `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', claudeSettings(id),
       ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
@@ -121,6 +122,7 @@ export function createComputers({ team, projectRoot, emit }) {
         } else if (ev.type === 'result') final = ev;
       },
     });
+    if (final) opts.onResult?.(final);
     if (final?.is_error) throw new Error(final.result || 'Claude xətası');
     const text = (final?.result || '').trim();
     if (!text) throw new Error(err.trim().split('\n').pop() || 'Boş cavab');
