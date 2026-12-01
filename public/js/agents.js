@@ -7,7 +7,8 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath } from './nav.js';
 import { SEATS, POIS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE } from './office.js';
 import { PI, rand, pick, lerp, clamp, wrapA, hash, esc, clockStr, hooks, fileLink, shuffle } from './util.js';
-import { TEAM, DEPTS, PERSONAS } from '../team.js';
+import { TEAM, DEPTS, PERSONAS, WORLD } from '../team.js';
+import { az } from '../naming.js';
 import { buildCute } from './cute.js';
 
 export const STATUS = {
@@ -101,7 +102,7 @@ export class Agent {
     const g = this.group = new THREE.Group(); scene.add(g);
     const parts = buildCute(this.def, this.color);
     g.add(parts.root);
-    Object.assign(this, { legL: parts.legL, legR: parts.legR, armL: parts.armL, armR: parts.armR, head: parts.head, eyes: parts.eyes, mouth: parts.mouth });
+    Object.assign(this, { legL: parts.legL, legR: parts.legR, kneeL: parts.kneeL, kneeR: parts.kneeR, armL: parts.armL, armR: parts.armR, head: parts.head, eyes: parts.eyes, mouth: parts.mouth });
     this.body = parts.root;
     this.shMeshes = []; parts.root.traverse(o => { if (o.isMesh) this.shMeshes.push(o); }); this.shadowOn = true;
     const hb = new THREE.Mesh(hitGeo, hitMat); hb.position.y = 0.9; hb.userData.agent = this; g.add(hb); hitboxes.push(hb);
@@ -243,11 +244,17 @@ export class Agent {
     const bob = walking ? Math.abs(Math.cos(this.walkPhase)) * 0.035 : 0;
     this.rot += wrapA(this.targetRot - this.rot) * Math.min(1, dt * 9);
     this.group.rotation.y = this.rot;
-    if (this.faceBoss && !walking) {
-      const tgt = Math.atan2(camera.position.x - this.pos.x, camera.position.z - this.pos.z);
-      this.targetRot = this.rot + wrapA(tgt - this.rot) * 0.6;
+    // kimə baxır: Rəhbər (kamera, ui.js faceBoss) və ya söhbət yoldaşı (lookAt). Oturan adam stulda fırlanmır, yalnız başını çevirir.
+    let lookYaw = null;
+    const lk = this.faceBoss ? camera.position : this.lookAt;
+    if (lk && !walking) {
+      const tgt = Math.atan2(lk.x - this.pos.x, lk.z - this.pos.z);
+      if (s > 0.5 || this.headOnly) lookYaw = clamp(wrapA(tgt - this.rot), -0.9, 0.9);
+      else this.targetRot = this.rot + wrapA(tgt - this.rot) * 0.6;
     }
-    this.legL.rotation.x = lerp(sw, -1.45, s); this.legR.rotation.x = lerp(-sw, -1.45, s);
+    // ayaqlar: oturanda bud irəli (oturacağın üstü), baldır dizdən aşağı; yeriyəndə arxaya gedən ayaq dizdən bükülür
+    this.legL.rotation.x = lerp(sw, -1.5, s); this.legR.rotation.x = lerp(-sw, -1.5, s);
+    this.kneeL.rotation.x = lerp(walking ? Math.max(0, sw) * 1.1 : 0, 1.5, s); this.kneeR.rotation.x = lerp(walking ? Math.max(0, -sw) * 1.1 : 0, 1.5, s);
     // yumru fiqurun ombası alçaqdır: oturacağa uyğunlaşdırırıq
     this.group.position.set(this.pos.x, (this.sitDrop + 0.22) * s + bob, this.pos.z);
 
@@ -270,12 +277,14 @@ export class Agent {
     if (slump && !walking) { hx += 0.14 * slump; aL += 0.1 * slump; aR += 0.1 * slump; }
     this.lean = (this.lean || 0) + ((slump > 0 && !walking ? 0.07 : 0) - (this.lean || 0)) * Math.min(1, dt * 4);
     this.body.rotation.x = this.lean;
+    if (lookYaw != null) hy = lookYaw;
     if (this.waveT > 0) { this.waveT -= dt; aR = -2.8 + Math.sin(this.t * 12) * 0.2; zR = -0.3; }
     this.blinkT = (this.blinkT ?? rand(1, 4)) - dt;
     let ey = 1; if (this.blinkT < 0 && !calmMotion) { ey = 0.1; if (this.blinkT < -0.12) this.blinkT = rand(2.5, 6); }
     const kk = Math.min(1, dt * 22);
     for (const e of this.eyes) e.scale.y += (ey - e.scale.y) * kk;
-    const talking = this.speaking || (this.anim === 'talk' && !walking);
+    if (this.mouthT > 0) this.mouthT -= dt; // ofis söhbətində replika deyir (ui.js-in speaking bayrağına toxunmur)
+    const talking = this.speaking || this.mouthT > 0 || (this.anim === 'talk' && !walking);
     this.mouth.scale.set(1, talking ? 1 + Math.abs(Math.sin(this.t * 12)) * 2.5 : 1, 1);
     this.mouth.rotation.z = this.moodV < 0.45 && !talking ? 0 : Math.PI; // pis əhvalda qaşqabaq
     const k = Math.min(1, dt * 10);
@@ -393,3 +402,110 @@ export function selectNext(dir = 1) {
   hooks.select(n, true); return n;
 }
 export { DEPTS };
+
+/* ---------------- ofis söhbətləri ----------------
+   Server SSE ilə { type: 'talk', talkId, a, b, topic, lines: [{ who, text }] } göndərir (main.js: live.sub('talk', playTalk)).
+   İkisi də boşdursa `a` `b`-nin yanına gedir (uzaqdadırlarsa ortadakı açıq fasilə yerində görüşürlər), üz-üzə dayanıb replikaları
+   növbə ilə deyirlər (hər biri 2.5-4.5 san), sonra işə qayıdırlar. Biri tapşırıqdadırsa masasında qalır, başını çevirir, balon yenə görünür.
+   Hərəkət azaldılıbsa heç kim yerimir, yalnız balonlar. Eyni anda ən çox 2 söhbət. Aralarda kiçik yerli söhbətlər (SMALL) ofisi canlı saxlayır.
+   Sınaq üçün: window.playTalk(ev). */
+const TALKS = new Map(); // talkId → söhbət
+const TALK_QUEUE = [];   // gözləyən server söhbətləri (ən çox 3)
+const MAX_TALKS = 2;
+const inTalk = a => [...TALKS.values()].some(t => t.who.includes(a));
+const canWalk = a => a.hired && a.mode === 'free' && !a.speaking;
+const lineSec = t => clamp(2.5 + String(t).length * 0.035, 2.5, 4.5);
+export function playTalk(ev) {
+  const A = byId(ev?.a), B = byId(ev?.b);
+  const who = w => (w === 'A' ? ev.a : w === 'B' ? ev.b : w); // modelin A/B forması da qəbul olunur
+  const lines = (Array.isArray(ev?.lines) ? ev.lines : []).map(l => l && { ...l, who: who(l.who) }).filter(l => l && typeof l.text === 'string' && l.text.trim() && (l.who === ev.a || l.who === ev.b)).slice(0, 6);
+  if (!A || !B || A === B || !A.hired || !B.hired || !lines.length) return false;
+  if (TALKS.size >= MAX_TALKS || inTalk(A) || inTalk(B)) {
+    if (!ev.local && TALK_QUEUE.length < 3 && !TALK_QUEUE.some(q => q.talkId === ev.talkId)) TALK_QUEUE.push(ev);
+    return false;
+  }
+  const T = { id: ev.talkId || 'loc' + Math.random().toString(36).slice(2, 8), who: [A, B], done: false };
+  TALKS.set(T.id, T);
+  runTalk(T, A, B, lines).catch(e => { if (e !== CANCEL) console.error(e); }).finally(() => {
+    T.done = true; TALKS.delete(T.id);
+    for (const x of T.who) { if (x.lookAt) x.lookAt = null; x.headOnly = false; }
+    const nx = TALK_QUEUE.shift(); if (nx) setTimeout(() => playTalk(nx), 600);
+  });
+  return true;
+}
+async function runTalk(T, A, B, lines) {
+  const free = [A, B].filter(canWalk), walk = !REDUCED.on;
+  // kim yeriyir: söhbəti başlayan (a), o məşğuldursa b; ikisi də məşğuldursa heç kim
+  const mover = walk ? (canWalk(A) ? A : canWalk(B) ? B : null) : null, host = mover === A ? B : A;
+  let meetPoi = null, spot = null, hostSpot = null;
+  if (mover) {
+    const far = Math.hypot(A.pos.x - B.pos.x, A.pos.z - B.pos.z) > 12 && canWalk(host);
+    if (far) { // uzaqdadırlar: ortada açıq ayaqüstü fasilə yeri (qəhvə, lövhə, pəncərə)
+      const mx = (A.pos.x + B.pos.x) / 2, mz = (A.pos.z + B.pos.z) / 2;
+      meetPoi = POIS.filter(p => p.drop == null && !p.busy && poiOpen(p)).sort((p, q) => Math.hypot(p.x - mx, p.z - mz) - Math.hypot(q.x - mx, q.z - mz))[0] || null;
+    }
+    if (meetPoi) {
+      meetPoi.busy = mover;
+      const mx = (A.pos.x + B.pos.x) / 2 - meetPoi.x, mz = (A.pos.z + B.pos.z) / 2 - meetPoi.z, d = Math.hypot(mx, mz) || 1;
+      spot = { x: meetPoi.x, z: meetPoi.z }; hostSpot = { x: meetPoi.x + mx / d * 1.0, z: meetPoi.z + mz / d * 1.0 };
+    } else if (host.atHome()) spot = sideSpot(host);
+    else { const dx = mover.pos.x - host.pos.x, dz = mover.pos.z - host.pos.z, d = Math.hypot(dx, dz) || 1; spot = { x: host.pos.x + dx / d * 0.9, z: host.pos.z + dz / d * 0.9 }; }
+  }
+  let arrived = !mover;
+  const stay = async a => { while (!T.done) await a.sleep(0.4); };
+  for (const a of free) {
+    a.run(async () => {
+      a.bubbleText = ''; a.flashT = 0; a.status = 'chat';
+      if (a === mover) {
+        await a.walkTo(spot.x, spot.z, null, null);
+        if (meetPoi) meetPoi.busy = null; arrived = true;
+      } else if (hostSpot) await a.walkTo(hostSpot.x, hostSpot.z, null, null);
+      a.status = 'chat'; a.anim = 'idle'; a.lookAt = (a === A ? B : A).pos;
+      await stay(a);
+    }, 'talk');
+  }
+  // tapşırıqda olanlar masada qalır: yalnız başını çevirir
+  for (const a of [A, B]) if (!free.includes(a)) { a.lookAt = (a === A ? B : A).pos; a.headOnly = true; }
+  let t = 0; while (!arrived && t < 14) { await gsleep(0.3); t += 0.3; if (mover && mover.mode !== 'talk') break; }
+  if (meetPoi && meetPoi.busy === mover) meetPoi.busy = null;
+  for (const l of lines) {
+    const sp = byId(l.who); if (!sp?.hired) continue;
+    const sec = lineSec(l.text);
+    sp.flash(l.text.trim().slice(0, 220), sec); sp.mouthT = sec * 0.85;
+    await gsleep(sec + 0.35);
+  }
+}
+
+// Kiçik yerli söhbətlər: adlar TEAM-dən (ayarlarda dəyişə bilər), növbə ilə A, B, A, B
+const SMALL = [
+  (a, b) => [`${b}, çay dəmləyirəm, sənə də süzüm?`, 'Süz, amma bu dəfə limonsuz.', 'Limon qurtarıb onsuz da. Mürəbbə var.', 'Onda lap yaxşı. İki dəqiqəyə gəlirəm.'],
+  () => ['Mırmır yenə klaviaturamın üstündə yatıb.', 'Dünən də mənim stulumu tutmuşdu. Qovmağa da qıymırsan.', 'Deyəsən ofisin əsl sahibi odur.', 'Ən azından ondan heç kim hesabat istəmir.'],
+  () => ['Cümə axşamına çatdıra bilərik, sənə necə gəlir?', 'Dizayn çərşənbəyə hazır olsa, çatdırarıq.', 'Onda sabah səhər bir də baxaq.', 'Yaxşı, təqvimə yazıram.'],
+  (a, b) => [`${b}, həftəsonu nə edirsən?`, 'Bağa gedirik, ailəlikcə. Sən?', 'Uşaqları parka aparacam, çoxdan söz vermişəm.', 'Hava yaxşı olsa, gözəl keçər.'],
+  () => ['Müştəri zəng etdi, loqonu bir az böyütmək istəyir.', 'Yenə? Keçən həftə kiçiltməyi xahiş edirdi axı.', 'Bilirəm. Hər iki variantı göndərək, özü seçsin.', 'Razıyam, axşama hazırlayaram.'],
+  (a, b, c) => [`${az(c, 'loc')} yenə külək əsir, gördün?`, 'Səhər çətirim tərsinə çevrildi, gülməli mənzərə idi.', 'Bu şəhərdə çətir yox, yaxşı gödəkcə lazımdır.', 'Haqlısan. Sabahdan papaqla gələcəm.'],
+  () => ['Qəhvə maşını yenə səs salır.', 'Su qabı boş olar. Səhər mən doldurmuşdum.', 'Onda dənələr qurtarıb. Sifariş verək?', 'Yazıram siyahıya.'],
+  (a, b) => [`${b}, nahara nə vaxt çıxırıq?`, 'Birin yarısında. Küncdəki yerdə bu gün dolma var.', 'Onda mən də gəlirəm, yer saxla.'],
+  (a, b, c, boss) => [`${boss} görüşü saat neçəyə qoydu?`, 'Üçə. Rəqəmləri hazırla, mütləq soruşacaq.', 'Hazırdır, bir də yoxlayıram.'],
+  () => ['Dünən metroda maraqlı bir reklam gördüm.', 'Nə reklamı idi?', 'Sadə: bir cümlə, bir şəkil. Hamı baxırdı.', 'Bizə də belə sadəlik lazımdır. Sabah danışaq.'],
+  () => [`${az('Mırmır', 'dat')} bu gün kim yem verdi?`, 'Mən verdim, amma yenə yalvarır.', 'Onda ikinci dəfə vermirik, kökəlir.', 'Get bunu ona özün de.'],
+  (a, b) => ['Qulaqlığım evdə qalıb, bu gün fikrimi toplaya bilmirəm.', 'Məndə ehtiyat qulaqlıq var, götür.', `Sağ ol, ${b}. Səndən bir çay borcum oldu.`],
+  () => ['Müştəri zəngi necə keçdi?', 'Yaxşı. Büdcəni azaltmadılar, sadəcə tarixi sürüşdürdülər.', 'Bu da bir xəbərdir. Planı yeniləyərsən?', 'Bu gün yeniləyib göndərirəm.'],
+  () => ['Deadline sabahdır, yadındadır?', 'Yadımdadır. Mətn hazırdır, yalnız şəkil qalıb.', 'Şəkli günortaya qədər çatdıraram.', 'Onda axşam rahat nəfəs alarıq.'],
+];
+let smallT = 30 + Math.random() * 20, lastSmall = -1;
+export function tickTalk(dt) {
+  smallT -= dt; if (smallT > 0) return;
+  smallT = 32 + Math.random() * 40;
+  if (TALKS.size >= 1) return; // bir yer həmişə server söhbəti üçün boş qalır
+  const pool = AGENTS.filter(a => canWalk(a) && a.atHome());
+  if (pool.length < 2) return;
+  const a = pick(pool);
+  // yaxında oturanlardan biri (bəzən eyni şöbədən)
+  const near = pool.filter(o => o !== a).sort((p, q) => Math.hypot(p.pos.x - a.pos.x, p.pos.z - a.pos.z) - Math.hypot(q.pos.x - a.pos.x, q.pos.z - a.pos.z)).slice(0, 4);
+  const b = near.find(o => o.def.dept === a.def.dept && Math.random() < 0.5) || pick(near);
+  let k; do k = Math.random() * SMALL.length | 0; while (k === lastSmall && SMALL.length > 1);
+  lastSmall = k;
+  const txt = SMALL[k](a.def.name, b.def.name, WORLD.profile?.city || 'Bakı', WORLD.boss);
+  playTalk({ local: true, talkId: 'loc' + Date.now(), a: a.id, b: b.id, lines: txt.map((text, i) => ({ who: i % 2 ? b.id : a.id, text })) });
+}

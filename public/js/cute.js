@@ -1,5 +1,5 @@
 // Sevimli personajlar: kodla qurulan yumru fiqurlar (iri baş, kapsul bədən, yumşaq toon kölgələmə).
-// Qaytarılan hissələr agents.js-in animasiyası ilə uyğundur: legL/legR və armL/armR çiyin-omba nöqtəsindən fırlanır,
+// Qaytarılan hissələr agents.js-in animasiyası ilə uyğundur: legL/legR (omba), kneeL/kneeR (diz) və armL/armR fırlanır,
 // head başın altından, eyes göz qırpanda (scale.y), mouth danışanda (scale.y) və əhvalda (rotation.z) dəyişir.
 // Performans: hər hərəkət edən hissənin (ayaq, qol, baş, gövdə) bütün çılpaq mesh-ləri bir vertex-rəngli mesh-ə birləşdirilir
 // (personaj başına ~10 çəkiliş çağırışı), ilkin geometriyalar keşlənir.
@@ -9,7 +9,7 @@ import { THREE, M, geo, vcMat } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './util.js';
 
-export const FEMALE = new Set(['marketer', 'brand', 'artdir', 'junior', 'uiux', 'smm', 'smmcopy', 'strateg', 'pr', 'digital', 'crm']);
+export const FEMALE = new Set(['marketer', 'brand', 'artdir', 'junior', 'uiux', 'smm', 'smmcopy', 'strateg', 'pr', 'crm']);
 export const SKIRT = new Set(['brand', 'junior', 'pr', 'crm', 'strateg']);
 export const BEARD = new Set(['cmo', 'composer', 'account', 'video']);
 const SHORT_SLEEVES = new Set(['smm', 'video', 'community', 'motion']);
@@ -79,16 +79,36 @@ export function buildCute(def, top) {
   const skin = toon(L.skin), hair = toon(L.hair), shirt = toon(top);
   const pants = toon(L.pants || PANTS[h % PANTS.length]), shoe = toon(SHOES[h % SHOES.length]);
   const acc1 = toon(ACC[h % ACC.length]), dark = toon('#2a2826');
-  const hipY = 0.6;
+  const hipY = 0.6, KNEE = 0.28;
 
-  // ayaqlar
+  // ayaqlar: hər ayaqda iki sümük (omba, diz), hər iki ayaq bir SkinnedMesh-dir (1 çəkiliş). Oturanda bud oturacaq üstündə
+  // irəli uzanır, baldır dizdən aşağı sallanır. legL/legR omba sümükləridir (rotation.x əvvəlki kimi), kneeL/kneeR diz.
+  const bones = [], legParts = [];
   const leg = x => {
-    const p = new THREE.Group(); p.position.set(x, hipY, 0); root.add(p);
-    add(p, capsule(0.085, 0.34), pants, 0, -0.26, 0);
-    add(p, sphere(0.1), shoe, 0, -0.54, 0.04, 1.05, 0.6, 1.45);
-    return p;
+    const hip = new THREE.Bone(); hip.position.set(x, hipY, 0); root.add(hip);
+    const knee = new THREE.Bone(); knee.position.set(0, -KNEE, 0); hip.add(knee);
+    const bi = bones.length; bones.push(hip, knee);
+    const part = (g, mat, bone, py, pz = 0, s = [1, 1, 1]) => legParts.push({ g, col: mat.color, bone, m: new THREE.Matrix4().compose(new THREE.Vector3(x, hipY + py, pz), new THREE.Quaternion(), new THREE.Vector3(...s)) });
+    part(capsule(0.085, 0.2), pants, bi, -0.15);
+    part(capsule(0.08, 0.15), pants, bi + 1, -0.37);
+    part(sphere(0.1), shoe, bi + 1, -0.54, 0.04, [1.05, 0.6, 1.45]);
+    return [hip, knee];
   };
-  const legL = leg(0.1), legR = leg(-0.1);
+  const [legL, kneeL] = leg(0.1), [legR, kneeR] = leg(-0.1);
+  {
+    const gs = legParts.map(({ g, col, bone, m }) => {
+      let q = g.clone().applyMatrix4(m); if (q.index) q = q.toNonIndexed();
+      q.deleteAttribute('uv');
+      const n = q.attributes.position.count, c = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; si[i * 4] = bone; sw[i * 4] = 1; }
+      q.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      q.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); q.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      return q;
+    });
+    const legs = new THREE.SkinnedMesh(mergeGeometries(gs, false), VC);
+    legs.castShadow = true; legs.frustumCulled = false; legs.userData.keep = true; root.add(legs);
+    root.updateMatrixWorld(true); legs.bind(new THREE.Skeleton(bones));
+  }
 
   // bədən
   add(root, capsule(0.205, 0.28), shirt, 0, hipY + 0.3, 0, sh, 1, 0.85);
@@ -204,6 +224,6 @@ export function buildCute(def, top) {
   SIG[id]?.();
 
   // hərəkət edən hissələr: yalnız bir dəfə birləşdirilir
-  for (const g of [root, legL, legR, armL, armR, head]) bake(g);
-  return { root, legL, legR, armL, armR, head, eyes, mouth };
+  for (const g of [root, armL, armR, head]) bake(g);
+  return { root, legL, legR, kneeL, kneeR, armL, armR, head, eyes, mouth };
 }

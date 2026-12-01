@@ -193,6 +193,6 @@ node --test --experimental-test-coverage test/*.test.mjs
 
 - **Node versiyası.** `package.json` `node >=20` tələb edir. Köhnə versiyada `node --test` və ya əlavə bayraqlar işləməyə bilər.
 - **Port.** Server testləri serveri `PORT=0` ilə (sistemin seçdiyi boş port), `MOCK=1` və müvəqqəti `OUT_DIR`, `MEMORY_DIR`, `PC_DIR` ilə açır, ona görə 5180-i tutan server testlərə mane olmur. Claude çağırılmır.
-- **Mühit dəyişənləri.** Testlər cari mühiti miras alır. Shell-də `COST_DAILY_USD`, `SOCIAL_PASSWORD`, `QUEUE_MAX`, `EDITION` kimi dəyişənlər qalıbsa, testlər fərqli davrana bilər: `env -u COST_DAILY_USD -u SOCIAL_PASSWORD npm test` və ya təmiz terminal yoxlayın.
+- **Mühit dəyişənləri.** Testlər cari mühiti miras alır. Shell-də `COST_DAILY_USD`, `SOCIAL_PASSWORD`, `QUEUE_MAX` kimi dəyişənlər qalıbsa, testlər fərqli davrana bilər: `env -u COST_DAILY_USD -u SOCIAL_PASSWORD npm test` və ya təmiz terminal yoxlayın.
 - **Yarımçıq proseslər.** Əvvəlki test işi dayandırılıbsa `ps aux | grep server.mjs` ilə qalıq prosesləri tapıb bağlayın.
 - Hələ də düşürsə, tam çıxışı və `node -v` nəticəsini issue-ya əlavə edin.
