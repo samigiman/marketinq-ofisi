@@ -17,7 +17,7 @@ const teamChapter = () => Object.entries(DEPTS).map(([k, d]) => `
 
 export const CHAPTERS = [
   { id: 'xos', title: 'Xoş gəlmisiniz', html: () => `
-    <p class="bk-lead">${esc(WORLD.company)} kiçik bir reklam agentliyidir. ${TEAM.length} nəfər burada işləyir, siz isə onun rəhbərisiniz.</p>
+    <p class="bk-lead">${esc(WORLD.company)} ${WORLD.profile?.kind ? `kiçik bir şirkətdir (${esc(WORLD.profile.kind.toLowerCase())})` : 'kiçik bir marketinq agentliyidir'}. ${TEAM.length} nəfər burada işləyir, siz isə onun rəhbərisiniz.</p>
     <p>Hər masada oturan adamın öz tarixi var: haradan gəlib, bu işə necə düşüb, evdə onu kim gözləyir, iki ildən sonra harada olmaq istəyir.
     Hərənin iş haqqında öz fikri var. Siz zəif ideya təklif etsəniz, bunu deyəcəklər. Kimin kimlə dost olduğunu, kimin kimlə mübahisə etdiyini söhbətlərdə görəcəksiniz.</p>
     <p>Kameranı istədiyiniz yerə aparın, kiminsə yanına gedin və danışın. Ona tapşırıq verin və ya bütün komandanı bir kampaniyaya qoşun.

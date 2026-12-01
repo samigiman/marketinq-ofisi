@@ -1,14 +1,20 @@
-// Ayarlar sehrbazı: abunəliklər (bir düymə ilə qoşulma), ofisin adı, şirkət haqqında, görünüş və loqo, komanda (şöbə, yeni işçilər).
+// Ayarlar sehrbazı: 4 addım (şirkət, abunəlik, görünüş, komanda) və sağda canlı "ofisiniz" önizləməsi.
 // Məlumat: GET /api/setup (vəziyyət), POST /api/setup/recheck (girişləri yenidən yoxla), POST /api/setup (saxla),
 // /api/setup/connect (quraşdır / daxil ol), /api/setup/logo (yüklə, bax, sil).
-// POST /api/setup bütün ayarları əvəz edir: ona görə həmişə tam ayar göndərilir (profil, görünüş, yeni işçilər öz id-ləri ilə, abunəliklər).
+// POST /api/setup bütün ayarları əvəz edir: ona görə həmişə tam ayar göndərilir (profil, görünüş, yeni işçilər öz id-ləri ilə, abunəliklər,
+// işçilərin görünüşü və xasiyyəti). Sehrbazın tanımadığı sahələr köhnə ayardan olduğu kimi saxlanılır.
 // Yoxlama serverdəki ilə eynidir (naming.js validateSetup), xəta açarları da eynidir.
-import { validateSetup, PROFILE_FIELDS, WALLS, FLOORS } from './naming.js';
-import { icon, esc } from './js/util.js';
+import { validateSetup, PROFILE_FIELDS, WALLS, FLOORS, FURNITURE, APPEARANCE, TRAITS, lookFor } from './naming.js';
+import { TEAM as TEAM0 } from './team.js';
+import { icon as icon0, esc, hash, initials } from './js/util.js';
 
 // Standart cins: js/cute.js-dəki FEMALE ilə eyni siyahı (orada three.js yüklənir, ona görə buradan import olunmur).
 const FEMALE = new Set(['marketer', 'brand', 'artdir', 'junior', 'uiux', 'smm', 'smmcopy', 'strateg', 'pr', 'crm']);
 const defGender = id => (FEMALE.has(id) ? 'f' : 'm');
+// Geyim rəngi: js/agents.js-dəki topColor ilə eyni (ayarda seçilməyibsə).
+const TOPS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#8a6f4e', '#2f3640', '#7a3e33', '#b9ab95', '#55606e', '#9a8a6a', '#dcd5c8', '#5c4a5e', '#46606a'];
+const TOP_OVERRIDE = { cmo: '#2b2f36', account: '#e4ddd0', artdir: '#2a2a2a', video: '#5d6b4f', composer: '#4a3b33', junior: '#c9b8a3' };
+const topColor = id => TOP_OVERRIDE[id] || TOPS[hash(id + 'top') % TOPS.length];
 const lowerAz = s => String(s).toLocaleLowerCase('az');
 const hm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const $ = id => document.getElementById(id);
@@ -18,33 +24,72 @@ const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const DEF_ACCENT = '#1f5f4a'; // tokens.css --acc
 const ACCENTS = ['#1f5f4a', '#245a8d', '#a63d2a', '#8a6512', '#1f6f78', '#3b4045'];
 const INK_DARK = '#1d211f';
+// js/office.js ilə eyni rənglər: masa çaları
+const DESK = { tebii: ['#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20'], ag: ['#ece6da', '#e4dccb'] };
+const DESK_MIX = ['#9a7650', '#8f6c4c', '#e4dccb', '#b7c8bd'];
+// Hazır interyer üslubları: bir kliklə divar, döşəmə, mebel və rəng
+const STYLES = [
+  { id: 'studio', wall: 'isti', floor: 'palid', furniture: 'tebii', accent: '#1f5f4a' },
+  { id: 'minimal', wall: 'ag', floor: 'kafel', furniture: 'ag', accent: '#3b4045' },
+  { id: 'loft', wall: 'kerpic', floor: 'qoz', furniture: 'tund', accent: '#8a6512' },
+  { id: 'industrial', wall: 'beton', floor: 'beton', furniture: 'tund', accent: '#1f6f78' },
+];
+const LOOK_KEYS = Object.keys(APPEARANCE);
+
+// util.js-də olmayan bir neçə ikon (eyni üslub: 24 px, 1.5 xətt)
+const MORE = {
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  shuffle: '<path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+};
+const icon = (name, size = 18) => (MORE[name]
+  ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MORE[name]}</svg>`
+  : icon0(name, size));
 
 /* ---------------- mətnlər ---------------- */
 const T = {
   az: {
-    title: 'Ofisin ayarları', langGroup: 'Dil', stepsNav: 'Addımlar', loading: 'Yüklənir…',
-    steps: ['Başlanğıc', 'Abunəliklər', 'Ofis', 'Şirkət', 'Görünüş', 'Komanda', 'Hazırdır'],
-    stepOf: (i, n) => `Addım ${i} / ${n}`, hasErr: 'səhv var',
-    back: 'Geri', next: 'Davam et',
-    welcomeH: 'Ofisi özünüz üçün qurun',
-    welcomeP: 'Ofisdəki işçiləri sizin öz abunəlikləriniz işlədir: Claude, ChatGPT və ya Gemini. Burada onları qoşursunuz, ofisə və şirkətinizə ad verirsiniz, görünüşü seçirsiniz və komandanı düzəldirsiniz. Bu sayt şifrə və ya açar görmür və saxlamır. Hamısını sonra bu səhifədə yenə dəyişə bilərsiniz.',
-    start: 'Başla', skipNew: 'Hazırkı ayarlarla davam et', skipBack: 'Heç nə dəyişmədən ofisə qayıt',
-    subsH: 'Abunəliklər',
-    subsIntro: 'Abunəlik sizin Claude, ChatGPT və ya Google hesabınızdır: işçilər onunla düşünür və yazır. Qoşmaq üçün kompüterə kiçik proqram quraşdırılır, sonra brauzerdə öz hesabınızla daxil olursunuz. Giriş birbaşa həmin xidmətin səhifəsində olur: bu sayt şifrənizi görmür və saxlamır. Bir abunəlik kifayətdir.',
-    subsP: 'Bir neçəsi qoşulubsa, siyahıdakı sıra üstünlükdür. Avtomatik rejimdə necə bölünsün:',
-    stratPri: 'Üstünlük sırası ilə (tövsiyə)', stratPriD: 'Hamı siyahıdakı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolanda iş növbətiyə keçir.',
-    stratSpr: 'Bərabər bölgü', stratSprD: 'İşdə olan işçilər qoşulu abunəliklər arasında bərabər bölünür. ChatGPT və Gemini-dəkilər mətn rejimində işləyir.',
+    title: 'Ofisin ayarları', langGroup: 'Dil', stepsNav: 'Addımlar', loading: 'Yüklənir…', skipLink: 'Əsas hissəyə keç',
+    steps: ['Şirkət', 'Abunəlik', 'Görünüş', 'Komanda'],
+    stepOf: (i, n) => `Addım ${i} / ${n}`, hasErr: 'səhv var', toOffice: 'Ofisə qayıt',
+    back: 'Geri', nextTo: s => `Növbəti: ${s}`, saveNow: 'Saxla və ofisi aç',
+    hero: 'Bu, sizin ofisinizdir. Ona şirkətinizin adını və loqosunu verin, abunəliyinizi qoşun, komandanı tanıyın.',
+    heroNote: 'Hamısını sonra bu səhifədə dəyişmək olar.', skipNew: 'Standart ayarlarla aç',
+    // 1. şirkət
+    coH: 'Şirkətiniz', company: 'Şirkətin adı', companyPh: 'Şirkətinizin adı, məs. Microsoft',
+    companyHint: 'Ofisin divarındakı lövhədə və başlıqda görünür.', companyDef: n => `Boş qalsa: ${n}.`,
+    logo: 'Loqo', logoDrop: 'Loqonu bura atın', logoOr: 'və ya', logoPick: 'Fayl seçin', logoChange: 'Başqa fayl seçin',
+    logoHint: 'PNG, JPEG və ya WebP, 1 MB-a qədər. Divarda adın yanında görünür.',
+    logoDel: 'Loqonu sil', logoAlt: 'Şirkətin loqosu',
+    logoBig: 'Fayl 1 MB-dan böyükdür. Kiçik şəkil seçin.', logoType: 'Yalnız PNG, JPEG və ya WebP.',
+    logoUp: 'Yüklənir…', logoOk: 'Loqo yükləndi', logoGone: 'Loqo silindi', logoFail: 'Loqo yüklənmədi',
+    kindH: 'Nə ilə məşğulsunuz?', kinds: ['Marketinq agentliyi', 'Onlayn mağaza', 'Texnologiya', 'Restoran', 'Klinika'], kindOther: 'Digər',
+    kindOtherL: 'Sahəni yazın', kindOtherPh: 'məs. mebel istehsalı',
+    boss: 'Sizə necə müraciət etsinlər?', bossHint: 'İşçilər sizi belə çağıracaq.',
+    more: 'Şirkət haqqında ətraflı', moreHint: 'İstəyə görə. İşçilər danışanda və iş görəndə buna əsaslanır. Boş qalsa, ofis öz hekayəsi ilə işləyir.',
+    p_about: 'Nə edirsiniz', p_aboutPh: 'məs. Bakıda elektronika satırıq, çatdırılma bir gündə',
+    p_city: 'Şəhər', p_cityPh: 'məs. Bakı',
+    p_place: 'Ofisin yeri', p_placePh: 'məs. Nərimanovda, metronun yanında, ikinci mərtəbə',
+    p_story: 'Qısa tarixçə', p_storyPh: 'məs. 2019-da iki dost kiçik mağaza açdı, indi üç filial var',
+    p_clients: 'Müştərilər', p_clientsPh: 'məs. 25–40 yaşlı gənc ailələr, kiçik ofislər',
+    p_brand: 'Brend və ton', p_brandPh: 'məs. səmimi, qısa cümlələr, «siz» ilə müraciət',
+    p_kind: 'Sahə', count: (n, m) => `${n} / ${m}`,
+    // 2. abunəlik
+    aiH: 'Abunəliyinizi qoşun',
+    aiLead: 'Komanda sizin Claude, ChatGPT və ya Gemini abunəliyinizlə işləyir. Biri kifayətdir. Giriş həmin xidmətin öz səhifəsində olur: bu sayt şifrənizi görmür və saxlamır.',
+    noneOn: 'Hələ heç biri qoşulmayıb. Ofis demo rejimdə açılacaq: işçilər gəzir və danışır, amma cavablar nümunədir. Sonra qayıdıb qoşmaq olar.',
     recheck: 'Yenidən yoxla', rechecking: 'Yoxlanılır…', recheckDone: 'Yoxlanıldı', recheckFail: 'Server cavab vermədi',
-    noneOn: 'Hələ heç bir abunəlik qoşulmayıb. Ofis demo rejimdə işləyəcək: işçilər gəzir və danışır, amma cavablar nümunədir. Aşağıda birini qoşun və ya sonra qayıdın: davam etmək olar.',
-    stNoInstall: 'Quraşdırılmayıb', stNoLogin: 'Giriş yoxdur', stOk: 'Qoşulub', stOff: 'Söndürülüb',
+    stNoInstall: 'Qoşulmayıb', stNoLogin: 'Giriş lazımdır', stOk: 'Qoşulub', stOff: 'Söndürülüb',
     stLimit: t => `Limit dolub, ${t}-dək`, stPause: t => `Fasilə, ${t}-dək`,
-    capFull: 'Tam kompüter:', capFullT: 'fayl, terminal, internet axtarışı, Drive/Canva arxivi.',
-    capText: 'Mətn rejimi:', capTextT: 'söhbət və tapşırıq mətn kimi, fayl və terminal yoxdur.',
-    capWhy: 'Bu proqramların qorunması Claude-unku qədər sərt deyil (məsələn, ev qovluğunu oxuya bilir), ona görə ofis onlara alət vermir.',
-    use: 'İstifadə et', envOff: 'Server AI_PROVIDERS ilə söndürülüb', up: n => `${n}: sırada yuxarı`, down: n => `${n}: sırada aşağı`,
+    capFull: 'Tam iş yeri: fayllar, internet axtarışı, Google Drive.', capText: 'Mətn rejimi: söhbət və tapşırıqlar mətn kimi.',
+    capWhy: 'Bu proqramların qorunması Claude-unku qədər sərt deyil, ona görə ofis onlara fayl və terminal vermir.',
+    envOff: 'Server ayarında söndürülüb (AI_PROVIDERS).',
     install: 'Quraşdır', installL: n => `${n}: quraşdır`, login: 'Daxil ol', loginL: n => `${n}: daxil ol`,
-    installing: 'Quraşdırılır…', installingP: 'Bir-iki dəqiqə çəkə bilər. Bu səhifəni bağlamayın.',
-    loggingIn: 'Girişi gözləyir…', loginP: 'Brauzerdə pəncərə açılır: orada öz hesabınızla daxil olun. Bitirəndə bu səhifə özü yenilənəcək.',
+    installing: 'Quraşdırılır…', installingP: 'Bir-iki dəqiqə çəkə bilər. Səhifəni bağlamayın.',
+    loggingIn: 'Girişi gözləyir…', loginP: 'Brauzerdə pəncərə açılır: öz hesabınızla daxil olun. Bitirəndə bu səhifə özü yenilənəcək.',
     geminiP: 'Terminal pəncərəsi açıldı. Orada «Sign in with Google» seçin, brauzerdə girişi bitirin, sonra «Yenidən yoxla» basın.',
     geminiManual: 'Terminal proqramını açıb gemini yazın və «Sign in with Google» seçin. Sonra «Yenidən yoxla» basın.',
     noBrowser: 'Brauzer açılmadısa, bu linki açın', elapsed: s => `${s} san`,
@@ -55,84 +100,100 @@ const T = {
     log: 'Texniki jurnal', manual: 'Əl ilə (texniki)', cmdInstall: 'Quraşdırma', cmdLogin: 'Giriş',
     geminiLogin: 'Açılan pəncərədə «Sign in with Google» seçin.',
     copy: 'Kopyala', copied: 'Kopyalandı', selected: 'Seçildi, Ctrl+C basın', version: 'versiya',
-    officeH: 'Ofis', company: 'Ofisin adı', companyHint: 'Divardakı lövhədə, başlıqda və kitabda görünür.',
-    boss: 'Sizin adınız', bossHint: 'İşçilər sizə belə müraciət edəcək.', sign: 'Lövhə',
-    birjaH: 'İş birjası', birja: 'Birjanın ünvanı', birjaPh: 'https://…',
-    birjaHint: 'Birja ayrı-ayrı adamların ofisləri arasında ortaq siyahıdır: işdən çıxardığınız işçini oraya göndərə, başqa ofisin çıxardığını işə götürə bilərsiniz. Hər dəfə çıxaranda soruşulur. Boş qoysanız, ofis birjaya qoşulmur.',
-    birjaEnv: 'İş birjası server ayarından qoşulub (BIRJA_URL).', eBirja: 'Ünvan https:// ilə başlamalıdır və boşluqsuz yazılmalıdır.',
-    sumBirja: 'İş birjası', sumBirjaOff: 'Qoşulmayıb', sumBirjaEnv: 'Server ayarından qoşulub',
-    profH: 'Şirkət', profP: 'Şirkətiniz haqqında bir neçə söz yazın. İşçilər danışanda və iş görəndə buna əsaslanacaq: kimə satırsınız, necə danışırsınız, nəyə önəm verirsiniz. Hamısı istəyə görədir: boş qalsa, ofis öz hekayəsi ilə işləyir.',
-    p_kind: 'Sahə', p_kindPh: 'məs. onlayn mağaza, klinika, restoran',
-    p_about: 'Nə edirsiniz', p_aboutPh: 'məs. Bakıda elektronika satırıq, çatdırılma bir gündə',
-    p_city: 'Şəhər', p_cityPh: 'məs. Bakı',
-    p_place: 'Ofisin yeri', p_placePh: 'məs. Nərimanovda, metronun yanında, ikinci mərtəbə',
-    p_story: 'Qısa tarixçə', p_storyPh: 'məs. 2019-da iki dost kiçik mağaza açdı, indi üç filial var',
-    p_clients: 'Müştərilər', p_clientsPh: 'məs. 25–40 yaşlı gənc ailələr, kiçik ofislər',
-    p_brand: 'Brend və ton', p_brandPh: 'məs. səmimi, qısa cümlələr, «siz» ilə müraciət, jarqon yox',
-    count: (n, m) => `${n} / ${m}`,
-    lookH: 'Görünüş', lookP: 'Ofisin rəngini, divarını və döşəməsini seçin, loqonuzu yükləyin. Saxlayandan sonra ofis yeni görünüşlə açılır.',
-    accent: 'Əsas rəng', accentHint: 'Düymələrdə, işarələrdə və lövhədə görünür.', custom: 'Öz rənginiz', preview: 'Nümunə',
-    sampleBtn: 'Tapşırıq ver', inkWhite: 'ağ yazı', inkDark: 'tünd yazı', contrast: (ink, r) => `${ink}, kontrast ${r}:1`,
-    lowContrast: 'Bu rəngdə yazı zəif oxunur. Bir az tünd və ya açıq rəng seçin.',
+    route: 'Kim hansı abunəlikdə işləsin',
+    routeP: 'Bir neçəsi qoşulubsa, siyahıdakı sıra üstünlükdür. Avtomatik rejimdə iş necə bölünsün:',
+    stratPri: 'Üstünlük sırası ilə (tövsiyə)', stratPriD: 'Hamı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolanda iş növbətiyə keçir.',
+    stratSpr: 'Bərabər bölgü', stratSprD: 'İşdə olanlar qoşulu abunəliklər arasında bərabər bölünür.',
+    use: 'İstifadə et', up: n => `${n}: sırada yuxarı`, down: n => `${n}: sırada aşağı`,
+    runs: 'İndi kim harada işləyəcək', runsNone: 'Heç kim', runsDemo: 'Qoşulu abunəlik yoxdur: hamı demo rejimdədir.',
+    // 3. görünüş
+    lookH: 'Ofisin görünüşü', lookLead: 'Hazır üslubu seçin, sonra istədiyinizi ayrıca dəyişin. Önizləmədə dərhal görünür.',
+    styleH: 'İnteryer üslubu', style_studio: 'İsti studiya', style_minimal: 'Ağ minimal', style_loft: 'Loft kərpic', style_industrial: 'Beton sənaye',
+    styleD_studio: 'Suvaq, palıd, təbii taxta', styleD_minimal: 'Ağ divar, kafel, ağ mebel', styleD_loft: 'Kərpic, qoz, tünd taxta', styleD_industrial: 'Beton, beton, tünd taxta',
+    accent: 'Əsas rəng', accentHint: 'Stullarda, afişalarda və işarələrdə görünür.', custom: 'Öz rənginiz',
     acc_0: 'Meşə yaşılı', acc_1: 'Göy', acc_2: 'Terrakota', acc_3: 'Xardal', acc_4: 'Firuzəyi', acc_5: 'Qrafit',
-    wall: 'Divar', floor: 'Döşəmə', lookUnset: 'Seçilməsə, ofis indiki kimi qalır.',
+    contrast: (ink, r) => `${ink} yazı ilə kontrast ${r}:1`, inkWhite: 'ağ', inkDark: 'tünd',
+    lowContrast: 'Bu rəngdə yazı zəif oxunur. Bir az tünd və ya açıq rəng seçin.',
+    wall: 'Divar', floor: 'Döşəmə', furniture: 'Mebel',
     w_isti: 'İsti suvaq', w_ag: 'Ağ', w_kerpic: 'Kərpic', w_beton: 'Beton',
     f_palid: 'Palıd', f_qoz: 'Qoz', f_beton: 'Beton', f_kafel: 'Kafel',
-    lookReset: 'Standart görünüş', lookResetDone: 'Standart görünüşə qaytarıldı',
-    logo: 'Loqo', logoHint: 'PNG, JPEG və ya WebP, ən çox 1 MB. Ofisin divarında görünür. Dərhal yüklənir.',
-    logoPick: 'Şəkil seç', logoChange: 'Başqa şəkil seç', logoDel: 'Sil', logoNone: 'Loqo yoxdur.', logoAlt: 'Yüklənmiş loqo',
-    logoBig: 'Fayl 1 MB-dan böyükdür. Kiçik şəkil seçin.', logoType: 'Yalnız PNG, JPEG və ya WebP.',
-    logoUp: 'Yüklənir…', logoOk: 'Loqo yükləndi', logoGone: 'Loqo silindi', logoFail: 'Loqo yüklənmədi',
-    teamH: 'Komanda', teamP: 'Adı, cinsi, vəzifəni və şöbəni dəyişə bilərsiniz. Hamının adı fərqli olmalıdır: yazışmalarda adla tanınırlar.',
-    hired: 'işdədir', notHired: n => `Hələ işə götürülməyənlər (${n})`,
+    m_tebii: 'Təbii taxta', m_tund: 'Tünd taxta', m_ag: 'Ağ',
+    lookReset: 'Standart görünüşə qaytar', lookResetDone: 'Standart görünüşə qaytarıldı', lookUnset: 'Seçilməyən hissə ofisdə indiki kimi qalır.',
+    // 4. komanda
+    teamH: 'Komandanız', teamLead: 'Adları, vəzifələri və şöbələri dəyişin, hər kəsə görünüş və xasiyyət seçin. Adlar təkrarlanmamalıdır: işçilər bir-birini adla tanıyır.',
+    hiredH: n => `İşdə olanlar (${n})`, notHired: n => `Hələ işə götürülməyənlər (${n})`,
     name: 'Ad', gender: 'Cins', female: 'Qadın', male: 'Kişi', role: 'Vəzifə', dept: 'Şöbə', sub: 'Abunəlik', auto: 'Avtomatik',
-    now: 'indi', demo: 'demo', reset: 'Sıfırla', resetL: n => `${n}: standart ad, cins, vəzifə və şöbə`, orig: (n, r) => `Standart: ${n}, ${r}`,
-    exH: 'Yeni işçi əlavə et', exRoom: n => (n ? `Ofisdə daha ${n} boş yer var.` : 'Ofisdə boş yer qalmayıb.'),
-    exP: 'Yeni işçilər dərhal işə götürülmür. Saxlayandan sonra ofisdə namizədlər arasında görünürlər: Komanda → İşə götür.',
-    exAdd: 'Yeni işçi əlavə et', exNew: i => `Yeni işçi ${i}`, exRemove: 'Çıxar', exRemoveL: n => `${n}: siyahıdan çıxar`,
+    now: 'İndi', demo: 'demo', reset: 'Sıfırla', resetL: n => `${n}: standart ad, cins, vəzifə, şöbə və görünüş`, orig: (n, r) => `Standart: ${n}, ${r}`,
+    hiredChip: 'işdədir', candChip: 'namizəd',
+    charH: 'Görünüş və xasiyyət', moreCard: 'Ətraflı',
+    skin: 'Dəri', hair: 'Saç rəngi', hstyle: 'Saç düzümü', accs: 'Aksesuar', top: 'Geyim rəngi',
+    st_short: 'Qısa', st_long: 'Uzun', st_bun: 'Topuz', st_curly: 'Buruq', st_cap: 'Papaq',
+    ac_: 'Yoxdur', ac_glasses: 'Eynək', ac_headphones: 'Qulaqlıq', ac_beret: 'Beret', ac_tie: 'Qalstuk',
+    tone: i => `Ton ${i}`, hairs: ['Qara', 'Tünd qəhvəyi', 'Qəhvəyi', 'Şabalıdı', 'Sarı', 'Çal'],
+    tops: ['Yaşıl', 'Göy', 'Kərpici', 'Xardal', 'Bənövşəyi', 'Qrafit', 'Qırmızı', 'Krem'],
+    traitsH: 'Xasiyyət', traitsHint: n => `3-ə qədər seçin. Seçilib: ${n} / 3.`, traitsMax: 'Ən çox 3 xasiyyət seçmək olar.',
+    random: 'Təsadüfi görünüş', randomL: n => `${n}: təsadüfi görünüş`, randomDone: n => `${n}: yeni görünüş`,
+    exH: 'Yeni işçilər', exRoom: n => (n ? `Daha ${n} boş iş yeri var.` : 'Boş iş yeri qalmayıb.'),
+    exP: 'Yeni işçilər saxlayandan sonra ofisdə namizədlər arasında görünür: Komanda → İşə götür.',
+    exAdd: 'Yeni işçi', exNew: i => `Yeni işçi ${i}`, exRemove: 'Çıxar', exRemoveL: n => `${n}: siyahıdan çıxar`, exRemoved: n => `${n} çıxarıldı`,
     bio: 'Qısa tərcümeyi-hal', bioPh: 'məs. 5 il pərakəndədə işləyib, anbarı yaxşı tanıyır', skills: 'Bacarıqlar', skillsPh: 'vergüllə: çatdırılma, anbar, Excel',
-    exRemoved: n => `${n} çıxarıldı`,
+    adv: 'Əlavə ayarlar', birja: 'İş birjasının ünvanı', birjaPh: 'https://…',
+    birjaHint: 'Birja ayrı-ayrı ofislər arasında ortaq siyahıdır: çıxardığınız işçini oraya göndərə, başqa ofisin çıxardığını işə götürə bilərsiniz. Boş qoysanız, ofis birjaya qoşulmur.',
+    eBirja: 'Ünvan https:// ilə başlamalıdır və boşluqsuz yazılmalıdır.',
+    open: 'Ofisi aç', saving: 'Saxlanılır…', saveFail: 'Saxlanmadı. Server işləyirmi? Yenidən cəhd edin.', saveBad: 'Server ayarları qəbul etmədi: səhvlər sahələrdə göstərilib.',
+    loadFail: 'Ayarlar yüklənmədi. Server işləmir və ya cavab vermir.', openOffice: 'Ofisə keç',
+    // xətalar
     eRequired: 'Ad lazımdır.', eName: 'Yalnız hərf, boşluq, defis və apostrof; ən çox 24 simvol.', eDup: 'Bu ad başqa işçidədir.',
-    eRole: 'Vəzifə 2–60 simvol olmalıdır, < > { } ` olmadan.', eCompany: 'Ən çox 40 simvol, < > { } ` olmadan.', eGeneric: 'Bu sahədə səhv var.',
+    eRole: 'Vəzifə 2–60 simvol olmalıdır, < > { } ` olmadan.', eCompany: 'Ən çox 40 simvol, < > { } ` olmadan.',
     eText: m => `Ən çox ${m} simvol, < > { } \` olmadan.`, eDept: 'Bu şöbə yoxdur.', eAccent: 'Rəng #rrggbb şəklində olmalıdır.',
-    eCount: n => `Ən çox ${n} yeni işçi əlavə etmək olar.`, eLook: 'Siyahıdan seçin.',
+    eCount: n => `Ən çox ${n} yeni işçi əlavə etmək olar.`, eLook: 'Siyahıdan seçin.', eTraits: 'Ən çox 3 xasiyyət.',
     fixFirst: 'Əvvəl qırmızı ilə göstərilən sahələri düzəldin.',
-    finH: 'Hazırdır', finP: 'Saxlayandan sonra ofis yeni ayarlarla açılır.',
-    sumOffice: 'Ofis', sumBoss: 'Rəhbər', sumProfile: 'Şirkət', sumProfileNone: 'Doldurulmayıb: ofis öz hekayəsi ilə işləyəcək.',
-    sumLook: 'Görünüş', sumStd: 'standart', sumLogo: 'Loqo', yes: 'var', no: 'yoxdur',
-    sumExtra: 'Yeni işçilər', sumExtraNone: 'Yoxdur.', sumExtraNote: 'Ofisdə namizədlər arasında olacaqlar.',
-    sumPlan: 'Abunəliklər', sumStrat: 'Bölgü', sumOrder: 'Sıra',
-    sumRuns: 'Kim harada işləyir', sumHiredOnly: 'İşdə olanlar, indiki vəziyyətə görə.',
-    sumNone: 'Heç kim', sumChanges: 'Dəyişən adlar, vəzifələr və şöbələr', sumNoChanges: 'Dəyişiklik yoxdur.',
-    demoWarn: 'Heç bir abunəlik qoşulmayıb: ofis demo rejimdə açılacaq. Sonra ayarlara qayıdıb qoşa bilərsiniz.',
-    open: 'Saxla və ofisi aç', saving: 'Saxlanılır…', saveFail: 'Saxlanmadı. Server işləyirmi? Yenidən cəhd edin.', saveBad: 'Server ayarları qəbul etmədi: səhvlər sahələrdə göstərilib.',
-    loadFail: 'Ayarlar yüklənmədi. Server işləmir və ya cavab vermir.', toOffice: 'Ofisə keç',
+    // önizləmə
+    pvH: 'Ofisiniz', pvLive: 'Dəyişdikcə yenilənir',
+    pvTeam: (n, x) => `İşdə ${n} nəfər${x ? `, ${x} yeni namizəd` : ''}`,
+    pvSubs: 'Abunəlik', pvDemo: 'Demo rejim: abunəlik qoşulana qədər cavablar nümunədir.',
+    pvBoss: n => `Rəhbər: ${n}`, pvReady: 'Hazırdır',
+    pvSum: 'Yekun', pvSumSubs: 'Abunəlik', pvSumLook: 'Görünüş', pvSumNew: 'Yeni işçilər', pvStd: 'standart', pvNone: 'yoxdur',
+    pvTeamSr: names => `Komanda: ${names}`,
     gender_f: 'qadın', gender_m: 'kişi',
   },
   en: {
-    title: 'Office settings', langGroup: 'Language', stepsNav: 'Steps', loading: 'Loading…',
-    steps: ['Start', 'Subscriptions', 'Office', 'Company', 'Look', 'Team', 'Done'],
-    stepOf: (i, n) => `Step ${i} of ${n}`, hasErr: 'has errors',
-    back: 'Back', next: 'Continue',
-    welcomeH: 'Set up the office for yourself',
-    welcomeP: 'The staff in this office run on your own subscriptions: Claude, ChatGPT or Gemini. Here you connect them, name the office, describe the business, choose the look and adjust the team. This site never sees or stores passwords or keys. You can change all of it later on this page.',
-    start: 'Start', skipNew: 'Continue with defaults', skipBack: 'Back to the office without changes',
-    subsH: 'Subscriptions',
-    subsIntro: 'A subscription is your Claude, ChatGPT or Google account: the staff think and write with it. To connect one, a small program is installed on this computer, then you sign in with your own account in the browser. Sign-in happens on that service’s own page: this site never sees or stores your password. One subscription is enough.',
-    subsP: 'If more than one is connected, the order of the list is the priority. In automatic mode, how should the staff be shared:',
-    stratPri: 'By priority (recommended)', stratPriD: 'Everyone works on the first connected subscription in the list; the others are backups: when it hits its limit, work moves to the next.',
-    stratSpr: 'Evenly', stratSprD: 'The staff at work are shared evenly between connected subscriptions. Those on ChatGPT and Gemini work in text mode.',
+    title: 'Office settings', langGroup: 'Language', stepsNav: 'Steps', loading: 'Loading…', skipLink: 'Skip to main content',
+    steps: ['Company', 'Subscription', 'Look', 'Team'],
+    stepOf: (i, n) => `Step ${i} of ${n}`, hasErr: 'has errors', toOffice: 'Back to the office',
+    back: 'Back', nextTo: s => `Next: ${s}`, saveNow: 'Save and open the office',
+    hero: 'This is your office. Name it after the business, add the logo, connect your subscription and meet the team.',
+    heroNote: 'You can change all of it later on this page.', skipNew: 'Open with default settings',
+    coH: 'The company', company: 'Company name', companyPh: 'Company name, e.g. Microsoft',
+    companyHint: 'Shown on the office wall sign and in the header.', companyDef: n => `If empty: ${n}.`,
+    logo: 'Logo', logoDrop: 'Drop your logo here', logoOr: 'or', logoPick: 'Choose a file', logoChange: 'Choose another file',
+    logoHint: 'PNG, JPEG or WebP, up to 1 MB. Shown on the wall next to the name.',
+    logoDel: 'Remove logo', logoAlt: 'Company logo',
+    logoBig: 'The file is larger than 1 MB. Choose a smaller image.', logoType: 'PNG, JPEG or WebP only.',
+    logoUp: 'Uploading…', logoOk: 'Logo uploaded', logoGone: 'Logo removed', logoFail: 'The logo was not uploaded',
+    kindH: 'What does the company do?', kinds: ['Marketing agency', 'Online shop', 'Technology', 'Restaurant', 'Clinic'], kindOther: 'Other',
+    kindOtherL: 'Type your field', kindOtherPh: 'e.g. furniture making',
+    boss: 'What should the staff call you?', bossHint: 'This is how the staff will address you.',
+    more: 'More about the company', moreHint: 'Optional. The staff talk and work according to it. If left empty, the office uses its own story.',
+    p_about: 'What you do', p_aboutPh: 'e.g. we sell electronics in Baku with next-day delivery',
+    p_city: 'City', p_cityPh: 'e.g. Baku',
+    p_place: 'Where the office is', p_placePh: 'e.g. Narimanov, next to the metro, second floor',
+    p_story: 'Short history', p_storyPh: 'e.g. two friends opened a small shop in 2019, now there are three branches',
+    p_clients: 'Customers', p_clientsPh: 'e.g. young families aged 25–40, small offices',
+    p_brand: 'Brand and tone', p_brandPh: 'e.g. friendly, short sentences, polite form',
+    p_kind: 'Field', count: (n, m) => `${n} / ${m}`,
+    aiH: 'Connect your subscription',
+    aiLead: 'The team works on your own Claude, ChatGPT or Gemini subscription. One is enough. Sign-in happens on that service’s own page: this site never sees or stores your password.',
+    noneOn: 'None is connected yet. The office will open in demo mode: the staff walk and talk, but the answers are samples. You can come back and connect one later.',
     recheck: 'Check again', rechecking: 'Checking…', recheckDone: 'Checked', recheckFail: 'The server did not answer',
-    noneOn: 'No subscription is connected yet. The office will run in demo mode: the staff walk and talk, but the answers are samples. Connect one below or come back later: you can still continue.',
-    stNoInstall: 'Not installed', stNoLogin: 'Not signed in', stOk: 'Connected', stOff: 'Turned off',
+    stNoInstall: 'Not connected', stNoLogin: 'Sign-in needed', stOk: 'Connected', stOff: 'Turned off',
     stLimit: t => `Limit reached until ${t}`, stPause: t => `Paused until ${t}`,
-    capFull: 'Full computer:', capFullT: 'files, terminal, web search, Drive/Canva archive.',
-    capText: 'Text mode:', capTextT: 'chat and tasks as text, no files or terminal.',
-    capWhy: 'These programs are less locked down than Claude (they can read your home folder, for example), so the office gives them no tools.',
-    use: 'Use', envOff: 'Turned off on the server with AI_PROVIDERS', up: n => `Move ${n} up`, down: n => `Move ${n} down`,
+    capFull: 'Full workspace: files, web search, Google Drive.', capText: 'Text mode: chat and tasks as text.',
+    capWhy: 'These programs are less locked down than Claude, so the office gives them no files or terminal.',
+    envOff: 'Turned off in the server settings (AI_PROVIDERS).',
     install: 'Install', installL: n => `Install ${n}`, login: 'Sign in', loginL: n => `Sign in to ${n}`,
     installing: 'Installing…', installingP: 'This can take a minute or two. Keep this page open.',
-    loggingIn: 'Waiting for sign-in…', loginP: 'A browser window opens: sign in there with your own account. This page updates by itself when you finish.',
+    loggingIn: 'Waiting for sign-in…', loginP: 'A browser window opens: sign in with your own account. This page updates by itself when you finish.',
     geminiP: 'A Terminal window opened. Choose “Sign in with Google” there, finish in the browser, then press “Check again”.',
     geminiManual: 'Open the Terminal app, type gemini and choose “Sign in with Google”. Then press “Check again”.',
     noBrowser: 'If the browser did not open, open this link', elapsed: s => `${s} s`,
@@ -143,58 +204,57 @@ const T = {
     log: 'Technical log', manual: 'By hand (technical)', cmdInstall: 'Install', cmdLogin: 'Sign in',
     geminiLogin: 'In the window that opens, choose “Sign in with Google”.',
     copy: 'Copy', copied: 'Copied', selected: 'Selected, press Ctrl+C', version: 'version',
-    officeH: 'Office', company: 'Office name', companyHint: 'Shown on the wall sign, in the header and in the book.',
-    boss: 'Your name', bossHint: 'This is how the staff will address you.', sign: 'Sign',
-    birjaH: 'Job market', birja: 'Market address', birjaPh: 'https://…',
-    birjaHint: 'The job market is a shared list between offices run by different people: you can send staff you let go there and hire people other offices let go. You are asked every time you let someone go. Leave it empty to stay offline.',
-    birjaEnv: 'The job market is connected in the server settings (BIRJA_URL).', eBirja: 'The address must start with https:// and have no spaces.',
-    sumBirja: 'Job market', sumBirjaOff: 'Not connected', sumBirjaEnv: 'Connected in the server settings',
-    profH: 'Company', profP: 'Write a few words about the business. The staff will talk and work according to it: who you sell to, how you speak, what matters to you. Everything is optional: if left empty, the office uses its own story.',
-    p_kind: 'Field', p_kindPh: 'e.g. online shop, clinic, restaurant',
-    p_about: 'What you do', p_aboutPh: 'e.g. we sell electronics in Baku with next-day delivery',
-    p_city: 'City', p_cityPh: 'e.g. Baku',
-    p_place: 'Where the office is', p_placePh: 'e.g. Narimanov, next to the metro, second floor',
-    p_story: 'Short history', p_storyPh: 'e.g. two friends opened a small shop in 2019, now there are three branches',
-    p_clients: 'Customers', p_clientsPh: 'e.g. young families aged 25–40, small offices',
-    p_brand: 'Brand and tone', p_brandPh: 'e.g. friendly, short sentences, polite form, no jargon',
-    count: (n, m) => `${n} / ${m}`,
-    lookH: 'Look', lookP: 'Choose the office colour, wall and floor, and upload your logo. After saving, the office opens with the new look.',
-    accent: 'Main colour', accentHint: 'Used on buttons, markers and the sign.', custom: 'Your own colour', preview: 'Preview',
-    sampleBtn: 'Give a task', inkWhite: 'white text', inkDark: 'dark text', contrast: (ink, r) => `${ink}, contrast ${r}:1`,
-    lowContrast: 'Text is hard to read on this colour. Pick a slightly darker or lighter one.',
+    route: 'Who works on which subscription',
+    routeP: 'If more than one is connected, the list order is the priority. In automatic mode, how should work be shared:',
+    stratPri: 'By priority (recommended)', stratPriD: 'Everyone works on the first connected subscription; the others are backups: when it hits its limit, work moves to the next.',
+    stratSpr: 'Evenly', stratSprD: 'The staff at work are shared evenly between connected subscriptions.',
+    use: 'Use', up: n => `Move ${n} up`, down: n => `Move ${n} down`,
+    runs: 'Who will work where', runsNone: 'Nobody', runsDemo: 'No subscription is connected: everyone is in demo mode.',
+    lookH: 'Office look', lookLead: 'Pick a ready style, then change any part on its own. The preview updates right away.',
+    styleH: 'Interior style', style_studio: 'Warm studio', style_minimal: 'White minimal', style_loft: 'Brick loft', style_industrial: 'Concrete industrial',
+    styleD_studio: 'Plaster, oak, natural wood', styleD_minimal: 'White wall, tile, white furniture', styleD_loft: 'Brick, walnut, dark wood', styleD_industrial: 'Concrete, concrete, dark wood',
+    accent: 'Main colour', accentHint: 'Used on chairs, posters and markers.', custom: 'Your own colour',
     acc_0: 'Forest green', acc_1: 'Blue', acc_2: 'Terracotta', acc_3: 'Mustard', acc_4: 'Teal', acc_5: 'Graphite',
-    wall: 'Wall', floor: 'Floor', lookUnset: 'If nothing is chosen, the office stays as it is.',
+    contrast: (ink, r) => `Contrast with ${ink} text ${r}:1`, inkWhite: 'white', inkDark: 'dark',
+    lowContrast: 'Text is hard to read on this colour. Pick a slightly darker or lighter one.',
+    wall: 'Wall', floor: 'Floor', furniture: 'Furniture',
     w_isti: 'Warm plaster', w_ag: 'White', w_kerpic: 'Brick', w_beton: 'Concrete',
     f_palid: 'Oak', f_qoz: 'Walnut', f_beton: 'Concrete', f_kafel: 'Tile',
-    lookReset: 'Default look', lookResetDone: 'Back to the default look',
-    logo: 'Logo', logoHint: 'PNG, JPEG or WebP, 1 MB at most. Shown on the office wall. Uploaded right away.',
-    logoPick: 'Choose image', logoChange: 'Choose another image', logoDel: 'Remove', logoNone: 'No logo.', logoAlt: 'Uploaded logo',
-    logoBig: 'The file is larger than 1 MB. Choose a smaller image.', logoType: 'PNG, JPEG or WebP only.',
-    logoUp: 'Uploading…', logoOk: 'Logo uploaded', logoGone: 'Logo removed', logoFail: 'The logo was not uploaded',
-    teamH: 'Team', teamP: 'You can change the name, gender, job title and department. Every name must be different: the staff know each other by name.',
-    hired: 'working', notHired: n => `Not hired yet (${n})`,
+    m_tebii: 'Natural wood', m_tund: 'Dark wood', m_ag: 'White',
+    lookReset: 'Back to the default look', lookResetDone: 'Back to the default look', lookUnset: 'Anything not chosen stays as it is in the office.',
+    teamH: 'Your team', teamLead: 'Change names, job titles and departments, and pick a look and character for each person. Names must be different: the staff know each other by name.',
+    hiredH: n => `At work (${n})`, notHired: n => `Not hired yet (${n})`,
     name: 'Name', gender: 'Gender', female: 'Female', male: 'Male', role: 'Job title', dept: 'Department', sub: 'Subscription', auto: 'Automatic',
-    now: 'now', demo: 'demo', reset: 'Reset', resetL: n => `${n}: default name, gender, job title and department`, orig: (n, r) => `Default: ${n}, ${r}`,
-    exH: 'Add new staff', exRoom: n => (n ? `There ${n === 1 ? 'is' : 'are'} ${n} more free ${n === 1 ? 'seat' : 'seats'} in the office.` : 'There are no free seats left in the office.'),
-    exP: 'New people are not hired automatically. After saving they appear among the candidates in the office: Team → Hire.',
-    exAdd: 'Add a new person', exNew: i => `New person ${i}`, exRemove: 'Remove', exRemoveL: n => `Remove ${n} from the list`,
+    now: 'Now', demo: 'demo', reset: 'Reset', resetL: n => `${n}: default name, gender, job title, department and look`, orig: (n, r) => `Default: ${n}, ${r}`,
+    hiredChip: 'at work', candChip: 'candidate',
+    charH: 'Look and character', moreCard: 'More',
+    skin: 'Skin', hair: 'Hair colour', hstyle: 'Hairstyle', accs: 'Accessory', top: 'Clothes colour',
+    st_short: 'Short', st_long: 'Long', st_bun: 'Bun', st_curly: 'Curly', st_cap: 'Cap',
+    ac_: 'None', ac_glasses: 'Glasses', ac_headphones: 'Headphones', ac_beret: 'Beret', ac_tie: 'Tie',
+    tone: i => `Tone ${i}`, hairs: ['Black', 'Dark brown', 'Brown', 'Auburn', 'Blond', 'Grey'],
+    tops: ['Green', 'Blue', 'Brick', 'Mustard', 'Purple', 'Graphite', 'Red', 'Cream'],
+    traitsH: 'Character', traitsHint: n => `Choose up to 3. Selected: ${n} of 3.`, traitsMax: 'You can choose at most 3 traits.',
+    random: 'Random look', randomL: n => `Random look for ${n}`, randomDone: n => `${n}: new look`,
+    exH: 'New staff', exRoom: n => (n ? `${n} more free ${n === 1 ? 'seat' : 'seats'}.` : 'No free seats left.'),
+    exP: 'After saving, new people appear among the candidates in the office: Team → Hire.',
+    exAdd: 'New person', exNew: i => `New person ${i}`, exRemove: 'Remove', exRemoveL: n => `Remove ${n} from the list`, exRemoved: n => `${n} removed`,
     bio: 'Short bio', bioPh: 'e.g. 5 years in retail, knows the warehouse well', skills: 'Skills', skillsPh: 'comma separated: delivery, warehouse, Excel',
-    exRemoved: n => `${n} removed`,
+    adv: 'More settings', birja: 'Job market address', birjaPh: 'https://…',
+    birjaHint: 'The job market is a shared list between offices: you can send staff you let go there and hire people other offices let go. Leave it empty to stay offline.',
+    eBirja: 'The address must start with https:// and have no spaces.',
+    open: 'Open the office', saving: 'Saving…', saveFail: 'Not saved. Is the server running? Try again.', saveBad: 'The server did not accept the settings: the errors are shown next to the fields.',
+    loadFail: 'Settings did not load. The server is not running or not answering.', openOffice: 'Go to the office',
     eRequired: 'A name is required.', eName: 'Letters, spaces, hyphens and apostrophes only; 24 characters at most.', eDup: 'Another staff member has this name.',
-    eRole: 'Job title must be 2–60 characters, without < > { } `.', eCompany: '40 characters at most, without < > { } `.', eGeneric: 'This field has an error.',
+    eRole: 'Job title must be 2–60 characters, without < > { } `.', eCompany: '40 characters at most, without < > { } `.',
     eText: m => `${m} characters at most, without < > { } \`.`, eDept: 'This department does not exist.', eAccent: 'The colour must look like #rrggbb.',
-    eCount: n => `You can add at most ${n} new people.`, eLook: 'Choose from the list.',
+    eCount: n => `You can add at most ${n} new people.`, eLook: 'Choose from the list.', eTraits: 'At most 3 traits.',
     fixFirst: 'Fix the fields marked in red first.',
-    finH: 'Done', finP: 'After saving, the office opens with the new settings.',
-    sumOffice: 'Office', sumBoss: 'Boss', sumProfile: 'Company', sumProfileNone: 'Not filled in: the office will use its own story.',
-    sumLook: 'Look', sumStd: 'default', sumLogo: 'Logo', yes: 'yes', no: 'none',
-    sumExtra: 'New staff', sumExtraNone: 'None.', sumExtraNote: 'They will be among the candidates in the office.',
-    sumPlan: 'Subscriptions', sumStrat: 'Sharing', sumOrder: 'Order',
-    sumRuns: 'Who runs where', sumHiredOnly: 'Staff at work, as things stand now.',
-    sumNone: 'Nobody', sumChanges: 'Changed names, job titles and departments', sumNoChanges: 'No changes.',
-    demoWarn: 'No subscription is connected: the office will open in demo mode. You can come back to settings later and connect one.',
-    open: 'Save and open the office', saving: 'Saving…', saveFail: 'Not saved. Is the server running? Try again.', saveBad: 'The server did not accept the settings: the errors are shown next to the fields.',
-    loadFail: 'Settings did not load. The server is not running or not answering.', toOffice: 'Go to the office',
+    pvH: 'Your office', pvLive: 'Updates as you go',
+    pvTeam: (n, x) => `${n} at work${x ? `, ${x} new ${x === 1 ? 'candidate' : 'candidates'}` : ''}`,
+    pvSubs: 'Subscription', pvDemo: 'Demo mode: answers are samples until a subscription is connected.',
+    pvBoss: n => `Boss: ${n}`, pvReady: 'Ready',
+    pvSum: 'Summary', pvSumSubs: 'Subscription', pvSumLook: 'Look', pvSumNew: 'New staff', pvStd: 'default', pvNone: 'none',
+    pvTeamSr: names => `Team: ${names}`,
     gender_f: 'female', gender_m: 'male',
   },
 };
@@ -202,15 +262,19 @@ let L = 'az';
 const t = (k, ...a) => { const v = T[L][k] ?? T.az[k]; return typeof v === 'function' ? v(...a) : v; };
 
 /* ---------------- vəziyyət ---------------- */
-const STEPS = ['welcome', 'subs', 'office', 'company', 'look', 'team', 'finish'];
+const STEPS = ['company', 'ai', 'look', 'team'];
 const SI = name => STEPS.indexOf(name);
 const PKEYS = Object.keys(PROFILE_FIELDS);
+const MORE_KEYS = ['about', 'city', 'place', 'story', 'clients', 'brand'];
 const LONG = new Set(['about', 'story', 'clients', 'brand', 'place']); // çoxsətirli sahələr (sayğacla)
-let view = null, initial = null, exSeq = 0;
+const STAFF_OWN = ['name', 'role', 'gender', 'dept', 'look', 'traits']; // sehrbazın idarə etdiyi işçi sahələri
+const LOOK_OWN = ['accent', 'wall', 'floor', 'furniture', 'logo'];
+let view = null, exSeq = 0, initial = null;
 const st = {
   step: 0, company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
-  profile: {}, look: { accent: '', wall: '', floor: '' }, hasLogo: false, logoTs: 0, logoMsg: '', logoBusy: false,
-  extra: [], jobs: {}, connMsg: {},
+  profile: {}, kindOther: false, look: { accent: '', wall: '', floor: '', furniture: '' }, lookKeep: {},
+  hasLogo: false, logoSrc: '', logoMsg: '', logoBusy: false,
+  extra: [], jobs: {}, connMsg: {}, open: {},
 };
 const P = id => view.providers.find(p => p.id === id);
 const envOff = p => p.disabled && !(view.config?.providers?.disabled || []).includes(p.id);
@@ -219,8 +283,10 @@ const cooling = p => p.cooldownUntil && p.cooldownUntil > Date.now();
 const usable = id => { const p = P(id); return p.installed && p.loggedIn && !isOff(id) && !cooling(p); };
 const label = id => P(id)?.label || id;
 const base = () => view.team.filter(m => !m.extra);
-const deptName = id => view.depts.find(d => d.id === id)?.name || id;
 const deptsObj = () => Object.fromEntries(view.depts.map(d => [d.id, d]));
+const omit = (o, keys) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !keys.includes(k)));
+const okLook = lk => Object.fromEntries(Object.entries(lk || {}).filter(([k, v]) => LOOK_KEYS.includes(k) && APPEARANCE[k].includes(v)));
+const okTraits = tr => (Array.isArray(tr) ? [...new Set(tr)].filter(k => TRAITS[k]).slice(0, 3) : []);
 
 function fromView(v) {
   view = v;
@@ -229,7 +295,10 @@ function fromView(v) {
   st.staff = {};
   for (const m of base()) {
     const s = cfg.staff?.[m.id] || {};
-    st.staff[m.id] = { name: s.name || m.original.name, role: s.role || m.original.role, gender: s.gender || m.gender || defGender(m.id), dept: s.dept || m.original.dept, assign: m.assign || 'auto' };
+    st.staff[m.id] = {
+      name: s.name || m.original.name, role: s.role || m.original.role, gender: s.gender || m.gender || defGender(m.id), dept: s.dept || m.original.dept,
+      assign: m.assign || 'auto', lk: okLook(s.look), traits: okTraits(s.traits), keep: omit(s, STAFF_OWN),
+    };
   }
   const known = v.providers.map(p => p.id);
   st.order = [...(cfg.providers?.order || []), ...known].filter((x, i, a) => known.includes(x) && a.indexOf(x) === i);
@@ -237,37 +306,46 @@ function fromView(v) {
   st.strategy = cfg.providers?.strategy === 'spread' ? 'spread' : 'priority';
   const pr = cfg.profile || v.profile || {};
   st.profile = Object.fromEntries(PKEYS.map(k => [k, pr[k] || '']));
+  st.kindOther = !!st.profile.kind && kindIndex(st.profile.kind) < 0;
   const lk = cfg.look || v.look || {};
-  st.look = { accent: lk.accent || '', wall: lk.wall || '', floor: lk.floor || '' };
-  st.hasLogo = !!v.hasLogo; st.logoTs = Date.now();
-  st.extra = (cfg.extra || v.extra || []).map(x => ({ key: ++exSeq, id: x.id, name: x.name || '', role: x.role || '', gender: x.gender === 'm' ? 'm' : 'f', dept: x.dept || v.depts[0]?.id || '', bio: x.bio || '', skills: x.skills || '' }));
+  st.look = { accent: lk.accent || '', wall: lk.wall || '', floor: lk.floor || '', furniture: lk.furniture || '' };
+  st.lookKeep = omit(lk, LOOK_OWN);
+  st.hasLogo = !!v.hasLogo;
+  st.extra = (cfg.extra || v.extra || []).map(x => ({
+    key: ++exSeq, id: x.id, name: x.name || '', role: x.role || '', gender: x.gender === 'm' ? 'm' : 'f', dept: x.dept || v.depts[0]?.id || '',
+    bio: x.bio || '', skills: x.skills || '', lk: okLook(x.look), traits: okTraits(x.traits),
+  }));
   st.jobs = v.connect || {};
   L = cfg.lang || (v.config ? 'az' : (navigator.language || '').toLowerCase().startsWith('az') ? 'az' : 'en');
   initial = payload();
   if (Object.values(st.jobs).some(j => j.status === 'running')) pollSoon();
 }
+const kindIndex = k => { const l = lowerAz(clean(k)); return [T.az.kinds, T.en.kinds].map(a => a.findIndex(x => lowerAz(x) === l)).find(i => i >= 0) ?? -1; };
 
 // Göndəriləcək tam ayar. Ad, vəzifə, cins və şöbə əsl dəyərlə müqayisə olunur: yalnız fərqli olan yazılır.
 // Profil, görünüş və yeni işçilər həmişə tam göndərilir (saxlama bütün ayarı əvəz edir).
 function payload() {
   const staff = {};
   for (const m of base()) {
-    const s = st.staff[m.id], e = {}, name = clean(s.name), role = clean(s.role);
+    const s = st.staff[m.id], e = { ...s.keep }, name = clean(s.name), role = clean(s.role);
     if (name !== m.original.name) e.name = name;
     if (role !== m.original.role) e.role = role;
     if (s.gender !== defGender(m.id)) e.gender = s.gender;
     if (s.dept && s.dept !== m.original.dept) e.dept = s.dept;
+    if (Object.keys(s.lk).length) e.look = { ...s.lk };
+    if (s.traits.length) e.traits = [...s.traits];
     if (Object.keys(e).length) staff[m.id] = e;
   }
   const assign = Object.fromEntries(Object.entries(st.staff).filter(([, s]) => s.assign !== 'auto').map(([id, s]) => [id, s.assign]));
   const company = st.company.trim(), boss = st.boss.trim();
   const profile = Object.fromEntries(PKEYS.map(k => [k, clean(st.profile[k])]).filter(([, v]) => v));
-  const look = {};
-  if (st.look.accent) look.accent = st.look.accent;
-  if (st.look.wall) look.wall = st.look.wall;
-  if (st.look.floor) look.floor = st.look.floor;
+  const look = { ...st.lookKeep };
+  for (const k of ['accent', 'wall', 'floor', 'furniture']) if (st.look[k]) look[k] = st.look[k];
   if (st.hasLogo) look.logo = true;
-  const extra = st.extra.map(x => ({ ...(x.id ? { id: x.id } : {}), name: clean(x.name), role: clean(x.role), gender: x.gender, dept: x.dept, bio: clean(x.bio), skills: clean(x.skills) }));
+  const extra = st.extra.map(x => ({
+    ...(x.id ? { id: x.id } : {}), name: clean(x.name), role: clean(x.role), gender: x.gender, dept: x.dept, bio: clean(x.bio), skills: clean(x.skills),
+    ...(Object.keys(x.lk).length ? { look: { ...x.lk } } : {}), ...(x.traits.length ? { traits: [...x.traits] } : {}),
+  }));
   return {
     lang: L, ...(company && company !== view.defaults.company ? { company } : {}), ...(boss && boss !== view.defaults.boss ? { boss } : {}),
     staff, profile, look, extra,
@@ -278,7 +356,7 @@ function payload() {
 }
 
 /* ---------------- yoxlama: açar → mesaj ---------------- */
-// Sahə açarları: company, boss, <id>.name|role|dept, profile.<k>, look.<k>, extra.<i>.<sahə>, extra.count.
+// Sahə açarları: company, boss, birja.url, <id>.name|role|dept|look|traits, profile.<k>, look.<k>, extra.<key>.<sahə>, extra.count.
 // Server açarları (staff.<id>.name.dup, extra.0.name.dup və s.) bura çevrilir.
 const exKey = (i, f) => `extra.${st.extra[i]?.key ?? i}.${f}`; // indeks → sabit açar (sətir silinəndə qarışmasın)
 function mapServer(keys) {
@@ -291,12 +369,13 @@ function mapServer(keys) {
     else if (k === 'extra.count') out['extra.count'] = t('eCount', view.room);
     else if ((m = k.match(/^profile\.(\w+)$/))) out[k] = t('eText', PROFILE_FIELDS[m[1]] || 0);
     else if ((m = k.match(/^look\.(\w+)$/))) out[k] = m[1] === 'accent' ? t('eAccent') : t('eLook');
-    else if ((m = k.match(/^extra\.(\d+)\.(name|role|bio|skills)(\.dup)?$/))) {
+    else if ((m = k.match(/^extra\.(\d+)\.(name|role|bio|skills|look|traits)(\.dup)?$/))) {
       const f = exKey(+m[1], m[2]);
-      out[f] = m[3] ? t('eDup') : m[2] === 'name' ? (clean(st.extra[+m[1]]?.name) ? t('eName') : t('eRequired')) : m[2] === 'role' ? t('eRole') : t('eText', m[2] === 'bio' ? 300 : 120);
-    } else if ((m = k.match(/^staff\.([^.]+)(?:\.(name|role|dept))?(\.dup)?$/))) {
+      out[f] = m[3] ? t('eDup') : m[2] === 'name' ? (clean(st.extra[+m[1]]?.name) ? t('eName') : t('eRequired'))
+        : m[2] === 'role' ? t('eRole') : m[2] === 'look' ? t('eLook') : m[2] === 'traits' ? t('eTraits') : t('eText', m[2] === 'bio' ? 300 : 120);
+    } else if ((m = k.match(/^staff\.([^.]+)(?:\.(name|role|dept|look|traits))?(\.dup)?$/))) {
       const f = `${m[1]}.${m[2] || 'name'}`;
-      out[f] = m[3] ? t('eDup') : m[2] === 'role' ? t('eRole') : m[2] === 'dept' ? t('eDept') : out[f] || t('eName');
+      out[f] = m[3] ? t('eDup') : m[2] === 'role' ? t('eRole') : m[2] === 'dept' ? t('eDept') : m[2] === 'look' ? t('eLook') : m[2] === 'traits' ? t('eTraits') : out[f] || t('eName');
     }
   }
   return out;
@@ -315,36 +394,73 @@ function validate() {
   return errs;
 }
 function stepOfKey(k) {
-  if (k === 'company' || k === 'boss' || k === 'birja.url') return SI('office');
-  if (k.startsWith('profile.')) return SI('company');
+  if (k === 'company' || k === 'boss' || k.startsWith('profile.')) return SI('company');
   if (k.startsWith('look.')) return SI('look');
-  return SI('team');
+  return SI('team'); // işçilər, yeni işçilər, birja (Əlavə ayarlar komanda addımındadır)
 }
-const errId = k => 'e-' + k.replace(/\./g, '-');
+const errId = k => 'e-' + k.replace(/[.:]/g, '-');
 const errP = k => `<p class="su-err" id="${errId(k)}" data-k="${esc(k)}" hidden></p>`;
+const hasErr = prefix => Object.keys(st.errors).some(k => k.startsWith(prefix));
+
+/* ---------------- ortaq hissələr ---------------- */
+const lum = hex => {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+// Rəngin üstündə hansı yazı daha yaxşı oxunur: ağ və ya tünd. Kontrast hesablanır, uydurulmur.
+function inkFor(hex) {
+  const w = ratio(hex, '#ffffff'), d = ratio(hex, INK_DARK);
+  return w >= d ? { ink: '#ffffff', name: t('inkWhite'), r: w } : { ink: INK_DARK, name: t('inkDark'), r: d };
+}
+// Açılan bölmə: açıq olub-olmaması st.open-da saxlanılır (yenidən çəkiləndə bağlanmasın), səhv varsa açıq olur.
+const disc = (key, summary, body, { cls = '', force = false, sumCls = '' } = {}) =>
+  `<details class="su-disc ${cls}" data-open="${esc(key)}"${st.open[key] || force ? ' open' : ''}><summary class="${sumCls}">${icon('chevron', 16)}<span>${summary}</span></summary><div class="su-disc-b">${body}</div></details>`;
+
+// İşçinin görünüşü: standart (team.js və ya yeni işçi üçün lookFor) + ayarda seçilənlər.
+const who = pk => (pk.startsWith('x-') ? st.extra.find(x => x.key === +pk.slice(2)) : st.staff[pk]);
+function effLook(pk) {
+  const o = who(pk); if (!o) return null;
+  const def = pk.startsWith('x-') ? lookFor(o.id || `new${o.key}`, o.gender) : (TEAM0.find(m => m.id === pk)?.look || lookFor(pk, o.gender));
+  const lk = { skin: def.skin, hair: def.hair, style: def.style, acc: def.acc || '', top: pk.startsWith('x-') ? topColor(o.id || `new${o.key}`) : topColor(pk), ...o.lk };
+  if (o.gender === 'm' && (lk.style === 'long' || lk.style === 'bun')) lk.style = 'short'; // js/cute.js ilə eyni
+  return lk;
+}
+const nameOf = pk => { const o = who(pk); if (pk.startsWith('x-')) return clean(o.name) || t('exNew', st.extra.indexOf(o) + 1); return clean(o.name) || view.team.find(m => m.id === pk).original.name; };
+// CSS ilə çəkilmiş kiçik personaj: saç, üz, geyim (rəng ayarlardan), geyimdə adın baş hərfləri.
+function fig(pk, cls = '') {
+  const lk = effLook(pk); if (!lk) return '';
+  const ink = inkFor(lk.top).ink, ini = esc(initials(nameOf(pk)) || '?');
+  const acc = lk.acc ? `<i class="fg-${lk.acc}"></i>` : '';
+  return `<span class="fg ${cls}" style="--skin:${lk.skin};--hair:${lk.hair};--top:${lk.top};--tink:${ink}" aria-hidden="true">
+    <span class="fg-h hs-${lk.style}">${lk.acc && lk.acc !== 'tie' ? acc : ''}</span><span class="fg-b">${lk.acc === 'tie' ? acc : ''}<b>${ini}</b></span></span>`;
+}
 
 /* ---------------- çəkmə ---------------- */
 function paintChrome() {
   document.documentElement.lang = L;
   document.title = t('title');
   $('suBrand').textContent = t('title');
+  $('suSkipLink').textContent = t('skipLink');
   document.querySelector('.su-lang').setAttribute('aria-label', t('langGroup'));
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === L));
-  document.querySelector('.su-steps').setAttribute('aria-label', t('stepsNav'));
+  $('suStepsNav').setAttribute('aria-label', t('stepsNav'));
+  const back = $('suToOffice'); back.hidden = !!view?.needsSetup; back.textContent = t('toOffice');
+  if (!view) { $('suSteps').innerHTML = ''; return; }
   const bad = new Set(Object.keys(st.errors).map(stepOfKey));
   $('suSteps').innerHTML = t('steps').map((name, i) => `<li><button type="button" data-step="${i}"${i === st.step ? ' aria-current="step"' : ''} class="${i < st.step ? 'done' : ''}${bad.has(i) ? ' bad' : ''}">
-    <span class="n" aria-hidden="true">${i + 1}</span><span class="l">${esc(name)}</span>${bad.has(i) ? `<span class="sr">, ${t('hasErr')}</span>` : ''}</button></li>`).join('');
+    <span class="n" aria-hidden="true">${bad.has(i) ? '!' : i < st.step ? icon('check', 14) : i + 1}</span><span class="l">${esc(name)}</span>${bad.has(i) ? `<span class="sr">, ${t('hasErr')}</span>` : ''}</button></li>`).join('');
 }
 
-const PAGES = { welcome, subs, office, company, look, team, finish };
+const PAGES = { company, ai, look, team };
 function render(focus = false) {
   paintChrome();
   const main = $('suMain');
-  main.innerHTML = `<p class="su-kicker small muted">${t('stepOf', st.step + 1, STEPS.length)}</p>` + PAGES[STEPS[st.step]]();
+  main.innerHTML = `<p class="su-kicker">${t('stepOf', st.step + 1, STEPS.length)}</p>` + PAGES[STEPS[st.step]]();
   wire();
   paintErrors();
-  if (focus) main.querySelector('h1')?.focus({ preventScroll: true });
-  if (focus) window.scrollTo({ top: 0 });
+  paintPreview();
+  if (focus) { main.querySelector('h1')?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }
 }
 // Fokusu saxlayaraq yenidən çək (qoşulma vəziyyəti dəyişəndə): eyni id-li element varsa ona, yoxsa verilən ehtiyata.
 function rerender(fallback) {
@@ -357,16 +473,63 @@ function rerender(fallback) {
   const fb = [fallback, inCard && `cs-${inCard}`, inCard && `cb-${inCard}`, inCard && `ph-${inCard}`].find(x => x && $(x));
   if (fb) $(fb).focus({ preventScroll: true });
 }
-const nav = (prev = true, next = true) => `<div class="su-nav">${prev ? `<button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button>` : '<span></span>'}${next ? `<button type="button" class="btn primary" data-go="1">${t('next')}${icon('arrowr', 16)}</button>` : ''}</div>`;
-
-function welcome() {
-  return `<h1 tabindex="-1">${t('welcomeH')}</h1><p class="su-lead">${t('welcomeP')}</p>
-    <div class="su-nav"><button type="button" class="btn primary" data-go="1">${t('start')}${icon('arrowr', 16)}</button>
-    ${view.needsSetup ? `<button type="button" class="btn su-link" id="suSkip">${t('skipNew')}</button>` : `<a class="btn su-link" href="/">${t('skipBack')}</a>`}</div>
+function nav() {
+  const i = st.step, last = i === STEPS.length - 1;
+  const prev = i > 0 ? `<button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button>` : '';
+  const save = !last && !view.needsSetup ? `<button type="button" class="btn su-ghost" data-save>${t('saveNow')}</button>` : '';
+  const next = last
+    ? `<button type="button" class="btn primary su-cta" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('open')}${st.busy ? '' : icon('arrowr', 18)}</button>`
+    : `<button type="button" class="btn primary" data-go="1">${t('nextTo', t('steps')[i + 1])}${icon('arrowr', 16)}</button>`;
+  return `<div class="su-nav"><div class="su-nav-l">${prev}</div><div class="su-nav-r">${save}${next}</div></div>
     <p class="su-status" id="suMsg" role="status">${esc(st.msg)}</p>`;
 }
 
-/* ---------------- abunəliklər ---------------- */
+/* ---------------- 1. şirkət ---------------- */
+function logoBlock() {
+  const img = st.hasLogo && st.logoSrc ? `<img src="${esc(st.logoSrc)}" alt="${esc(t('logoAlt'))}">` : icon('image', 28);
+  return `<div class="su-drop${st.hasLogo ? ' has' : ''}" id="suDrop">
+      <div class="su-drop-img">${img}</div>
+      <div class="su-drop-t">
+        ${st.hasLogo ? '' : `<p class="su-drop-h">${t('logoDrop')}</p>`}
+        <div class="su-drop-a">
+          ${st.hasLogo ? '' : `<span class="small muted">${t('logoOr')}</span>`}
+          <span class="su-file"><input type="file" id="fLogo" accept="${LOGO_TYPES.join(',')}" class="sr-only" aria-describedby="hLogo suLogoMsg"${st.logoBusy ? ' disabled' : ''}><label for="fLogo" class="btn sm">${icon('upload', 16)}${st.hasLogo ? t('logoChange') : t('logoPick')}</label></span>
+          ${st.hasLogo ? `<button type="button" class="btn sm su-quiet" id="suLogoDel"${st.logoBusy ? ' disabled' : ''}>${icon('trash', 16)}${t('logoDel')}</button>` : ''}
+        </div>
+        <p class="hint small muted" id="hLogo">${t('logoHint')}</p>
+      </div>
+    </div>
+    <p class="small su-cmsg" id="suLogoMsg" role="status">${esc(st.logoMsg)}</p>`;
+}
+function pfield(k) {
+  const max = PROFILE_FIELDS[k], v = st.profile[k] || '', ek = `profile.${k}`, long = LONG.has(k);
+  const input = long
+    ? `<textarea id="pf-${k}" data-pf="${k}" maxlength="${max}" rows="${max > 600 ? 4 : 2}" placeholder="${esc(t(`p_${k}Ph`))}" aria-describedby="pc-${k} ${errId(ek)}">${esc(v)}</textarea>`
+    : `<input type="text" id="pf-${k}" data-pf="${k}" maxlength="${max}" placeholder="${esc(t(`p_${k}Ph`))}" value="${esc(v)}" aria-describedby="${errId(ek)}"${k === 'city' ? ' autocomplete="address-level2"' : ' autocomplete="off"'}>`;
+  return `<div class="su-f${long ? ' wide' : ''}"><div class="su-fl"><label for="pf-${k}">${t(`p_${k}`)}</label>${long ? `<span class="su-count" id="pc-${k}">${t('count', v.length, max)}</span>` : ''}</div>${input}${errP(ek)}</div>`;
+}
+function company() {
+  const def = view.defaults, ki = kindIndex(st.profile.kind);
+  const kindChip = (i, lab) => `<label class="su-pill"><input type="radio" name="kind" value="${i}" data-kind${(i === 'other' ? st.kindOther : !st.kindOther && ki === i) ? ' checked' : ''}><span>${esc(lab)}</span></label>`;
+  const moreBad = MORE_KEYS.some(k => st.errors[`profile.${k}`]);
+  return `${view.needsSetup ? `<div class="su-hero"><p class="su-hero-t">${t('hero')}</p><p class="su-hero-n">${t('heroNote')} <button type="button" class="su-linkbtn" id="suSkip">${t('skipNew')}</button></p></div>` : ''}
+    <h1 tabindex="-1">${t('coH')}</h1>
+    <div class="su-f su-big"><label for="fCompany">${t('company')}</label>
+      <input type="text" id="fCompany" data-f="company" maxlength="40" autocomplete="organization" placeholder="${esc(t('companyPh'))}" value="${esc(st.company)}" aria-describedby="hCompany ${errId('company')}">
+      <p class="hint small muted" id="hCompany">${t('companyHint')}${def.company ? ` ${esc(t('companyDef', def.company))}` : ''}</p>${errP('company')}</div>
+    <section class="su-sec" aria-labelledby="logoH"><h2 class="su-h2" id="logoH">${t('logo')}</h2><div id="suLogo">${logoBlock()}</div></section>
+    <fieldset class="su-sec su-pills-f"><legend class="su-h2">${t('kindH')}</legend>
+      <div class="su-pills">${t('kinds').map((k, i) => kindChip(i, k)).join('')}${kindChip('other', t('kindOther'))}</div>
+      <div class="su-f su-other"${st.kindOther ? '' : ' hidden'} id="kindOtherBox"><label for="pf-kind">${t('kindOtherL')}</label>
+        <input type="text" id="pf-kind" data-pf="kind" maxlength="${PROFILE_FIELDS.kind}" autocomplete="off" placeholder="${esc(t('kindOtherPh'))}" value="${esc(st.kindOther ? st.profile.kind : '')}" aria-describedby="${errId('profile.kind')}"></div>
+      ${errP('profile.kind')}</fieldset>
+    <div class="su-f su-sec su-half"><label for="fBoss">${t('boss')}</label><input type="text" id="fBoss" data-f="boss" maxlength="24" autocomplete="given-name" placeholder="${esc(def.boss)}" value="${esc(st.boss)}" aria-describedby="hBoss ${errId('boss')}">
+      <p class="hint small muted" id="hBoss">${t('bossHint')}</p>${errP('boss')}</div>
+    ${disc('more', t('more'), `<p class="small muted su-dhint">${t('moreHint')}</p><div class="su-form">${MORE_KEYS.map(pfield).join('')}</div>`, { force: moreBad, cls: 'su-sec' })}
+    ${nav()}`;
+}
+
+/* ---------------- 2. abunəlik ---------------- */
 function chipFor(p) {
   if (isOff(p.id)) return `<span class="chip">${t('stOff')}</span>`;
   if (!p.installed) return `<span class="chip">${t('stNoInstall')}</span>`;
@@ -384,7 +547,7 @@ function hintOf(p, j) {
   if (/Vaxt bitdi/.test(h)) return { text: t('hintTimeout') };
   return { text: L === 'az' && h ? h : t('failed') };
 }
-// Bir kartın qoşulma bölməsi: vəziyyətə görə bir əsas düymə (Quraşdır / Daxil ol) və ya mesaj.
+// Bir plitənin qoşulma bölməsi: vəziyyətə görə bir əsas düymə (Quraşdır / Daxil ol) və ya mesaj.
 function connBlock(p) {
   const id = p.id, j = st.jobs[id], msg = st.connMsg[id];
   if (envOff(p)) return '';
@@ -395,8 +558,8 @@ function connBlock(p) {
   if (j?.status === 'running') {
     const secs = `<span class="muted" data-since="${j.startedAt || Date.now()}"></span>`;
     return j.action === 'install'
-      ? status(`<b>${t('installing')}</b> ${secs}`, `<p class="small muted su-cp">${t('installingP')}</p>`)
-      : status(`<b>${t('loggingIn')}</b> ${secs}`, `<p class="small muted su-cp">${id === 'gemini' ? t('geminiP') : t('loginP')}</p>${link}`);
+      ? status(`<span class="su-spin" aria-hidden="true"></span><b>${t('installing')}</b> ${secs}`, `<p class="small muted su-cp">${t('installingP')}</p>`)
+      : status(`<span class="su-spin" aria-hidden="true"></span><b>${t('loggingIn')}</b> ${secs}`, `<p class="small muted su-cp">${id === 'gemini' ? t('geminiP') : t('loginP')}</p>${link}`);
   }
   if (p.installed && p.loggedIn) return '';
   const relevant = j && ((j.action === 'install' && !p.installed) || (j.action === 'login' && p.installed));
@@ -410,176 +573,8 @@ function connBlock(p) {
     return status(esc(j.status === 'manual' ? t('geminiManual') : t('geminiP')), `<div class="su-cact">${btn('login', '')}</div>${note}`);
   }
   if (relevant && j.action === 'login' && j.status === 'done') return status(t('loginNotDone'), `${link}<div class="su-cact">${btn('login')}</div>${note}`);
-  return `<div class="su-cact">${btn(p.installed ? 'login' : 'install')}</div>${note}`;
+  return `<div class="su-cact">${btn(p.installed ? 'login' : 'install', isOff(id) ? '' : 'primary')}</div>${note}`;
 }
-function subs() {
-  const any = view.providers.some(p => usable(p.id));
-  const strat = (v, k) => `<label class="su-strat"><input type="radio" name="suStrat" value="${v}" data-strat${st.strategy === v ? ' checked' : ''}><span><b>${t(k)}</b><span class="small muted">${t(k + 'D')}</span></span></label>`;
-  return `<h1 tabindex="-1">${t('subsH')}</h1><p class="su-lead">${t('subsIntro')}</p>
-    ${any ? '' : `<p class="su-note warn">${t('noneOn')}</p>`}
-    <div class="su-bar"><button type="button" class="btn" id="suRecheck">${icon('refresh', 16)}${t('recheck')}</button><span class="small muted" id="suRecheckSt" role="status"></span></div>
-    <ol class="su-provs">${st.order.map((id, i) => {
-      const p = P(id), full = p.mode === 'computer', forced = envOff(p);
-      return `<li class="su-prov${isOff(id) ? ' off' : ''}" data-p="${id}">
-        <div class="su-prov-h"><span class="su-rank" aria-hidden="true">${i + 1}</span>
-          <div class="su-prov-t"><h2 id="ph-${id}" tabindex="-1">${esc(p.label)}</h2><span class="small muted">${esc(p.plan)}${p.version ? ` · ${t('version')} ${esc(p.version)}` : ''}</span></div>
-          ${chipFor(p)}
-          <div class="su-prov-a">
-            <label class="check"><input type="checkbox" data-use="${id}"${isOff(id) ? '' : ' checked'}${forced ? ' disabled' : ''}> ${t('use')}</label>
-            <button type="button" class="iconbtn" data-move="-1" data-id="${id}" aria-label="${esc(t('up', p.label))}"${i === 0 ? ' disabled' : ''}>${icon('chevron', 18).replace('class="ic"', 'class="ic flip"')}</button>
-            <button type="button" class="iconbtn" data-move="1" data-id="${id}" aria-label="${esc(t('down', p.label))}"${i === st.order.length - 1 ? ' disabled' : ''}>${icon('chevron', 18)}</button>
-          </div></div>
-        ${forced ? `<p class="small muted su-indent">${t('envOff')}</p>` : ''}
-        <div class="su-conn su-indent">${connBlock(p)}</div>
-        <p class="su-cap su-indent"><b>${full ? t('capFull') : t('capText')}</b> ${full ? t('capFullT') : t('capTextT')}${full ? '' : `<br><span class="small muted">${t('capWhy')}</span>`}</p>
-        <details class="su-cmds su-indent"><summary>${t('manual')}</summary><dl>${cmdRow(t('cmdInstall'), p.install)}${cmdRow(t('cmdLogin'), p.login)}</dl>
-          ${id === 'gemini' ? `<p class="small muted">${t('geminiLogin')}</p>` : ''}</details>
-      </li>`;
-    }).join('')}</ol>
-    <h2 class="su-h2">${t('subsP')}</h2>
-    <fieldset class="su-strats"><legend class="sr-only">${t('subsP')}</legend>${strat('priority', 'stratPri')}${strat('spread', 'stratSpr')}</fieldset>
-    ${nav()}`;
-}
-
-/* ---------------- ofis ---------------- */
-function office() {
-  const def = view.defaults;
-  return `<h1 tabindex="-1">${t('officeH')}</h1>
-    <div class="su-form">
-      <div class="su-f"><label for="fCompany">${t('company')}</label><input type="text" id="fCompany" data-f="company" maxlength="40" autocomplete="organization" placeholder="${esc(def.company)}" value="${esc(st.company)}" aria-describedby="hCompany ${errId('company')}">
-        <p class="hint" id="hCompany">${t('companyHint')}</p>${errP('company')}</div>
-      <div class="su-f"><label for="fBoss">${t('boss')}</label><input type="text" id="fBoss" data-f="boss" maxlength="24" autocomplete="given-name" placeholder="${esc(def.boss)}" value="${esc(st.boss)}" aria-describedby="hBoss ${errId('boss')}">
-        <p class="hint" id="hBoss">${t('bossHint')}</p>${errP('boss')}</div>
-      <figure class="su-sign"><figcaption class="lab">${t('sign')}</figcaption><div class="su-plaque" id="suPlaque" aria-live="polite"></div></figure>
-    </div>
-    <h2 class="su-h2">${t('birjaH')}</h2>
-    ${view.birja?.fromEnv ? `<p class="su-lead">${t('birjaEnv')}</p>` : `<div class="su-form">
-      <div class="su-f wide"><label for="fBirja">${t('birja')}</label><input type="text" id="fBirja" data-f="birja" inputmode="url" maxlength="200" autocomplete="url" spellcheck="false" placeholder="${esc(t('birjaPh'))}" value="${esc(st.birja)}" aria-describedby="hBirja ${errId('birja.url')}">
-        <p class="hint" id="hBirja">${t('birjaHint')}</p>${errP('birja.url')}</div></div>`}
-    ${nav()}`;
-}
-const plaque = () => { const el = $('suPlaque'); if (el) el.textContent = (st.company.trim() || view.defaults.company).toUpperCase(); }; // office.js lövhəsi ilə eyni
-
-/* ---------------- şirkət ---------------- */
-function company() {
-  const field = k => {
-    const max = PROFILE_FIELDS[k], v = st.profile[k] || '', ek = `profile.${k}`, long = LONG.has(k);
-    const input = long
-      ? `<textarea id="pf-${k}" data-pf="${k}" maxlength="${max}" rows="${max > 600 ? 5 : 3}" placeholder="${esc(t(`p_${k}Ph`))}" aria-describedby="pc-${k} ${errId(ek)}">${esc(v)}</textarea>`
-      : `<input type="text" id="pf-${k}" data-pf="${k}" maxlength="${max}" placeholder="${esc(t(`p_${k}Ph`))}" value="${esc(v)}" aria-describedby="${errId(ek)}"${k === 'city' ? ' autocomplete="address-level2"' : ' autocomplete="off"'}>`;
-    return `<div class="su-f${long ? ' wide' : ''}"><div class="su-fl"><label for="pf-${k}">${t(`p_${k}`)}</label>${long ? `<span class="su-count small muted" id="pc-${k}">${t('count', v.length, max)}</span>` : ''}</div>${input}${errP(ek)}</div>`;
-  };
-  return `<h1 tabindex="-1">${t('profH')}</h1><p class="su-lead">${t('profP')}</p>
-    <div class="su-form">${['kind', 'city', 'about', 'place', 'story', 'clients', 'brand'].map(field).join('')}</div>${nav()}`;
-}
-
-/* ---------------- görünüş ---------------- */
-const lum = hex => {
-  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-};
-const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-// Rəngin üstündə hansı yazı daha yaxşı oxunur: ağ və ya tünd. Kontrast hesablanır, uydurulmur.
-function inkFor(hex) {
-  const w = ratio(hex, '#ffffff'), d = ratio(hex, INK_DARK);
-  return w >= d ? { ink: '#ffffff', name: t('inkWhite'), r: w } : { ink: INK_DARK, name: t('inkDark'), r: d };
-}
-function previewHtml() {
-  const acc = st.look.accent || DEF_ACCENT, k = inkFor(acc), r = Math.floor(k.r * 10) / 10;
-  return `<span class="su-chipprev" style="background:${acc};color:${k.ink}">${t('sampleBtn')}</span>
-    <span class="small muted">${esc(acc)} · ${t('contrast', k.name, r)}</span>${k.r < 4.5 ? `<span class="small su-bad">${t('lowContrast')}</span>` : ''}`;
-}
-function logoBlock() {
-  return `<div class="su-logo">
-      <div class="su-logobox">${st.hasLogo ? `<img src="/api/setup/logo?ts=${st.logoTs}" alt="${esc(t('logoAlt'))}" width="96" height="96">` : `<span class="small muted">${t('logoNone')}</span>`}</div>
-      <div class="su-logoa">
-        <span class="su-file"><input type="file" id="fLogo" accept="${LOGO_TYPES.join(',')}" class="sr-only" aria-describedby="hLogo suLogoMsg"${st.logoBusy ? ' disabled' : ''}><label for="fLogo" class="btn">${st.hasLogo ? t('logoChange') : t('logoPick')}</label></span>
-        ${st.hasLogo ? `<button type="button" class="btn" id="suLogoDel"${st.logoBusy ? ' disabled' : ''}>${t('logoDel')}</button>` : ''}
-      </div>
-    </div>
-    <p class="hint" id="hLogo">${t('logoHint')}</p><p class="small su-cmsg" id="suLogoMsg" role="status">${esc(st.logoMsg)}</p>`;
-}
-function look() {
-  const card = (group, val, cls, lab) => `<label class="su-card"><input type="radio" name="lk-${group}" value="${val}" data-look="${group}"${st.look[group] === val ? ' checked' : ''}>
-    <span class="su-sw ${cls}" aria-hidden="true"></span><span class="su-cardl">${lab}</span></label>`;
-  const presetIdx = ACCENTS.indexOf(st.look.accent);
-  return `<h1 tabindex="-1">${t('lookH')}</h1><p class="su-lead">${t('lookP')}</p>
-    <fieldset class="su-group"><legend>${t('accent')}</legend><p class="hint" id="hAccent">${t('accentHint')}</p>
-      <div class="su-accents">${ACCENTS.map((c, i) => `<label class="su-acc" title="${esc(t('acc_' + i))}"><input type="radio" name="lk-accent" value="${c}" data-accent${presetIdx === i ? ' checked' : ''}><span class="su-dot" style="background:${c}" aria-hidden="true"></span><span class="sr-only">${esc(t('acc_' + i))}</span></label>`).join('')}
-        <label class="su-acc su-own"><input type="color" id="fAccent" value="${esc(st.look.accent || DEF_ACCENT)}" aria-describedby="hAccent ${errId('look.accent')}"><span class="small">${t('custom')}</span></label></div>
-      <div class="su-prev" aria-live="polite"><span class="lab">${t('preview')}</span><span id="suPrev">${previewHtml()}</span></div>${errP('look.accent')}</fieldset>
-    <fieldset class="su-group"><legend>${t('wall')}</legend><div class="su-cards">${WALLS.map(w => card('wall', w, 'sw-w-' + w, t('w_' + w))).join('')}</div>${errP('look.wall')}</fieldset>
-    <fieldset class="su-group"><legend>${t('floor')}</legend><div class="su-cards">${FLOORS.map(f => card('floor', f, 'sw-f-' + f, t('f_' + f))).join('')}</div>${errP('look.floor')}</fieldset>
-    <p class="hint su-lookreset">${t('lookUnset')} <button type="button" class="btn sm" id="suLookReset">${t('lookReset')}</button></p>
-    <fieldset class="su-group"><legend>${t('logo')}</legend>${logoBlock()}</fieldset>
-    ${nav()}`;
-}
-const paintLogo = () => { const g = $('fLogo')?.closest('fieldset'); if (g) { g.innerHTML = `<legend>${t('logo')}</legend>${logoBlock()}`; wireLogo(); } };
-
-/* ---------------- komanda ---------------- */
-function provOptions(id) {
-  const cur = st.staff[id].assign;
-  return `<option value="auto"${cur === 'auto' ? ' selected' : ''}>${t('auto')}</option>` + st.order.map(pid => {
-    const p = P(pid), why = isOff(pid) ? t('stOff') : !p.installed ? t('stNoInstall') : !p.loggedIn ? t('stNoLogin') : '';
-    return `<option value="${pid}"${cur === pid ? ' selected' : ''}${why && cur !== pid ? ' disabled' : ''}>${esc(p.label)}${why ? ` (${why.toLocaleLowerCase(L)})` : ''}</option>`;
-  }).join('');
-}
-const deptOptions = cur => view.depts.map(d => `<option value="${esc(d.id)}"${cur === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
-function row(m) {
-  const s = st.staff[m.id], id = m.id, now = m.runsOn ? label(m.runsOn) : t('demo');
-  return `<li class="su-row" data-id="${id}">
-    <div class="su-row-h"><span class="small muted">${esc(t('orig', m.original.name, m.original.role))}</span>${m.hired ? `<span class="chip ok">${t('hired')}</span>` : ''}
-      <span class="small muted">${t('now')}: ${esc(now)}</span>
-      <button type="button" class="btn sm su-reset" data-reset="${id}" aria-label="${esc(t('resetL', m.original.name))}">${t('reset')}</button></div>
-    <div class="su-fields">
-      <div class="su-f"><label for="n-${id}">${t('name')}</label><input type="text" id="n-${id}" data-s="name" data-id="${id}" maxlength="24" autocomplete="off" value="${esc(s.name)}" aria-describedby="${errId(id + '.name')}"></div>
-      <fieldset class="su-g"><legend>${t('gender')}</legend>
-        <label><input type="radio" name="g-${id}" value="f" data-s="gender" data-id="${id}"${s.gender === 'f' ? ' checked' : ''}> ${t('female')}</label>
-        <label><input type="radio" name="g-${id}" value="m" data-s="gender" data-id="${id}"${s.gender === 'm' ? ' checked' : ''}> ${t('male')}</label></fieldset>
-      <div class="su-f"><label for="r-${id}">${t('role')}</label><input type="text" id="r-${id}" data-s="role" data-id="${id}" maxlength="60" autocomplete="off" value="${esc(s.role)}" aria-describedby="${errId(id + '.role')}"></div>
-      <div class="su-f"><label for="d-${id}">${t('dept')}</label><select id="d-${id}" data-s="dept" data-id="${id}" aria-describedby="${errId(id + '.dept')}">${deptOptions(s.dept)}</select></div>
-      <div class="su-f"><label for="p-${id}">${t('sub')}</label><select id="p-${id}" data-s="assign" data-id="${id}">${provOptions(id)}</select></div>
-    </div>
-    ${errP(id + '.name')}${errP(id + '.role')}${errP(id + '.dept')}
-  </li>`;
-}
-function exRow(x, i) {
-  const k = x.key, ek = f => `extra.${k}.${f}`, title = clean(x.name) || t('exNew', i + 1);
-  return `<li class="su-row su-xrow" data-x="${k}">
-    <div class="su-row-h"><h3 class="su-xh" id="xh-${k}">${esc(title)}</h3>
-      <button type="button" class="btn sm su-reset" data-xdel="${k}" aria-label="${esc(t('exRemoveL', title))}">${t('exRemove')}</button></div>
-    <div class="su-fields su-xf">
-      <div class="su-f"><label for="xn-${k}">${t('name')}</label><input type="text" id="xn-${k}" data-x="${k}" data-xf="name" maxlength="24" autocomplete="off" value="${esc(x.name)}" aria-describedby="${errId(ek('name'))}"></div>
-      <fieldset class="su-g"><legend>${t('gender')}</legend>
-        <label><input type="radio" name="xg-${k}" value="f" data-x="${k}" data-xf="gender"${x.gender === 'f' ? ' checked' : ''}> ${t('female')}</label>
-        <label><input type="radio" name="xg-${k}" value="m" data-x="${k}" data-xf="gender"${x.gender === 'm' ? ' checked' : ''}> ${t('male')}</label></fieldset>
-      <div class="su-f"><label for="xr-${k}">${t('role')}</label><input type="text" id="xr-${k}" data-x="${k}" data-xf="role" maxlength="60" autocomplete="off" value="${esc(x.role)}" aria-describedby="${errId(ek('role'))}"></div>
-      <div class="su-f"><label for="xd-${k}">${t('dept')}</label><select id="xd-${k}" data-x="${k}" data-xf="dept">${deptOptions(x.dept)}</select></div>
-      <div class="su-f wide"><div class="su-fl"><label for="xb-${k}">${t('bio')}</label><span class="su-count small muted" id="xbc-${k}">${t('count', x.bio.length, 300)}</span></div>
-        <textarea id="xb-${k}" data-x="${k}" data-xf="bio" maxlength="300" rows="2" placeholder="${esc(t('bioPh'))}" aria-describedby="xbc-${k} ${errId(ek('bio'))}">${esc(x.bio)}</textarea></div>
-      <div class="su-f wide"><label for="xs-${k}">${t('skills')}</label><input type="text" id="xs-${k}" data-x="${k}" data-xf="skills" maxlength="120" autocomplete="off" placeholder="${esc(t('skillsPh'))}" value="${esc(x.skills)}" aria-describedby="${errId(ek('skills'))}"></div>
-    </div>
-    ${errP(ek('name'))}${errP(ek('role'))}${errP(ek('bio'))}${errP(ek('skills'))}
-  </li>`;
-}
-function team() {
-  const all = base(), hired = all.filter(m => m.hired), rest = all.filter(m => !m.hired);
-  const restBad = rest.some(m => st.errors[`${m.id}.name`] || st.errors[`${m.id}.role`] || st.errors[`${m.id}.dept`]);
-  const left = Math.max(0, view.room - st.extra.length);
-  return `<h1 tabindex="-1">${t('teamH')}</h1><p class="su-lead">${t('teamP')}</p>
-    <ul class="su-team">${hired.map(row).join('')}</ul>
-    ${rest.length ? `<details class="su-more"${restBad ? ' open' : ''}><summary>${t('notHired', rest.length)}</summary><ul class="su-team">${rest.map(row).join('')}</ul></details>` : ''}
-    <section class="su-extra" aria-labelledby="exH">
-      <h2 id="exH" tabindex="-1">${t('exH')}</h2>
-      <p class="su-cp"><b id="exRoom">${t('exRoom', left)}</b> ${t('exP')}</p>
-      ${st.extra.length ? `<ul class="su-team">${st.extra.map(exRow).join('')}</ul>` : ''}
-      ${errP('extra.count')}
-      <button type="button" class="btn" id="suAdd"${left ? '' : ' disabled'}>${icon('users', 16)}${t('exAdd')}</button>
-    </section>
-    ${nav()}`;
-}
-
-/* ---------------- yekun ---------------- */
 // Kim harada işləyir: serverdəki providerOrder ilə eyni qayda (əl ilə seçilən, yoxsa qoşulanlar arasında növbə ilə).
 function runsPreview() {
   const avail = st.order.filter(usable), out = Object.fromEntries(avail.map(id => [id, []]));
@@ -592,39 +587,201 @@ function runsPreview() {
   });
   return out;
 }
-function finish() {
-  const runs = runsPreview(), any = Object.keys(runs).length;
-  const changes = base().map(m => {
-    const s = st.staff[m.id], parts = [];
-    if (clean(s.name) !== m.original.name) parts.push(`${esc(m.original.name)} → <b>${esc(clean(s.name))}</b>`);
-    if (clean(s.role) !== m.original.role) parts.push(esc(clean(s.role)));
-    if (s.gender !== defGender(m.id)) parts.push(t('gender_' + s.gender));
-    if (s.dept !== m.original.dept) parts.push(`${t('dept').toLocaleLowerCase(L)}: ${esc(deptName(s.dept))}`);
-    return parts.length ? `<li>${clean(s.name) === m.original.name ? `<b>${esc(m.original.name)}</b>: ` : ''}${parts.join(', ')}</li>` : '';
+function ai() {
+  const any = view.providers.some(p => usable(p.id));
+  const tile = p => {
+    const id = p.id, full = p.mode === 'computer', ok = p.installed && p.loggedIn && !isOff(id);
+    return `<li class="su-tile${ok ? ' ok' : ''}${isOff(id) ? ' off' : ''}" data-p="${id}">
+      <div class="su-tile-h"><span class="su-tile-ic" aria-hidden="true">${icon(full ? 'monitor' : 'chat', 22)}</span>
+        <div class="su-tile-t"><h2 id="ph-${id}" tabindex="-1">${esc(p.label)}</h2><span class="small muted">${esc(p.plan)}${p.version ? ` · ${t('version')} ${esc(p.version)}` : ''}</span></div>
+        ${chipFor(p)}</div>
+      <p class="su-cap">${full ? t('capFull') : t('capText')}</p>
+      ${envOff(p) ? `<p class="small muted">${t('envOff')}</p>` : ''}
+      <div class="su-conn">${connBlock(p)}</div>
+      ${disc(`cmd-${id}`, t('manual'), `<dl class="su-cmds">${cmdRow(t('cmdInstall'), p.install)}${cmdRow(t('cmdLogin'), p.login)}</dl>
+        ${id === 'gemini' ? `<p class="small muted">${t('geminiLogin')}</p>` : ''}${full ? '' : `<p class="small muted">${t('capWhy')}</p>`}`, { cls: 'su-tech', sumCls: 'small' })}
+    </li>`;
+  };
+  const strat = (v, k) => `<label class="su-strat"><input type="radio" name="suStrat" value="${v}" data-strat${st.strategy === v ? ' checked' : ''}><span><b>${t(k)}</b><span class="small muted">${t(k + 'D')}</span></span></label>`;
+  const runs = runsPreview(), anyRun = Object.keys(runs).length;
+  const routeBody = `<p class="su-dhint">${t('routeP')}</p>
+    <fieldset class="su-strats"><legend class="sr-only">${t('routeP')}</legend>${strat('priority', 'stratPri')}${strat('spread', 'stratSpr')}</fieldset>
+    <ol class="su-order">${st.order.map((id, i) => {
+      const p = P(id), forced = envOff(p);
+      return `<li><span class="su-rank" aria-hidden="true">${i + 1}</span><span class="su-order-n">${esc(p.label)}</span>
+        <label class="su-check"><input type="checkbox" data-use="${id}"${isOff(id) ? '' : ' checked'}${forced ? ' disabled' : ''}> ${t('use')}</label>
+        <button type="button" class="iconbtn" data-move="-1" data-id="${id}" aria-label="${esc(t('up', p.label))}"${i === 0 ? ' disabled' : ''}>${icon('chevron', 18).replace('class="ic"', 'class="ic flip"')}</button>
+        <button type="button" class="iconbtn" data-move="1" data-id="${id}" aria-label="${esc(t('down', p.label))}"${i === st.order.length - 1 ? ' disabled' : ''}>${icon('chevron', 18)}</button></li>`;
+    }).join('')}</ol>
+    <p class="su-h3">${t('runs')}</p>
+    ${anyRun ? `<ul class="su-runs">${Object.entries(runs).map(([id, names]) => `<li><b>${esc(label(id))}:</b> ${names.length ? names.map(esc).join(', ') : t('runsNone')}</li>`).join('')}</ul>` : `<p class="small muted">${t('runsDemo')}</p>`}`;
+  return `<h1 tabindex="-1">${t('aiH')}</h1><p class="su-lead">${t('aiLead')}</p>
+    ${any ? '' : `<p class="su-note warn" id="suNone">${t('noneOn')}</p>`}
+    <ul class="su-tiles">${view.providers.map(tile).join('')}</ul>
+    <div class="su-bar"><button type="button" class="btn sm" id="suRecheck">${icon('refresh', 16)}${t('recheck')}</button><span class="small muted" id="suRecheckSt" role="status"></span></div>
+    ${disc('route', t('route'), routeBody, { cls: 'su-sec' })}
+    ${nav()}`;
+}
+
+/* ---------------- 3. görünüş ---------------- */
+function contrastHtml() {
+  const acc = st.look.accent || DEF_ACCENT, k = inkFor(acc), r = Math.floor(k.r * 10) / 10;
+  return `<span class="su-mini" style="background:${acc}" aria-hidden="true"></span><span>${esc(acc)} · ${t('contrast', k.name, r)}</span>${k.r < 4.5 ? `<span class="su-bad">${t('lowContrast')}</span>` : ''}`;
+}
+const styleOn = s => ['wall', 'floor', 'furniture', 'accent'].every(k => st.look[k] === s[k]);
+function look() {
+  const tile = (group, val, swCls, lab, style = '') => `<label class="su-card"><input type="radio" name="lk-${group}" value="${val}" data-look="${group}"${st.look[group] === val ? ' checked' : ''}>
+    <span class="su-sw ${swCls}"${style} aria-hidden="true"></span><span class="su-cardl">${lab}</span></label>`;
+  const presetIdx = ACCENTS.indexOf(st.look.accent);
+  const styles = STYLES.map(s => `<label class="su-style"><input type="radio" name="lk-style" value="${s.id}" data-style${styleOn(s) ? ' checked' : ''}>
+      ${room({ wall: s.wall, floor: s.floor, furniture: s.furniture, accent: s.accent }, 'mini')}
+      <span class="su-style-t"><b>${t('style_' + s.id)}</b><span class="small muted">${t('styleD_' + s.id)}</span></span></label>`).join('');
+  return `<h1 tabindex="-1">${t('lookH')}</h1><p class="su-lead">${t('lookLead')}</p>
+    <fieldset class="su-group"><legend>${t('styleH')}</legend><div class="su-styles">${styles}</div></fieldset>
+    <fieldset class="su-group"><legend>${t('accent')}</legend><p class="hint small muted" id="hAccent">${t('accentHint')}</p>
+      <div class="su-accents">${ACCENTS.map((c, i) => `<label class="su-acc" title="${esc(t('acc_' + i))}"><input type="radio" name="lk-accent" value="${c}" data-accent${presetIdx === i ? ' checked' : ''}><span class="su-dot" style="background:${c}" aria-hidden="true"></span><span class="sr-only">${esc(t('acc_' + i))}</span></label>`).join('')}
+        <label class="su-acc su-own"><input type="color" id="fAccent" value="${esc(st.look.accent || DEF_ACCENT)}" aria-describedby="hAccent suPrevC ${errId('look.accent')}"><span class="small">${t('custom')}</span></label></div>
+      <p class="su-contrast small" id="suPrevC">${contrastHtml()}</p>${errP('look.accent')}</fieldset>
+    <fieldset class="su-group"><legend>${t('wall')}</legend><div class="su-cards">${WALLS.map(w => tile('wall', w, 'sw-w-' + w, t('w_' + w))).join('')}</div>${errP('look.wall')}</fieldset>
+    <fieldset class="su-group"><legend>${t('floor')}</legend><div class="su-cards">${FLOORS.map(f => tile('floor', f, 'sw-f-' + f, t('f_' + f))).join('')}</div>${errP('look.floor')}</fieldset>
+    <fieldset class="su-group"><legend>${t('furniture')}</legend><div class="su-cards su-cards3">${FURNITURE.map(f => tile('furniture', f, 'sw-m', t('m_' + f), ` style="--d1:${DESK[f][0]};--d2:${DESK[f][1]}"`)).join('')}</div>${errP('look.furniture')}</fieldset>
+    <section class="su-group" aria-labelledby="logoH"><h2 class="su-legend" id="logoH">${t('logo')}</h2><div id="suLogo">${logoBlock()}</div></section>
+    <p class="su-lookreset small muted">${t('lookUnset')} <button type="button" class="btn sm" id="suLookReset">${t('lookReset')}</button></p>
+    ${nav()}`;
+}
+
+/* ---------------- 4. komanda ---------------- */
+function provOptions(id) {
+  const cur = st.staff[id].assign;
+  return `<option value="auto"${cur === 'auto' ? ' selected' : ''}>${t('auto')}</option>` + st.order.map(pid => {
+    const p = P(pid), why = isOff(pid) ? t('stOff') : !p.installed ? t('stNoInstall') : !p.loggedIn ? t('stNoLogin') : '';
+    return `<option value="${pid}"${cur === pid ? ' selected' : ''}${why && cur !== pid ? ' disabled' : ''}>${esc(p.label)}${why ? ` (${why.toLocaleLowerCase(L)})` : ''}</option>`;
   }).join('');
-  const prof = PKEYS.filter(k => clean(st.profile[k])).map(k => { const v = clean(st.profile[k]); return `<li><b>${t('p_' + k)}:</b> ${esc(v.length > 140 ? v.slice(0, 140) + '…' : v)}</li>`; }).join('');
-  const acc = st.look.accent;
-  const lookLine = `<ul>
-      <li><b>${t('accent')}:</b> ${acc ? `<span class="su-mini" style="background:${acc}" aria-hidden="true"></span>${esc(acc)}` : t('sumStd')}</li>
-      <li><b>${t('wall')}:</b> ${st.look.wall ? t('w_' + st.look.wall) : t('sumStd')}</li>
-      <li><b>${t('floor')}:</b> ${st.look.floor ? t('f_' + st.look.floor) : t('sumStd')}</li>
-      <li><b>${t('sumLogo')}:</b> ${st.hasLogo ? t('yes') : t('no')}</li></ul>`;
-  const ex = st.extra.map(x => `<li><b>${esc(clean(x.name))}</b>, ${esc(clean(x.role))} (${esc(deptName(x.dept))}, ${t('gender_' + x.gender)})</li>`).join('');
-  const order = st.order.filter(id => !isOff(id)).map(id => `${esc(label(id))}${usable(id) ? '' : ` (${(P(id).installed ? t('stNoLogin') : t('stNoInstall')).toLocaleLowerCase(L)})`}`).join(' → ');
-  return `<h1 tabindex="-1">${t('finH')}</h1><p class="su-lead">${t('finP')}</p>
-    <dl class="su-sum">
-      <dt>${t('sumOffice')}</dt><dd>${esc(st.company.trim() || view.defaults.company)}</dd>
-      <dt>${t('sumBoss')}</dt><dd>${esc(st.boss.trim() || view.defaults.boss)}</dd>
-      <dt>${t('sumProfile')}</dt><dd>${prof ? `<ul>${prof}</ul>` : t('sumProfileNone')}</dd>
-      <dt>${t('sumLook')}</dt><dd>${lookLine}</dd>
-      <dt>${t('sumExtra')}</dt><dd>${ex ? `<ul>${ex}</ul><p class="small muted">${t('sumExtraNote')}</p>` : t('sumExtraNone')}</dd>
-      <dt>${t('sumPlan')}</dt><dd><ul><li><b>${t('sumStrat')}:</b> ${st.strategy === 'spread' ? t('stratSpr') : t('stratPri')}</li><li><b>${t('sumOrder')}:</b> ${order || t('sumNone')}</li></ul></dd>
-      <dt>${t('sumRuns')}</dt><dd>${any ? `<ul>${Object.entries(runs).map(([id, names]) => `<li><b>${esc(label(id))}</b> (${P(id).mode === 'computer' ? t('capFull').replace(':', '') : t('capText').replace(':', '')}): ${names.length ? names.map(esc).join(', ') : t('sumNone')}</li>`).join('')}</ul><p class="small muted">${t('sumHiredOnly')}</p>` : `<p class="su-note warn">${t('demoWarn')}</p>`}</dd>
-      <dt>${t('sumBirja')}</dt><dd>${view.birja?.fromEnv ? t('sumBirjaEnv') : clean(st.birja) ? esc(clean(st.birja)) : t('sumBirjaOff')}</dd>
-      <dt>${t('sumChanges')}</dt><dd>${changes ? `<ul>${changes}</ul>` : t('sumNoChanges')}</dd>
-    </dl>
-    <div class="su-nav"><button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button><button type="button" class="btn primary" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('open')}</button></div>
-    <p class="su-status" id="suMsg" role="status">${esc(st.msg)}</p>`;
+}
+const deptOptions = cur => view.depts.map(d => `<option value="${esc(d.id)}"${cur === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
+// Görünüş və xasiyyət redaktoru (açılanda çəkilir). pk: işçinin id-si və ya yeni işçi üçün "x-<açar>".
+function charBody(pk) {
+  const o = who(pk), lk = effLook(pk), ek = pk.startsWith('x-') ? f => `extra.${o.key}.${f}` : f => `${pk}.${f}`;
+  const sw = (k, vals, names) => `<fieldset class="su-chg"><legend>${t(k === 'style' ? 'hstyle' : k === 'acc' ? 'accs' : k)}</legend><div class="su-sws">${vals.map((v, i) =>
+    `<label class="su-swr" title="${esc(names[i])}"><input type="radio" name="ch-${pk}-${k}" value="${v}" data-ch="${pk}" data-ck="${k}"${lk[k] === v ? ' checked' : ''}><span style="background:${v}" aria-hidden="true"></span><span class="sr-only">${esc(names[i])}</span></label>`).join('')}</div></fieldset>`;
+  const chips = (k, vals) => `<fieldset class="su-chg"><legend>${t(k === 'style' ? 'hstyle' : 'accs')}</legend><div class="su-pills sm">${vals.map(v =>
+    `<label class="su-pill"><input type="radio" name="ch-${pk}-${k}" value="${v}" data-ch="${pk}" data-ck="${k}"${(lk[k] || '') === v ? ' checked' : ''}><span>${t((k === 'style' ? 'st_' : 'ac_') + v)}</span></label>`).join('')}</div></fieldset>`;
+  const styles = APPEARANCE.style.filter(s => o.gender === 'f' || (s !== 'long' && s !== 'bun'));
+  const n = o.traits.length;
+  return `<div class="su-char">
+      ${sw('skin', APPEARANCE.skin, APPEARANCE.skin.map((_, i) => t('tone', i + 1)))}
+      ${sw('hair', APPEARANCE.hair, t('hairs'))}
+      ${chips('style', styles)}
+      ${chips('acc', APPEARANCE.acc)}
+      ${sw('top', APPEARANCE.top, t('tops'))}
+      ${errP(ek('look'))}
+      <fieldset class="su-chg" aria-describedby="trh-${pk} ${errId(ek('traits'))}"><legend>${t('traitsH')}</legend><p class="small muted" id="trh-${pk}">${t('traitsHint', n)}</p>
+        <div class="su-pills sm">${Object.entries(TRAITS).map(([k, v]) => `<label class="su-pill"><input type="checkbox" value="${k}" data-tr="${pk}"${o.traits.includes(k) ? ' checked' : ''}${n >= 3 && !o.traits.includes(k) ? ' disabled' : ''}><span>${esc(L === 'en' ? v.en : v.az)}</span></label>`).join('')}</div>
+        ${errP(ek('traits'))}</fieldset>
+      <button type="button" class="btn sm" id="rnd-${pk}" data-rnd="${pk}" aria-label="${esc(t('randomL', nameOf(pk)))}">${icon('shuffle', 16)}${t('random')}</button>
+    </div>`;
+}
+const charDisc = pk => {
+  const o = who(pk), ek = pk.startsWith('x-') ? `extra.${o.key}.` : `${pk}.`, key = `char-${pk}`, bad = !!(st.errors[ek + 'look'] || st.errors[ek + 'traits']);
+  const open = st.open[key] || bad;
+  return `<details class="su-disc su-cdisc" data-open="${key}" data-char="${pk}"${open ? ' open' : ''}><summary>${icon('chevron', 16)}<span>${t('charH')}</span></summary><div class="su-disc-b" id="chb-${pk}">${open ? charBody(pk) : ''}</div></details>`;
+};
+const genderSeg = (pk, name, cur, attrs) => `<fieldset class="su-seg"><legend class="sr-only">${t('gender')}</legend>
+  <label><input type="radio" name="${name}" value="f" ${attrs}${cur === 'f' ? ' checked' : ''}><span>${t('female')}</span></label>
+  <label><input type="radio" name="${name}" value="m" ${attrs}${cur === 'm' ? ' checked' : ''}><span>${t('male')}</span></label></fieldset>`;
+function card(m) {
+  const s = st.staff[m.id], id = m.id, now = m.runsOn ? label(m.runsOn) : t('demo');
+  const moreBody = `<p class="small muted">${esc(t('orig', m.original.name, m.original.role))}</p><p class="small muted">${t('now')}: ${esc(now)}</p>
+    <div class="su-f"><label for="p-${id}">${t('sub')}</label><select id="p-${id}" data-s="assign" data-id="${id}">${provOptions(id)}</select></div>`;
+  return `<li class="su-pc" data-id="${id}">
+    <div class="su-pc-h"><span class="su-av" id="av-${id}">${fig(id)}</span>
+      <div class="su-f su-pc-n"><label for="n-${id}" class="sr-only">${t('name')}</label><input type="text" id="n-${id}" data-s="name" data-id="${id}" maxlength="24" autocomplete="off" value="${esc(s.name)}" aria-describedby="${errId(id + '.name')}">${errP(id + '.name')}</div>
+      ${m.hired ? `<span class="chip ok">${t('hiredChip')}</span>` : ''}</div>
+    <div class="su-f"><label for="r-${id}">${t('role')}</label><input type="text" id="r-${id}" data-s="role" data-id="${id}" maxlength="60" autocomplete="off" value="${esc(s.role)}" aria-describedby="${errId(id + '.role')}">${errP(id + '.role')}</div>
+    <div class="su-pc-row"><div class="su-f"><label for="d-${id}">${t('dept')}</label><select id="d-${id}" data-s="dept" data-id="${id}" aria-describedby="${errId(id + '.dept')}">${deptOptions(s.dept)}</select>${errP(id + '.dept')}</div>
+      <div class="su-f"><span class="su-flab" aria-hidden="true">${t('gender')}</span>${genderSeg(id, `g-${id}`, s.gender, `data-s="gender" data-id="${id}"`)}</div></div>
+    ${charDisc(id)}
+    ${disc(`more-${id}`, t('moreCard'), moreBody, { cls: 'su-cdisc' })}
+    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-reset="${id}" aria-label="${esc(t('resetL', m.original.name))}">${icon('refresh', 14)}${t('reset')}</button></div>
+  </li>`;
+}
+function exCard(x, i) {
+  const k = x.key, pk = `x-${k}`, ek = f => `extra.${k}.${f}`, title = clean(x.name) || t('exNew', i + 1);
+  return `<li class="su-pc su-xpc" data-x="${k}">
+    <div class="su-pc-h"><span class="su-av" id="av-${pk}">${fig(pk)}</span>
+      <div class="su-f su-pc-n"><label for="xn-${k}">${t('name')}</label><input type="text" id="xn-${k}" data-x="${k}" data-xf="name" maxlength="24" autocomplete="off" placeholder="${esc(t('exNew', i + 1))}" value="${esc(x.name)}" aria-describedby="${errId(ek('name'))}">${errP(ek('name'))}</div>
+      <span class="chip">${t('candChip')}</span></div>
+    <div class="su-f"><label for="xr-${k}">${t('role')}</label><input type="text" id="xr-${k}" data-x="${k}" data-xf="role" maxlength="60" autocomplete="off" value="${esc(x.role)}" aria-describedby="${errId(ek('role'))}">${errP(ek('role'))}</div>
+    <div class="su-pc-row"><div class="su-f"><label for="xd-${k}">${t('dept')}</label><select id="xd-${k}" data-x="${k}" data-xf="dept">${deptOptions(x.dept)}</select></div>
+      <div class="su-f"><span class="su-flab" aria-hidden="true">${t('gender')}</span>${genderSeg(pk, `xg-${k}`, x.gender, `data-x="${k}" data-xf="gender"`)}</div></div>
+    <div class="su-f"><div class="su-fl"><label for="xb-${k}">${t('bio')}</label><span class="su-count" id="xbc-${k}">${t('count', x.bio.length, 300)}</span></div>
+      <textarea id="xb-${k}" data-x="${k}" data-xf="bio" maxlength="300" rows="2" placeholder="${esc(t('bioPh'))}" aria-describedby="xbc-${k} ${errId(ek('bio'))}">${esc(x.bio)}</textarea>${errP(ek('bio'))}</div>
+    <div class="su-f"><label for="xs-${k}">${t('skills')}</label><input type="text" id="xs-${k}" data-x="${k}" data-xf="skills" maxlength="120" autocomplete="off" placeholder="${esc(t('skillsPh'))}" value="${esc(x.skills)}" aria-describedby="${errId(ek('skills'))}">${errP(ek('skills'))}</div>
+    ${charDisc(pk)}
+    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-xdel="${k}" aria-label="${esc(t('exRemoveL', title))}">${icon('x', 14)}${t('exRemove')}</button></div>
+  </li>`;
+}
+function team() {
+  const all = base(), hired = all.filter(m => m.hired), rest = all.filter(m => !m.hired);
+  const restBad = rest.some(m => hasErr(`${m.id}.`));
+  const left = Math.max(0, view.room - st.extra.length);
+  const birja = view.birja?.fromEnv ? '' : disc('adv', t('adv'), `<div class="su-f"><label for="fBirja">${t('birja')}</label><input type="text" id="fBirja" data-f="birja" inputmode="url" maxlength="200" autocomplete="url" spellcheck="false" placeholder="${esc(t('birjaPh'))}" value="${esc(st.birja)}" aria-describedby="hBirja ${errId('birja.url')}">
+      <p class="hint small muted" id="hBirja">${t('birjaHint')}</p>${errP('birja.url')}</div>`, { force: !!st.errors['birja.url'], cls: 'su-sec' });
+  return `<h1 tabindex="-1">${t('teamH')}</h1><p class="su-lead">${t('teamLead')}</p>
+    <h2 class="su-h2">${t('hiredH', hired.length)}</h2>
+    <ul class="su-grid">${hired.map(card).join('')}</ul>
+    ${rest.length ? disc('notHired', t('notHired', rest.length), `<ul class="su-grid">${rest.map(card).join('')}</ul>`, { force: restBad, cls: 'su-sec su-more' }) : ''}
+    <section class="su-sec" aria-labelledby="exH">
+      <h2 class="su-h2" id="exH" tabindex="-1">${t('exH')}</h2>
+      <p class="small muted su-exp"><b id="exRoom">${t('exRoom', left)}</b> ${t('exP')}</p>
+      <ul class="su-grid">${st.extra.map(exCard).join('')}
+        ${left ? `<li class="su-addli"><button type="button" class="su-add" id="suAdd">${icon('plus', 22)}<span>${t('exAdd')}</span><span class="small muted">${t('exRoom', left)}</span></button></li>` : ''}</ul>
+      ${errP('extra.count')}
+    </section>
+    ${birja}
+    ${nav()}`;
+}
+
+/* ---------------- önizləmə ---------------- */
+// Otaq: divar (lövhə: loqo + ad böyük hərflə, afişa vurğu rəngində), personajlar, masalar, döşəmə.
+function room(lk, cls = '', people = '') {
+  const wall = lk.wall || 'isti', floor = lk.floor || 'palid', acc = lk.accent || DEF_ACCENT;
+  const desks = lk.furniture ? DESK[lk.furniture] : DESK_MIX;
+  const sign = cls === 'mini' ? '' : `<div class="pv-sign" style="color:${wall === 'kerpic' ? '#f4ede2' : '#34312b'}">${st.hasLogo && st.logoSrc ? `<img src="${esc(st.logoSrc)}" alt="">` : ''}<span>${esc((st.company.trim() || view.defaults.company).toUpperCase())}</span></div>`;
+  return `<div class="pv-room ${cls}" aria-hidden="true">
+    <div class="pv-wall sw-w-${wall}">${sign}<span class="pv-poster" style="background:${acc}"><i style="background:${inkFor(acc).ink}"></i><i style="background:${inkFor(acc).ink}"></i></span><span class="pv-win"></span></div>
+    <div class="pv-people">${people}</div>
+    <div class="pv-desks">${[0, 1, 2].map(i => `<span class="pv-desk" style="background:${desks[i % desks.length]}"><i style="background:${acc}"></i></span>`).join('')}</div>
+    <div class="pv-floor sw-f-${floor}"></div></div>`;
+}
+function paintPreview() {
+  const side = $('suSide'); if (!side || !view) return;
+  side.hidden = false;
+  const hired = base().filter(m => m.hired).map(m => m.id), ex = st.extra.map(x => `x-${x.key}`);
+  const show = [...hired.slice(0, 7), ...ex.slice(0, Math.max(0, 9 - Math.min(7, hired.length)))];
+  const people = show.map(pk => fig(pk, pk.startsWith('x-') ? 'cand' : '')).join('');
+  const subs = view.providers.filter(p => !isOff(p.id)).map(p => {
+    const on = usable(p.id);
+    return `<li class="${on ? 'on' : ''}">${on ? icon('check', 14) : '<span class="pv-dot" aria-hidden="true"></span>'}<span>${esc(p.label)}</span><span class="sr-only">: ${on ? t('stOk') : t('stNoInstall')}</span></li>`;
+  }).join('');
+  const any = view.providers.some(p => usable(p.id));
+  const kind = clean(st.profile.kind), city = clean(st.profile.city);
+  const last = st.step === STEPS.length - 1;
+  const lookTxt = [st.look.wall && t('w_' + st.look.wall), st.look.floor && t('f_' + st.look.floor), st.look.furniture && t('m_' + st.look.furniture)].filter(Boolean).join(', ') || t('pvStd');
+  const sum = last ? `<dl class="pv-sum">
+      <dt>${t('pvSumSubs')}</dt><dd>${any ? view.providers.filter(p => usable(p.id)).map(p => esc(p.label)).join(', ') : t('demo')}</dd>
+      <dt>${t('pvSumLook')}</dt><dd>${esc(lookTxt)}</dd>
+      <dt>${t('pvSumNew')}</dt><dd>${st.extra.length ? st.extra.map(x => esc(clean(x.name) || '…')).join(', ') : t('pvNone')}</dd></dl>` : '';
+  side.innerHTML = `<div class="pv">
+    <div class="pv-top"><h2 id="pvH">${t('pvH')}</h2><span class="small muted">${t('pvLive')}</span></div>
+    ${room(st.look, '', people)}
+    <p class="sr-only">${esc(t('pvTeamSr', show.map(nameOf).join(', ')))}</p>
+    <div class="pv-meta">
+      <p class="pv-co">${esc(st.company.trim() || view.defaults.company)}${kind || city ? `<span class="small muted">${esc([kind, city].filter(Boolean).join(' · '))}</span>` : ''}</p>
+      <p class="small muted">${esc(t('pvBoss', st.boss.trim() || view.defaults.boss))} · ${esc(t('pvTeam', hired.length, st.extra.length))}</p>
+    </div>
+    <div class="pv-subs"><p class="pv-lab">${t('pvSubs')}</p><ul>${subs}</ul>${any ? '' : `<p class="small pv-demo">${t('pvDemo')}</p>`}</div>
+    ${sum}</div>`;
 }
 
 /* ---------------- xətalar ---------------- */
@@ -646,8 +803,8 @@ function focusFirstError() {
   const s = stepOfKey(k);
   if (st.step !== s) { st.step = s; render(); }
   const target = document.querySelector('#suMain [aria-invalid=true]') || document.querySelector('#suMain .su-err:not([hidden])'); // səhifədəki sıra ilə birinci
-  target?.closest('details')?.setAttribute('open', '');
-  if (target?.classList.contains('su-err')) { target.setAttribute('tabindex', '-1'); }
+  const d = target?.closest('details'); if (d) { d.open = true; if (d.dataset.open) st.open[d.dataset.open] = true; }
+  if (target?.classList.contains('su-err')) target.setAttribute('tabindex', '-1');
   target?.focus(); target?.scrollIntoView({ block: 'center' });
   say(t('fixFirst'));
   return true;
@@ -679,7 +836,7 @@ async function poll() {
       else if (p.installed && p.loggedIn) say(t('connectedOk', p.label));
       else if (j.action === 'install' && p.installed) say(t('installedOk', p.label));
     }
-    if (STEPS[st.step] === 'subs') rerender();
+    if (STEPS[st.step] === 'ai') rerender(); else paintPreview();
   }
   tickElapsed();
 }
@@ -690,6 +847,7 @@ async function refreshProviders() {
     if (!ok) return false;
     view.providers = j.providers; view.team = j.team.map(m => ({ ...m }));
     if (j.connect) st.jobs = j.connect;
+    paintPreview();
     return true;
   } catch { return false; }
 }
@@ -710,36 +868,49 @@ async function connect(btn) {
 }
 
 /* ---------------- loqo ---------------- */
+// Loqo bir dəfə yüklənir və yerli obyekt linki ilə göstərilir: server no-store göndərir, hər çəkilişdə yenidən sorğu olmasın.
+function setLogoSrc(file) { if (st.logoSrc) URL.revokeObjectURL(st.logoSrc); st.logoSrc = file ? URL.createObjectURL(file) : ''; }
+async function fetchLogo() {
+  if (!st.hasLogo) return;
+  try { const r = await fetch('/api/setup/logo', { cache: 'no-store' }); if (r.ok) { setLogoSrc(new File([await r.arrayBuffer()], 'logo', { type: r.headers.get('content-type') || 'image/png' })); paintLogo(); paintPreview(); } } catch { /* loqo görünməsə də ayarlar işləyir */ }
+}
+const paintLogo = () => { const box = $('suLogo'); if (box) { box.innerHTML = logoBlock(); wireLogo(); } };
 async function uploadLogo(file) {
   if (!file) return;
-  if (!LOGO_TYPES.includes(file.type)) { st.logoMsg = t('logoType'); paintLogo(); $('fLogo')?.focus(); return; }
-  if (file.size > LOGO_MAX) { st.logoMsg = t('logoBig'); paintLogo(); $('fLogo')?.focus(); return; }
+  if (!LOGO_TYPES.includes(file.type)) { st.logoMsg = t('logoType'); paintLogo(); $('fLogo')?.focus(); say(st.logoMsg); return; }
+  if (file.size > LOGO_MAX) { st.logoMsg = t('logoBig'); paintLogo(); $('fLogo')?.focus(); say(st.logoMsg); return; }
   st.logoBusy = true; st.logoMsg = t('logoUp'); paintLogo();
   try {
     const r = await fetch('/api/setup/logo', { method: 'POST', headers: { 'content-type': file.type }, body: file });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { st.hasLogo = true; st.logoTs = Date.now(); st.logoMsg = t('logoOk'); }
+    if (r.ok) { st.hasLogo = true; setLogoSrc(file); st.logoMsg = t('logoOk'); }
     else st.logoMsg = r.status === 413 ? t('logoBig') : r.status === 415 ? t('logoType') : j.error || t('logoFail');
   } catch { st.logoMsg = t('logoFail'); }
-  st.logoBusy = false; paintLogo(); $('fLogo')?.focus();
+  st.logoBusy = false; paintLogo(); paintPreview(); $('fLogo')?.focus(); say(st.logoMsg);
 }
 async function deleteLogo() {
   st.logoBusy = true; paintLogo();
   try {
     const r = await fetch('/api/setup/logo', { method: 'DELETE' });
-    if (r.ok) { st.hasLogo = false; st.logoMsg = t('logoGone'); } else st.logoMsg = t('saveFail');
+    if (r.ok) { st.hasLogo = false; setLogoSrc(null); st.logoMsg = t('logoGone'); } else st.logoMsg = t('saveFail');
   } catch { st.logoMsg = t('saveFail'); }
-  st.logoBusy = false; paintLogo(); $('fLogo')?.focus();
+  st.logoBusy = false; paintLogo(); paintPreview(); $('fLogo')?.focus(); say(st.logoMsg);
 }
 function wireLogo() {
   const f = $('fLogo'); if (f) f.onchange = () => { const file = f.files?.[0]; f.value = ''; uploadLogo(file); };
   const d = $('suLogoDel'); if (d) d.onclick = deleteLogo;
+  const z = $('suDrop'); if (!z) return;
+  z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
+  z.ondragleave = () => z.classList.remove('over');
+  z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); if (!st.logoBusy) uploadLogo(e.dataTransfer?.files?.[0]); };
 }
+// Zonadan kənara atılan fayl brauzerdə açılıb yazılanları silməsin
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
 
 /* ---------------- hadisələr ---------------- */
 function go(d) {
-  const cur = STEPS[st.step];
-  if (d > 0 && ['office', 'company', 'look', 'team'].includes(cur)) {
+  if (d > 0) {
     st.errors = validate();
     if (Object.keys(st.errors).some(k => stepOfKey(k) === st.step)) { paintChrome(); paintErrors(); focusFirstError(); return; }
   }
@@ -760,8 +931,9 @@ async function save(data) {
     if (status === 400 && Array.isArray(j.fields)) { st.errors = mapServer(j.fields); st.msg = t('saveBad'); render(); if (!focusFirstError()) say(st.msg); return; }
     st.msg = j.error || t('saveFail');
   } catch { st.busy = false; st.msg = t('saveFail'); }
-  render(); say(st.msg); $('suSave')?.focus();
+  render(); say(st.msg); ($('suSave') || document.querySelector('[data-save]'))?.focus();
 }
+const trySave = () => { st.errors = validate(); if (focusFirstError()) { paintChrome(); return; } save(payload()); };
 async function copy(btn) {
   const text = btn.dataset.copy, lab = btn.querySelector('span');
   try { await navigator.clipboard.writeText(text); lab.textContent = t('copied'); }
@@ -786,15 +958,16 @@ function move(id, d) {
 }
 function reset(id) {
   const m = view.team.find(x => x.id === id);
-  Object.assign(st.staff[id], { name: m.original.name, role: m.original.role, gender: defGender(id), dept: m.original.dept });
-  $(`n-${id}`).value = m.original.name; $(`r-${id}`).value = m.original.role; $(`d-${id}`).value = m.original.dept;
-  document.querySelectorAll(`input[name="g-${id}"]`).forEach(r => { r.checked = r.value === st.staff[id].gender; });
-  recheckErrors();
+  Object.assign(st.staff[id], { name: m.original.name, role: m.original.role, gender: defGender(id), dept: m.original.dept, lk: {}, traits: [] });
+  if (Object.keys(st.errors).length) st.errors = validate();
+  render();
+  document.querySelector(`[data-reset="${id}"]`)?.focus();
+  say(`${m.original.name}: ${t('reset')}`);
 }
 function addExtra() {
   if (st.extra.length >= view.room) return;
   const k = ++exSeq;
-  st.extra.push({ key: k, name: '', role: '', gender: 'f', dept: view.depts[0]?.id || '', bio: '', skills: '' });
+  st.extra.push({ key: k, name: '', role: '', gender: 'f', dept: view.depts[0]?.id || '', bio: '', skills: '', lk: {}, traits: [] });
   if (Object.keys(st.errors).length) st.errors = validate();
   render(); $(`xn-${k}`)?.focus();
   say(t('exRoom', view.room - st.extra.length));
@@ -806,20 +979,47 @@ function removeExtra(k) {
   if (Object.keys(st.errors).length) st.errors = validate(); // indekslər sürüşür: yenidən yoxla
   render();
   const next = st.extra[i] || st.extra[i - 1];
-  (next ? $(`xn-${next.key}`) : $('suAdd'))?.focus();
+  (next ? $(`xn-${next.key}`) : $('suAdd') || $('exH'))?.focus();
   say(`${t('exRemoved', name)}. ${t('exRoom', view.room - st.extra.length)}`);
 }
 function setAccent(v, fromPicker = false) {
   st.look.accent = v;
-  const prev = $('suPrev'); if (prev) prev.innerHTML = previewHtml();
+  const c = $('suPrevC'); if (c) c.innerHTML = contrastHtml();
   if (fromPicker) document.querySelectorAll('[data-accent]').forEach(r => { r.checked = r.value === v; });
   else if ($('fAccent')) $('fAccent').value = v || DEF_ACCENT;
+  syncStyles();
   if (st.errors['look.accent']) recheckErrors();
+  paintPreview();
+}
+const syncStyles = () => document.querySelectorAll('[data-style]').forEach(r => { r.checked = styleOn(STYLES.find(s => s.id === r.value)); });
+// Personaj dəyişəndə: kartdakı avatar və önizləmə yenilənir, forma yenidən çəkilmir (fokus qalır).
+function paintPerson(pk) { const av = $(`av-${pk}`); if (av) av.innerHTML = fig(pk); paintPreview(); }
+function randomLook(pk) {
+  const o = who(pk), r = a => a[Math.floor(Math.random() * a.length)];
+  const styles = APPEARANCE.style.filter(s => o.gender === 'f' || (s !== 'long' && s !== 'bun'));
+  o.lk = { skin: r(APPEARANCE.skin), hair: r(APPEARANCE.hair), style: r(styles), acc: r(APPEARANCE.acc), top: r(APPEARANCE.top) };
+  const body = $(`chb-${pk}`); if (body) { body.innerHTML = charBody(pk); wireChar(body); }
+  paintPerson(pk); $(`rnd-${pk}`)?.focus();
+  say(t('randomDone', nameOf(pk)));
+}
+function wireChar(root) {
+  root.querySelectorAll('[data-ch]').forEach(i => (i.onchange = () => { const o = who(i.dataset.ch); o.lk = { ...o.lk, [i.dataset.ck]: i.value }; paintPerson(i.dataset.ch); if (hasErr(i.dataset.ch)) recheckErrors(); }));
+  root.querySelectorAll('[data-tr]').forEach(c => (c.onchange = () => {
+    const pk = c.dataset.tr, o = who(pk);
+    if (c.checked) { if (o.traits.length >= 3) { c.checked = false; say(t('traitsMax')); return; } o.traits = [...o.traits, c.value]; }
+    else o.traits = o.traits.filter(x => x !== c.value);
+    const box = c.closest('fieldset');
+    box.querySelectorAll('[data-tr]').forEach(x => { x.disabled = o.traits.length >= 3 && !x.checked; });
+    $(`trh-${pk}`).textContent = t('traitsHint', o.traits.length);
+    recheckErrors();
+  }));
+  root.querySelectorAll('[data-rnd]').forEach(b => (b.onclick = () => randomLook(b.dataset.rnd)));
 }
 
 function wire() {
   const main = $('suMain');
   main.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => go(+b.dataset.go)));
+  main.querySelectorAll('[data-save]').forEach(b => (b.onclick = trySave));
   main.querySelectorAll('[data-copy]').forEach(b => (b.onclick = () => copy(b)));
   main.querySelectorAll('[data-move]').forEach(b => (b.onclick = () => move(b.dataset.id, +b.dataset.move)));
   main.querySelectorAll('[data-reset]').forEach(b => (b.onclick = () => reset(b.dataset.reset)));
@@ -828,14 +1028,26 @@ function wire() {
     if (c.checked) st.off.delete(c.dataset.use); else st.off.add(c.dataset.use);
     render(); document.querySelector(`[data-use="${c.dataset.use}"]`)?.focus();
   }));
-  main.querySelectorAll('[data-f]').forEach(i => (i.oninput = () => { st[i.dataset.f] = i.value; if (i.dataset.f === 'company') plaque(); recheckErrors(); }));
+  main.querySelectorAll('[data-f]').forEach(i => (i.oninput = () => { st[i.dataset.f] = i.value; recheckErrors(); paintPreview(); }));
   main.querySelectorAll('[data-pf]').forEach(i => (i.oninput = () => {
     const k = i.dataset.pf; st.profile[k] = i.value;
     if ($(`pc-${k}`)) $(`pc-${k}`).textContent = t('count', i.value.length, PROFILE_FIELDS[k]);
     if (st.errors[`profile.${k}`]) recheckErrors();
+    paintPreview();
+  }));
+  main.querySelectorAll('[data-kind]').forEach(r => (r.onchange = () => {
+    const other = r.value === 'other', box = $('kindOtherBox'), inp = $('pf-kind');
+    st.kindOther = other; box.hidden = !other;
+    if (other) { st.profile.kind = inp.value; inp.focus(); } else st.profile.kind = t('kinds')[+r.value];
+    recheckErrors(); paintPreview();
   }));
   main.querySelectorAll('[data-s]').forEach(i => {
-    const set = () => { st.staff[i.dataset.id][i.dataset.s] = i.value; recheckErrors(); };
+    const set = () => {
+      const s = st.staff[i.dataset.id]; s[i.dataset.s] = i.value;
+      if (i.dataset.s === 'gender' && i.value === 'm' && ['long', 'bun'].includes(s.lk.style)) delete s.lk.style;
+      recheckErrors();
+      if (['name', 'gender'].includes(i.dataset.s)) { paintPerson(i.dataset.id); if (i.dataset.s === 'gender') refreshChar(i.dataset.id); }
+    };
     if (i.type === 'radio' || i.tagName === 'SELECT') i.onchange = set; else i.oninput = set;
   });
   main.querySelectorAll('[data-xf]').forEach(i => {
@@ -843,32 +1055,46 @@ function wire() {
       const x = st.extra.find(e => e.key === +i.dataset.x); if (!x) return;
       x[i.dataset.xf] = i.value;
       if (i.dataset.xf === 'bio') $(`xbc-${x.key}`).textContent = t('count', i.value.length, 300);
-      if (i.dataset.xf === 'name') {
-        const title = clean(x.name) || t('exNew', st.extra.indexOf(x) + 1);
-        $(`xh-${x.key}`).textContent = title;
-        document.querySelector(`[data-xdel="${x.key}"]`)?.setAttribute('aria-label', t('exRemoveL', title));
-      }
+      if (i.dataset.xf === 'gender' && i.value === 'm' && ['long', 'bun'].includes(x.lk.style)) delete x.lk.style;
+      if (i.dataset.xf === 'name') document.querySelector(`[data-xdel="${x.key}"]`)?.setAttribute('aria-label', t('exRemoveL', clean(x.name) || t('exNew', st.extra.indexOf(x) + 1)));
       recheckErrors();
+      if (['name', 'gender'].includes(i.dataset.xf)) { paintPerson(`x-${x.key}`); if (i.dataset.xf === 'gender') refreshChar(`x-${x.key}`); }
     };
     if (i.type === 'radio' || i.tagName === 'SELECT') i.onchange = set; else i.oninput = set;
   });
   main.querySelectorAll('[data-xdel]').forEach(b => (b.onclick = () => removeExtra(+b.dataset.xdel)));
   main.querySelectorAll('[data-strat]').forEach(r => (r.onchange = () => { st.strategy = r.value; }));
   main.querySelectorAll('[data-accent]').forEach(r => (r.onchange = () => setAccent(r.value)));
-  main.querySelectorAll('[data-look]').forEach(r => (r.onchange = () => { st.look[r.dataset.look] = r.value; }));
+  main.querySelectorAll('[data-look]').forEach(r => (r.onchange = () => { st.look[r.dataset.look] = r.value; syncStyles(); paintPreview(); }));
+  main.querySelectorAll('[data-style]').forEach(r => (r.onchange = () => {
+    const s = STYLES.find(x => x.id === r.value);
+    Object.assign(st.look, { wall: s.wall, floor: s.floor, furniture: s.furniture });
+    for (const g of ['wall', 'floor', 'furniture']) document.querySelectorAll(`[data-look="${g}"]`).forEach(x => { x.checked = x.value === st.look[g]; });
+    setAccent(s.accent);
+    document.querySelectorAll('[data-accent]').forEach(x => { x.checked = x.value === s.accent; });
+    say(t('style_' + s.id));
+  }));
   $('fAccent') && ($('fAccent').oninput = e => setAccent(e.target.value.toLowerCase(), true));
   $('suLookReset') && ($('suLookReset').onclick = () => {
-    st.look = { accent: '', wall: '', floor: '' };
+    st.look = { accent: '', wall: '', floor: '', furniture: '' };
     render(); $('suLookReset')?.focus(); say(t('lookResetDone'));
   });
   $('suAdd') && ($('suAdd').onclick = addExtra);
   $('suRecheck') && ($('suRecheck').onclick = e => recheck(e.currentTarget));
-  $('suSave') && ($('suSave').onclick = () => { st.errors = validate(); if (focusFirstError()) { paintChrome(); return; } save(payload()); });
+  $('suSave') && ($('suSave').onclick = trySave);
   $('suSkip') && ($('suSkip').onclick = () => save(view.config ? { ...initial, lang: L } : { done: true, lang: L }));
+  wireChar(main);
   wireLogo();
-  plaque();
   tickElapsed();
 }
+// Görünüş redaktoru açıqdırsa yenidən çək (cins dəyişəndə saç düzümü siyahısı dəyişir)
+function refreshChar(pk) { const body = $(`chb-${pk}`); if (body && body.childElementCount) { body.innerHTML = charBody(pk); wireChar(body); paintErrors(); } }
+// Açılan bölmələrin vəziyyəti; görünüş redaktoru açılanda çəkilir
+$('suMain').addEventListener('toggle', e => {
+  const d = e.target; if (d.tagName !== 'DETAILS' || !d.dataset.open) return;
+  st.open[d.dataset.open] = d.open;
+  if (d.open && d.dataset.char) { const body = $(`chb-${d.dataset.char}`); if (!body.childElementCount) { body.innerHTML = charBody(d.dataset.char); wireChar(body); paintErrors(); } }
+}, true);
 $('suSteps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.step = +b.dataset.step; st.msg = ''; render(true); } });
 document.querySelectorAll('[data-lang]').forEach(b => (b.onclick = () => {
   L = b.dataset.lang;
@@ -880,23 +1106,19 @@ document.querySelectorAll('[data-lang]').forEach(b => (b.onclick = () => {
 /* ---------------- yükləmə ---------------- */
 async function load() {
   const main = $('suMain');
-  main.innerHTML = `<p class="empty" role="status">${t('loading')}</p>`;
+  main.innerHTML = `<p class="su-empty" role="status">${t('loading')}</p>`;
   try {
     const r = await fetch('/api/setup', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     fromView(await r.json());
     render();
+    fetchLogo();
   } catch {
     if (!view) L = (navigator.language || '').toLowerCase().startsWith('az') ? 'az' : 'en';
-    paintChromeBare();
+    paintChrome();
     main.innerHTML = `<h1 tabindex="-1">${t('title')}</h1><p class="su-note warn" role="alert">${t('loadFail')}</p>
-      <div class="su-nav"><button type="button" class="btn primary" id="suRetry">${icon('refresh', 16)}${t('retry')}</button><a class="btn su-link" href="/?skip">${t('toOffice')}</a></div>`;
+      <div class="su-nav"><button type="button" class="btn primary" id="suRetry">${icon('refresh', 16)}${t('retry')}</button><a class="btn" href="/?skip">${t('openOffice')}</a></div>`;
     $('suRetry').onclick = load;
   }
-}
-function paintChromeBare() {
-  document.documentElement.lang = L; document.title = t('title'); $('suBrand').textContent = t('title');
-  $('suSteps').innerHTML = '';
-  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === L));
 }
 load();

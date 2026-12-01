@@ -182,3 +182,19 @@ test('yeni işçinin kompüteri: ayarlardan sonra əlavə olunan işçi /api/pc-
     assert.equal(done.phase, 'done', done.error);
   } finally { await s.stop(); }
 });
+
+test('xarakter: görünüş və xasiyyət yalnız siyahıdan, persona yenilənir, sıfırlananda geri qayıdır', async () => {
+  const N = await import('../public/naming.js'); const m = await import('../public/team.js');
+  const ok = N.validateSetup({ look: { furniture: 'tund' }, staff: { copy: { look: { skin: N.APPEARANCE.skin[5], style: 'curly', acc: '', top: N.APPEARANCE.top[0] }, traits: ['zarafatcil', 'yaradici'] } },
+    extra: [{ name: 'Fuad', role: 'Logist', traits: ['sakit'] }] }, m.TEAM, m.DEPTS);
+  assert.equal(ok.ok, true, ok.errors.join());
+  for (const bad of [{ staff: { copy: { look: { skin: 'red' } } } }, { staff: { copy: { traits: ['sakit', 'enerjili', 'analitik', 'sosial'] } } }, { staff: { copy: { traits: ['yoxdur'] } } }, { look: { furniture: 'qızıl' } }])
+    assert.equal(N.validateSetup(bad, m.TEAM, m.DEPTS).ok, false, JSON.stringify(bad));
+  const orig = m.TEAM.find(t => t.id === 'copy').look.style;
+  N.applySetup(ok.config, m);
+  const c = m.TEAM.find(t => t.id === 'copy');
+  assert.equal(c.look.style, 'curly'); assert.equal(c.look.top, N.APPEARANCE.top[0]);
+  assert.match(m.PERSONAS.copy.vibe, /zarafatcıl/); assert.match(m.PERSONAS.x1.voice, /yavaş/);
+  N.applySetup({}, m);
+  assert.equal(m.TEAM.find(t => t.id === 'copy').look.style, orig);
+});

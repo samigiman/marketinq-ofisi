@@ -21,7 +21,7 @@ import { stopAll } from './proc.mjs';
 import { createCost } from './cost.mjs';
 import { createInitiative } from './initiative.mjs';
 import { createProviders, PROVIDERS, INFO, FICTION } from './providers.mjs';
-import { applySetup, validateSetup, az, SEAT_CAPACITY } from './public/naming.js';
+import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS } from './public/naming.js';
 import { createConnect } from './connect.mjs';
 import { createBirja, scrub } from './birja.mjs';
 import { timingSafeEqual } from 'node:crypto';
@@ -983,7 +983,8 @@ async function marketCv(id, { reference = '', showCompany = true } = {}) {
   const clip = (v, n) => scrub(String(v || ''), names).slice(0, n);
   return {
     name: t.name, role: t.role, gender: t.gender || (/(long|bun)/.test(t.look?.style || '') ? 'f' : 'm'), dept: t.dept, skills: (t.skills || []).slice(0, 6),
-    persona: { age: p.age, from: clip(p.from, 40), bio: clip(p.bio, 400), view: clip(p.view, 200), voice: clip(p.voice, 120), vibe: clip(p.vibe, 120), quirk: clip(p.quirk, 120), likes: clip(p.likes, 120), goal: clip(p.goal, 160), fear: clip(p.fear, 200) },
+    // xarakter (həyat hekayəsi, xasiyyət, qorxular) getmir: yeni şirkət bacarıqlı işçi alır, xarakterini özü seçir
+    persona: { view: clip(p.view, 200) },
     stats: { tasks: staff.exp[id] || 0, accepted: rs.length ? +(okN / rs.length).toFixed(2) : 0 },
     prevCompany: showCompany ? WORLD.company : '', reference: clip(reference, 400), knowledge,
   };
@@ -1107,7 +1108,7 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return json(res, 200, { enabled: true, error: e.message, candidates: [], room }); }
     }
     if (url.pathname === '/api/market/hire' && req.method === 'POST') {
-      const { id, name } = await body(req);
+      const { id, name, traits: wantTraits } = await body(req);
       if (!/^[a-f0-9]{24}$/.test(String(id || ''))) return json(res, 400, { error: 'Yanlış namizəd' });
       if (TEAM.length >= SEAT_CAPACITY) return json(res, 409, { error: 'Ofisdə boş masa yoxdur' });
       // ad toqquşması: əvvəl yoxla, sonra götür (götürmək geri qaytarılmır)
@@ -1126,8 +1127,11 @@ const server = http.createServer(async (req, res) => {
       try { c = await birja.claim(id); } catch (e) { return json(res, e.code === 409 ? 409 : 502, { error: e.message }); }
       const cv = c.cv, used = new Set((setup?.extra || []).map(x => x.id));
       let xid = null; for (let k = 1; k <= 9; k++) if (!used.has(`x${k}`)) { xid = `x${k}`; break; }
-      const extra = { id: xid, name: want || cv.name, role: cv.role, gender: cv.gender, dept: DEPTS[cv.dept] ? cv.dept : 'lead', bio: (cv.persona?.bio || '').slice(0, 300),
-        skills: (cv.skills || []).join(', ').slice(0, 120), from: 'birja', prev: cv.prevCompany || '', persona: cv.persona || {} };
+      const extra = { id: xid, name: want || cv.name, role: cv.role, gender: cv.gender, dept: DEPTS[cv.dept] ? cv.dept : 'lead', 
+        skills: (cv.skills || []).join(', ').slice(0, 120), from: 'birja', prev: cv.prevCompany || '',
+        // birjadan yalnız bacarıq bazası gəlir; xarakteri bu ofis seçir (seçilməyibsə təsadüfi 2 xasiyyət)
+        persona: cv.persona?.view ? { view: String(cv.persona.view).slice(0, 200) } : {},
+        traits: Array.isArray(wantTraits) && wantTraits.length ? wantTraits.slice(0, 3) : Object.keys(TRAITS).sort(() => Math.random() - 0.5).slice(0, 2) };
       const next = { ...(setup || { version: 1, done: true }), extra: [...(setup?.extra || []), extra] };
       const v = validateSetup(next, TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
       if (!v.ok) return json(res, 409, { error: 'Namizədi ofisə əlavə etmək alınmadı', fields: v.errors, needName: v.errors.some(f => f.endsWith('.name.dup')) });
@@ -1151,7 +1155,7 @@ const server = http.createServer(async (req, res) => {
       const input = await body(req);
       // sehrbaz bütün ayarları göndərir, amma birjadan gələn işçinin personasını və birja ünvanını bilmir: köhnədən saxlanılır
       if (setup?.birja && !input.birja) input.birja = setup.birja;
-      if (Array.isArray(input.extra)) input.extra = input.extra.map(x => { const o = setup?.extra?.find(e => e.id === x?.id); return o?.from === 'birja' ? { ...x, from: 'birja', prev: o.prev, persona: o.persona } : x; });
+      if (Array.isArray(input.extra)) input.extra = input.extra.map(x => { const o = setup?.extra?.find(e => e.id === x?.id); return o?.from === 'birja' ? { ...x, from: 'birja', prev: o.prev, persona: o.persona, traits: x.traits ?? o.traits, look: x.look ?? o.look } : x; });
       const v = validateSetup(input, TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
       if (!v.ok) return json(res, 400, { error: 'Ayarlarda səhv var', fields: v.errors });
       await saveSetup(v.config); setup = v.config;

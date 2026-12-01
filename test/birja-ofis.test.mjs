@@ -55,6 +55,8 @@ test('birja: A Nicatı çıxarıb göndərir, B götürür (ad toqquşması → 
     const c = m.candidates.find(x => x.cv.role === 'SEO Mütəxəssisi' || x.cv.name === 'Nicat');
     assert.ok(c, JSON.stringify(m.candidates.map(x => x.cv.name)));
     assert.equal(c.cv.prevCompany, 'Myshops'); assert.equal(c.cv.reference, 'Səliqəli və vaxtında işləyir.');
+    // birjaya xarakter getmir, yalnız bacarıq bazası
+    for (const k of ['bio', 'age', 'from', 'fear', 'quirk', 'vibe', 'voice', 'likes', 'goal']) assert.equal(c.cv.persona?.[k], undefined, `persona.${k} getməməlidir`);
     assert.equal((await get(A.base, '/api/market')).candidates.length, 0, 'A öz namizədini görmür');
     // B-də öz Nicatı var: ad toqquşması
     const dup = await post(B.base, '/api/market/hire', { id: c.id });
@@ -62,17 +64,18 @@ test('birja: A Nicatı çıxarıb göndərir, B götürür (ad toqquşması → 
     const badName = await post(B.base, '/api/market/hire', { id: c.id, name: 'Nihad2' });
     assert.equal(badName.status, 409, 'səhv ad götürməzdən əvvəl rədd olunur');
     assert.ok((await get(B.base, '/api/market')).candidates.some(x => x.id === c.id), 'namizəd itmir');
-    const hired = await (await post(B.base, '/api/market/hire', { id: c.id, name: 'Nihad' })).json();
+    const hired = await (await post(B.base, '/api/market/hire', { id: c.id, name: 'Nihad', traits: ['sakit', 'analitik'] })).json();
     assert.equal(hired.id, 'x1'); assert.equal(hired.name, 'Nihad');
     assert.ok(hired.staff.hired.includes('x1'));
     const sv = await get(B.base, '/api/setup');
     const x1 = sv.extra.find(x => x.id === 'x1');
-    assert.equal(x1.from, 'birja'); assert.equal(x1.prev, 'Myshops'); assert.ok(x1.persona?.bio);
+    assert.equal(x1.from, 'birja'); assert.equal(x1.prev, 'Myshops'); assert.equal(x1.persona?.bio, undefined, 'əvvəlki xarakter gəlmir'); assert.deepEqual(x1.traits, ['sakit', 'analitik'], 'xarakteri yeni ofis seçir');
     const mem = await readFile(path.join(B.dir, 'mem', 'x1.jsonl'), 'utf8');
     assert.match(mem, /Əvvəl Myshops şirkətində/); assert.match(mem, /Səliqəli və vaxtında işləyir/);
     // sehrbaz yadda saxlayanda birjadan gələn persona itmir
     await post(B.base, '/api/setup', { done: true, extra: [{ id: 'x1', name: 'Nihad', role: x1.role, gender: 'm' }] });
     assert.equal((await get(B.base, '/api/setup')).extra[0].from, 'birja');
+    assert.deepEqual((await get(B.base, '/api/setup')).extra[0].traits, ['sakit', 'analitik'], 'seçilmiş xasiyyət də itmir');
     // ikinci ofis eyni namizədi götürə bilməz
     assert.equal((await post(B.base, '/api/market/hire', { id: c.id, name: 'Nadir' })).status, 409);
 

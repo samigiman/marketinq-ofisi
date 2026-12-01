@@ -7,7 +7,7 @@
 
 **[English version →](README.en.md)**
 
-Marketinq HQ brauzerdə işləyən 3D ofis simulyasiyasıdır. İçindəki hər personaj real dil modeli agentidir: öz xarakteri, öz yaddaşı və öz peşəsi var. Kopirayter sloqan yazır, tarqetoloq auditoriya qurur, analitik hesabat çıxarır. Bir kampaniya başladanda 13 nəfər işi növbə ilə bir-birinə təhvil verir.
+Marketinq HQ brauzerdə işləyən 3D ofis simulyasiyasıdır. İçindəki hər personaj real dil modeli agentidir: öz xarakteri, öz yaddaşı və öz peşəsi var. Kopirayter sloqan yazır, SEO mütəxəssisi açar sözləri seçir, analitik hesabat çıxarır. Bir kampaniya başladanda 11 nəfər işi növbə ilə bir-birinə təhvil verir.
 
 Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI və yaddaş üçün [Ruflo](https://github.com/ruvnet/ruflo) üzərində qurulub. Heç bir build addımı yoxdur. Three.js `public/vendor/` qovluğunda yerli saxlanır, brauzer kənar saytdan heç nə yükləmir.
 
