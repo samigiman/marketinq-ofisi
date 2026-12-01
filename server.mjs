@@ -1132,9 +1132,11 @@ const server = http.createServer(async (req, res) => {
       applySetup(setup, { TEAM, WORLD, PERSONAS }); for (const t of TEAM) byId[t.id] = t;
       // işə götürülür, yaddaşı əvvəlki iş yeri və öyrəndikləri ilə başlayır
       staff.hired.push(xid); staff.mood[xid] = { v: 0.6, at: Date.now(), why: 'yeni yerdəsən, əvvəlki işdən çıxarılmısan, özünü sübut etmək istəyirsən' }; await saveStaff();
-      memory.remember(xid, `${cv.prevCompany ? `Əvvəl ${cv.prevCompany} şirkətində ${cv.role} işləyirdim, oradan çıxarıldım.` : 'Əvvəlki işimdən çıxarıldım.'} İndi ${WORLD.company} şirkətindəyəm, burada özümü sübut etməliyəm.`, 'heyet').catch(() => {});
-      if (cv.knowledge) memory.remember(xid, `Əvvəlki işdən öyrəndiklərim: ${cv.knowledge}`, 'bilik').catch(() => {});
-      if (cv.reference) memory.remember(xid, `Əvvəlki rəhbərim haqqımda belə yazıb: "${cv.reference}"`, 'is').catch(() => {});
+      // ilk xatirələr cavabdan əvvəl diskə yazılır (ardıcıl: sıra saxlanılsın)
+      await memory.remember(xid, `${cv.prevCompany ? `Əvvəl ${cv.prevCompany} şirkətində ${cv.role} işləyirdim, oradan çıxarıldım.` : 'Əvvəlki işimdən çıxarıldım.'} İndi ${WORLD.company} şirkətindəyəm, burada özümü sübut etməliyəm.`, 'heyet').catch(() => {});
+      if (cv.knowledge) await memory.remember(xid, `Əvvəlki işdən öyrəndiklərim: ${cv.knowledge}`, 'bilik').catch(() => {});
+      if (cv.reference) await memory.remember(xid, `Əvvəlki rəhbərim haqqımda belə yazıb: "${cv.reference}"`, 'is').catch(() => {});
+      await memory.flush().catch(() => {});
       for (const o of staff.hired) if (o !== xid) memory.remember(o, `Komandaya yeni işçi gəldi: ${extra.name} (${cv.role}), əvvəl başqa şirkətdə işləyib.`, 'heyet').catch(() => {});
       emit({ type: 'setup', company: WORLD.company });
       emit({ type: 'staff', phase: 'hire', agentId: xid, back: false, mood: moodView() });
