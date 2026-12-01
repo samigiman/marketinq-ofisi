@@ -531,3 +531,18 @@ test('yaddaş serverə bağlıdır: yazılışlar əhəmiyyət balı və əhval 
     assert.equal(shared.filter(x => x.kind === 'qayda' && x.text.includes(note)).length, 1);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('port məşğuldursa server stack trace əvəzinə izah yazıb 1 kodu ilə çıxır', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const port = new URL(s.base).port;
+    const p = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, MOCK: '1', PORT: port, OUT_DIR: path.join(dir, 'o2'), MEMORY_DIR: path.join(dir, 'm2'), PC_DIR: path.join(dir, 'p2'), MEMORY_RUFLO: '0', SOCIAL: '0' } });
+    let out = ''; p.stdout.on('data', d => (out += d)); p.stderr.on('data', d => (out += d));
+    const code = await new Promise(r => p.once('close', r));
+    assert.equal(code, 1);
+    assert.match(out, new RegExp(`Port ${port} məşğuldur`));
+    assert.match(out, /lsof/);
+    assert.ok(!/at Server\.setupListenHandle/.test(out), 'xam stack trace yoxdur');
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

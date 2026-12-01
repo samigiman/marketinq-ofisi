@@ -1008,6 +1008,15 @@ const server = http.createServer(async (req, res) => {
 await checkClaude();
 await loadCampaigns();
 if (process.env.SOCIAL !== '0') await social.start(isBusy);
+// Port məşğul olanda xam stack trace əvəzinə nə etməli olduğu yazılır.
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\nPort ${PORT} məşğuldur: ofis serveri artıq işləyir (başqa tabda) ya da başqa proqram portu tutub.`);
+    console.error(`  Kimin tutduğuna baxın:  lsof -nP -iTCP:${PORT} -sTCP:LISTEN`);
+    console.error(`  Başqa portda başlatmaq: PORT=5190 npm start\n`);
+  } else console.error('server xətası:', e.message);
+  process.exit(1);
+});
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`🏢 Marketinq HQ: http://localhost:${server.address().port}`);
   console.log(`   Rejim: ${claudeState.mode} — ${claudeState.detail}`);

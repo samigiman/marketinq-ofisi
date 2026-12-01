@@ -1,0 +1,7 @@
+# Təhlükəsizliyə toxunan fayllar sahibinin baxışından keçməlidir (CONTRIBUTING.md, 4-cü qayda).
+/server.mjs        @samigiman
+/pc.mjs            @samigiman
+/proc.mjs          @samigiman
+/docs.mjs          @samigiman
+/SECURITY.md       @samigiman
+/.github/          @samigiman

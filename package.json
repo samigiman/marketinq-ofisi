@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "MOCK=1 node server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "lint": "npx --yes eslint@9 .",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.mjs"
   },
   "engines": {
     "node": ">=20"
