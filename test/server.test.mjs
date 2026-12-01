@@ -7,7 +7,7 @@ import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PIPE, START_STAFF, PUBLIC_EXCLUDED } from '../public/team.js';
+import { PIPE, START_STAFF } from '../public/team.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -177,7 +177,7 @@ test('heyət: kiçik başlayır, işə götürmək və çıxarmaq; işləməyən
     let st = await fetch(s.base + '/api/staff').then(r => r.json());
     assert.equal(st.edition, 'private');
     assert.deepEqual(st.hired, START_STAFF);
-    assert.ok(st.candidates.includes('analyst') && st.candidates.includes('target'));
+    assert.ok(st.candidates.includes('analyst') && st.candidates.includes('seo'));
     assert.equal((await post(s.base, '/api/task', { agentId: 'analyst', text: 'ROMI' })).status, 409, 'işə götürülməyənə tapşırıq olmaz');
     assert.equal((await post(s.base, '/api/chat', { agentId: 'analyst', message: 'salam' })).status, 409);
 
@@ -196,18 +196,6 @@ test('heyət: kiçik başlayır, işə götürmək və çıxarmaq; işləməyən
     const st = await fetch(s2.base + '/api/staff').then(r => r.json());
     assert.ok(st.hired.includes('analyst') && !st.hired.includes('copy'));
   } finally { await s2.stop(); await rm(dir, { recursive: true, force: true }); }
-});
-
-test('ictimai versiya: dijital marketoloq və reklam verənlər heç cür işə götürülmür', async () => {
-  const dir = await tmp(); const s = await startServer(dir, 0, { EDITION: 'public' });
-  try {
-    const st = await fetch(s.base + '/api/staff').then(r => r.json());
-    assert.equal(st.edition, 'public');
-    for (const id of PUBLIC_EXCLUDED) {
-      assert.ok(!st.candidates.includes(id), id + ' namizəd siyahısında olmamalıdır');
-      assert.equal((await post(s.base, '/api/staff/hire', { id })).status, 403, id);
-    }
-  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('əhval, təcrübə kitabı, səviyyə və yenidən işə götürmə', async () => {

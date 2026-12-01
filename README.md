@@ -1,6 +1,6 @@
 # Marketinq HQ: canlı agentlərin yaşadığı 3D ofis
 
-> **Ulduz Marketinq**, Bakıda kiçik reklam agentliyi. Burada 24 nəfər işləyir, siz isə onun rəhbərisiniz.
+> **Ulduz Marketinq**, Bakıda kiçik reklam agentliyi. Burada 21 nəfər işləyir, siz isə onun rəhbərisiniz.
 > Yaxınlaşıb danışırsınız, tapşırıq verirsiniz. Hər birinin öz həyatı, öz fikri və öz danışıq tərzi var.
 
 ![Marketinq HQ, gündüz](docs/screenshot-gunduz.jpg)
@@ -53,9 +53,12 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 | **İzləmək** | Ofisi istənilən bucaqdan görün: fırladın, yaxınlaşın, hərəkət edin. Personajlar işləyir, düşünür, bir-birinə sual verir, qəhvə içir, görüşə toplaşır. Ofisin saatı 09:00-dan 19:00-a qədər gedir, sonra gecə keçidi olur və səhər yenidən başlayır. |
 | **Danışmaq** | Kiminsə yanına yaxınlaşın, **Danış** düyməsi çıxır (`Enter`). Personaj sizə dönür, əl yelləyir və öz xarakterində cavab verir. |
 | **Tapşırıq vermək** | Personajın kartında **Tapşırıq** tabı. Tapşırıq real agentə gedir; yazdığı mətn nitq balonunda axır, hazır olanda nəticə linki çıxır. Altında **Qəbul et** və **Yenidən et** (irad ilə) düymələri var. |
-| **Kampaniya** | Bir ad yazın, 13 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, Meta, Google, hesabat. |
+| **Kampaniya** | Bir ad yazın, 11 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, hesabat. |
 | **Komanda işi** | Böyük tapşırığı Elvin (CMO) hissələrə bölür, bir neçə nəfər eyni vaxtda işləyir, sonra Elvin birləşdirir. |
 | **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. Kartdakı **Yaddaş** tabında xatirələr görünür. |
+| **Şəxsiləşdirmə** | Sehrbazda şirkətin sahəsi, hekayəsi, müştəriləri və brendi; ofisin rəngi, divar və döşəmə, divarda loqo; işçilərin adı, cinsi, vəzifəsi, şöbəsi; boş masalara 4-ə qədər yeni işçi. İşçilər sizin şirkətinizə uyğun danışır və işləyir. |
+| **Ofis daxili söhbət** | İşçilər arada bir-biri ilə qısa danışır: iş, ofis xəbərləri, gündəlik mövzular. Söhbət ekranda balonlarla görünür və hər ikisinin yaddaşına düşür. |
+| **Google Drive** | Nəticəni bir düymə ilə Drive-da yeni Doc və ya Sheet kimi yaradın (şirkətin ofis qovluğunda). Mövcud fayllarınız dəyişmir. Claude abunəliyi ilə. |
 | **Təkliflər** | İşçilər bəzən özləri Rəhbərə qısa təklif yazır (son işlərinə əsaslanaraq). Ofis panelindəki "Təkliflər" bölməsində qəbul edirsiniz (həmin işçiyə tapşırıq verilir) və ya saxlayırsınız. Gündə ən çox 3, yalnız gündəlik iş limitinin yarısı aşılmayıbsa. `INITIATIVE=0` söndürür. |
 | **Komanda Mərkəzi** | Yuxarı sağdakı göstərici düyməsi: indi nə işləyir, növbə, bu günkü xərc və limitlər, son xətalar, hadisə jurnalı. |
 | **Nəticələr** | Bütün işlər `outputs/` qovluğuna Markdown kimi yazılır. |
@@ -104,7 +107,6 @@ npm run demo
 
 Testlər (Claude çağırılmır): `npm test`.
 
-İctimai versiya (dijital marketinq və reklam yerləşdirmə vəzifələri olmadan): `EDITION=public npm start`.
 
 ## İlk işə salma siyahısı
 
@@ -138,7 +140,6 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 |---|---|---|
 | `PORT` | `5180` | Server portu (yalnız `127.0.0.1`) |
 | `OUT_DIR` | `./outputs` | Nəticələr, xərc qeydi, hadisə jurnalı, heyət faylı |
-| `EDITION` | `private` | `public`: dijital marketinq və reklam yerləşdirmə vəzifələri heyətdən çıxarılır |
 | `MODEL` | `sonnet` | Tapşırıq, kampaniya və komanda işi modeli |
 | `CHAT_MODEL` | `haiku` | Söhbət, Ulduzgram, komanda planı və yaddaş əks etdirməsi modeli |
 | `DOCS_MODEL` | `sonnet` | Ortaq qovluqdan material axtaran model |
@@ -164,6 +165,8 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `INITIATIVE` | açıq | `0`: işçilərin Rəhbərə özləri təklif yazması söndürülür |
 | `INITIATIVE_MS` | `14400000` | Təklif cəhdləri arasında vaxt, ms (4 saat) |
 | `INITIATIVE_MAX_PER_DAY` | `3` | Gündə ən çox təklif (bir işçidən ən çox bir) |
+| `TALKS` | açıq | `0`: ofis daxili söhbətlər söndürülür |
+| `TALK_MS` | `360000` | Söhbətlər arasında vaxt, ms (6 dəq) |
 | `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
 | `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
@@ -266,14 +269,14 @@ Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `ou
 
 ## Komanda
 
-24 personaj, 5 şöbə. Hər birinin bioqrafiyası, fikirləri və danışıq tərzi `public/team.js` faylındadır. Heyət kiçik başlayır (`START_STAFF`): Rəhbər işə götürür və çıxarır, vəziyyət `outputs/heyet.json`-dadır.
+21 personaj, 5 şöbə. Hər birinin bioqrafiyası, fikirləri və danışıq tərzi `public/team.js` faylındadır. Heyət kiçik başlayır (`START_STAFF`): Rəhbər işə götürür və çıxarır, vəziyyət `outputs/heyet.json`-dadır.
 
 | Şöbə | Personajlar |
 |---|---|
 | **Rəhbərlik & Strategiya** | Elvin (CMO), Nigar (Marketoloq), Aysel (Brend Menecer), Rauf (Layihə Meneceri), Kamran (Account Menecer) |
 | **Kreativ & Dizayn** | Leyla (Art Direktor), Tural (Qrafik Dizayner), Nərmin (Junior Dizayner), Orxan (Motion), Fərid (Foto & Video), Səbinə (UI/UX) |
 | **Kontent & SMM** | Günay (SMM), Aynur (SMM Kopirayter), Murad (Kopirayter), Lalə (Kontent Strateq), Cavid (Community), Ülviyyə (PR & İnfluenser) |
-| **Performans & Dijital** | Rəşad (Tarqetoloq), Emil (PPC), Sevinc (Dijital), Nicat (SEO), Zaur (Data Analitik), Könül (Email & CRM) |
+| **Performans & Dijital** | Nicat (SEO), Zaur (Data Analitik), Könül (Email & CRM) |
 | **Səs studiyası** | Tofiq (Bəstəkar & Səs Dizayneri) |
 
 ## Necə işləyir
@@ -283,7 +286,7 @@ Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `ou
 ┌──────────────────────┐   HTTP/SSE   ┌──────────────────────────┐   spawn   ┌─────────────────┐
 │ 3D ofis, animasiya   │ ───────────▶ │ /api/chat  (söhbət)      │ ────────▶ │ claude -p        │
 │ personaj kartı, söhbət│ ◀─────────── │ /api/task  (tapşırıq)    │           │ alətsiz, izolə   │
-│ kampaniya xətti      │   axın       │ /api/campaign (13 addım) │           └─────────────────┘
+│ kampaniya xətti      │   axın       │ /api/campaign (11 addım) │           └─────────────────┘
 │ Komanda Mərkəzi      │              │ persona + dünya qaydası  │   spawn   ┌─────────────────┐
 │ Ofisin kitabı        │              │ yaddaş (memory.mjs)      │ ────────▶ │ ruflo memory     │
 └──────────────────────┘              └──────────────────────────┘           │ (AgentDB)        │

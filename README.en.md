@@ -1,6 +1,6 @@
 # Marketinq HQ: a 3D office where live agents work
 
-> **Ulduz Marketing**, a small ad agency in Baku. 24 people work here and you run the place.
+> **Ulduz Marketing**, a small ad agency in Baku. 21 people work here and you run the place.
 > Walk up to anyone and talk, hand out tasks. Each of them has a life, opinions and a way of speaking of their own.
 
 ![Marketinq HQ, daytime](docs/screenshot-gunduz.jpg)
@@ -28,7 +28,7 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 - **Watch:** orbit, zoom and pan around the office. Characters work, think, visit each other's desks, grab coffee and gather for meetings. The office clock runs from 09:00 to 19:00, then the scene fades to night and starts again in the morning.
 - **Talk:** move close to someone and a **Danış** (Talk) prompt appears (or press `Enter`). They turn to you, wave and answer in character.
 - **Assign tasks:** the **Tapşırıq** (Task) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble and a result link appears when it's done. Under each result you can **accept** it or send it back with a note (**Yenidən et**); the character remembers the verdict and redoes the work.
-- **Run a campaign:** type a name and 13 people work in sequence: brief, insight, concept, slogans, key visual, adaptations, animation, jingle, captions, content plan, Meta Ads, Google Ads, report.
+- **Run a campaign:** type a name and 11 people work in sequence: brief, insight, concept, slogans, key visual, adaptations, animation, jingle, captions, content plan, report.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
 - **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
 - **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows what is running, queue state, today's cost against the limits, recent errors and an event log.
@@ -69,7 +69,7 @@ On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks
 
 By default everyone works on the first connected subscription in the list (Claude first) and the others are backups: when it hits its limit, work continues on the next one. The wizard can also share the staff evenly. The server stores no keys or passwords: you sign in with each vendor's own CLI. Codex and Gemini get no tools because their sandboxes are looser than Claude Code's; if the model tries to use one, the process is stopped. Details: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
-Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Claude calls): `npm test`. Public edition (no digital marketing or ad-buying roles): `EDITION=public npm start`.
+Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Claude calls): `npm test`.
 
 ### First-run checklist
 
@@ -103,6 +103,7 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `INITIATIVE` | on | `0` stops staff from writing the boss suggestions on their own |
 | `INITIATIVE_MS` | `14400000` | Time between suggestion attempts, ms (4 hours) |
 | `INITIATIVE_MAX_PER_DAY` | `3` | Suggestions per day at most, one per person |
+| `TALKS` / `TALK_MS` | on / `360000` | Office conversations between two colleagues (Ulduzgram budget); `TALKS=0` turns them off |
 | `REFLECT_THRESHOLD` | `40` | Accumulated importance that triggers a reflection note |
 | `CONSOLIDATE_MIN_AGE_DAYS` / `CONSOLIDATE_KEEP_RECENT` / `CONSOLIDATE_FIRST_MS` | `14` / `60` / `600000` | Consolidation: age in days, newest work memories left alone per person, delay after start (ms) |
 | `QUEUE_MAX` | `40` | Waiting calls allowed before new work gets `429` |
@@ -113,7 +114,6 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
 | `SOCIAL_PASSWORD` | empty | Password for remote viewing of Ulduzgram; empty means remote access is closed |
-| `EDITION` | `private` | `public` removes digital marketing and ad-buying roles |
 | `MOCK` | | `1` = never call Claude |
 
 ## Modes
@@ -139,7 +139,7 @@ Every `claude` call's price (the CLI's `total_cost_usd`) is appended to `outputs
 
 ## The team
 
-24 characters in 5 departments (leadership and strategy, creative and design, content and social, performance and digital, sound studio). Biographies, opinions and speech styles are in `public/team.js`. The team starts small (`START_STAFF`); you hire and fire from the team panel. The CMO (Elvin) cannot be fired.
+21 characters in 5 departments (leadership and strategy, creative and design, content and social, performance and digital, sound studio). Biographies, opinions and speech styles are in `public/team.js`. The team starts small (`START_STAFF`); you hire and fire from the team panel. The CMO (Elvin) cannot be fired.
 
 ## How it works
 

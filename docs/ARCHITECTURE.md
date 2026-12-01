@@ -62,7 +62,7 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `/api/events` | GET (SSE) | tapşırıq və kampaniya hadisələri: `start`, `delta`, `done`, `error`, `step-*` |
 | `/api/chat` | POST | `{agentId, message, history, activity}` → mətn axını (chunked) |
 | `/api/task` | POST | `{agentId, text}` → `{jobId}`; nəticə SSE ilə gəlir |
-| `/api/campaign` | POST | `{name}` → `{campaignId}`; 13 addım ardıcıl |
+| `/api/campaign` | POST | `{name}` → `{campaignId}`; 11 addım ardıcıl |
 | `/api/campaign/resume` | POST | `{campaignId}` → `{campaignId, from}`; yarımçıq və ya xəta ilə dayanmış kampaniyanı qaldığı addımdan davam etdirir |
 | `/api/campaigns` | GET | son 50 kampaniya: status (`running`, `done`, `error`, `interrupted`), addımlar, fayllar |
 | `/api/team`, `/api/teams` | POST, GET | komanda işi başlatmaq; son 10 komanda işi |

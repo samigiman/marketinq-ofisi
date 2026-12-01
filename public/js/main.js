@@ -1,10 +1,11 @@
 // Başlanğıc, klik və əsas dövr.
 // Gün/gecə: clock.min (util.js) 09:00-dan 19:00-a real vaxtda gedir (1 saniyə = 1 dəqiqə), sonra 19:00 → növbəti gün 09:00
 // arası hamar "gecə" keçidi (≈40 san, hərəkət azaldılıbsa dərhal gecə kadrı) və applyTime (kit.js) işığı, səmanı, lampaları idarə edir.
-// Xaricə açılan: window.selectNextPerson(dir) (agents.js selectNext); sazlama üçün window.__setTime(dəq|null) saatı dondurur.
+// Xaricə açılan: window.selectNextPerson(dir) (agents.js selectNext), window.playTalk(ev) (söhbəti əl ilə oynatmaq);
+// sazlama üçün window.__setTime(dəq|null) saatı dondurur.
 import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
 import { screenMeshes, updateOffice } from './office.js';
-import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs } from './agents.js';
+import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, tickTalk } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
@@ -78,6 +79,9 @@ live.sub('social', ({ kind, agentId }) => {
   if (!t) return;
   a.run(async () => { a.status = 'break'; a.anim = 'phone'; a.say(t); await a.sleep(kind === 'like' ? 3 : 6); }, 'free');
 });
+// ofis daxili söhbət (server): iki nəfər yaxınlaşır, replikalar balonlarla növbə ilə gedir (agents.js playTalk)
+live.sub('talk', ev => playTalk(ev));
+window.playTalk = playTalk;
 // işə götürmə / çıxarma (başqa pəncərədən də gələ bilər)
 live.sub('staff', ({ phase, agentId, back, mood }) => {
   const a = byId(agentId); if (!a) return;
@@ -128,7 +132,7 @@ function animate() {
     if (tm.t <= 0) { timers.delete(tm); if (tm.agent && tm.agent.progTimer === tm) tm.agent.progTimer = null; tm.res(); }
   }
   for (const a of AGENTS) if (a.hired || a.group.visible) a.update(dt);
-  updateCat(dt); updateOffice(rdt); updateBlobs();
+  updateCat(dt); updateOffice(rdt); updateBlobs(); tickTalk(dt);
   if (simT > nextMeet) { nextMeet = simT + rand(140, 200); if (!meeting && !camp.cur) callMeeting(); }
   stepCamera(REDUCED.on ? 1e6 : rdt); // hərəkət azaldılıbsa kamera keçidi bir kadrda tamamlanır
   nearT += rdt; if (nearT > 0.25) { nearT = 0; updateNear(); }

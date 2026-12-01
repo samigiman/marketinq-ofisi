@@ -42,3 +42,11 @@ Claude (API açarı ilə) çağırışının qiymətini qaytarır və gündəlik
 ## Ad, cins, vəzifə
 
 Sehrbazın "Ofis" və "Komanda" addımlarında ofisin adını, sizə necə müraciət olunacağını (ilkin "Rəhbər") və hər işçinin adını, cinsini və vəzifəsini dəyişə bilərsiniz. Köhnə ad işçilərin həyat hekayələrində və ofisin tarixçəsində Azərbaycan dilinin ahəng qanununa uyğun şəkilçi ilə əvəz olunur ("Muradla" → "Kamalla", "Elvinə" → "Turala"). Ayarlar `outputs/ofis.json`-da saxlanır. Əvvəlki xatirələrdəki köhnə adlar dəyişmir: işçi keçmiş söhbətləri köhnə adla xatırlaya bilər.
+
+## Google Drive-a yeni fayl
+
+Nəticə pəncərəsindəki "Drive-a göndər" düyməsi nəticəni Google Drive-da **yeni** sənəd (Doc) və ya cədvəl (Sheet, nəticədəki ilk markdown cədvəlindən) kimi yaradır. Fayl "<Şirkət> ofisi" qovluğuna düşür; qovluq yoxdursa yaradılır. Bu addımda Claude-a yalnız iki alət verilir: qovluq axtarmaq və yeni fayl yaratmaq. Mövcud faylları dəyişmək, silmək, köçürmək və paylaşmaq alətləri gizlədilir. Drive-ı oxumaq tapşırıqdakı "Ortaq arxiv" seçimi ilə olur (yalnız oxuma). Hər ikisi yalnız Claude abunəliyi ilə və Claude-da Google Drive connector-u qoşulubsa işləyir.
+
+## Bir düymə ilə qoşulma
+
+Sehrbazın "Abunəliklər" addımında "Quraşdır" düyməsi `npm install -g <paket>` işlədir, "Daxil ol" isə CLI-nin öz girişini başladır (Claude və ChatGPT brauzeri özləri açır; brauzer açılmasa link göstərilir; Gemini üçün macOS-da Terminal pəncərəsi açılır). Əmrlər sabitdir, yalnız bu kompüterdən çağırılır; server şifrə və ya token görmür. npm qlobal qovluğa yazmağa icazə vermirsə, sehrbaz terminal əmrini göstərir.

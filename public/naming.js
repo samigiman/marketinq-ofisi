@@ -66,11 +66,20 @@ export function renameIn(text, from, to) {
 const NAME_RE = new RegExp(`^[${LETTER}][${LETTER} '’-]{0,23}$`);
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 export const PROVIDERS = ['claude', 'codex', 'gemini'];
+// Şəxsiləşdirmə. Ofisdə 25 iş yeri var (direktorun otağı + 4 masa × 6): standart heyətdən boş qalan yerlərə yeni işçi qoyulur.
+export const SEAT_CAPACITY = 25;
+export const WALLS = ['isti', 'ag', 'kerpic', 'beton'];
+export const FLOORS = ['palid', 'qoz', 'beton', 'kafel'];
+export const PROFILE_FIELDS = { kind: 40, about: 800, city: 40, place: 140, story: 1200, clients: 400, brand: 400 };
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const SAFE = s => !/[<>{}`]/.test(s);
 export const ASSIGN = ['auto', ...PROVIDERS];
 
-export function validateSetup(input, team) {
+export function validateSetup(input, team, depts = null) {
   const errors = [], out = { version: 1 };
-  const ids = new Set(team.map(t => t.id));
+  const base = team.filter(t => !t.extra);
+  const ids = new Set(base.map(t => t.id));
+  const deptOk = d => !depts || Object.prototype.hasOwnProperty.call(depts, d);
   out.lang = input?.lang === 'en' ? 'en' : 'az';
   const company = clean(input?.company);
   if (company) { if (company.length > 40 || !/^[^<>{}`]+$/.test(company)) errors.push('company'); else out.company = company; }
@@ -85,10 +94,46 @@ export function validateSetup(input, team) {
     if (name) { if (!NAME_RE.test(name)) errors.push(`staff.${id}.name`); else e.name = name; }
     if (role) { if (role.length < 2 || role.length > 60 || /[<>{}`]/.test(role)) errors.push(`staff.${id}.role`); else e.role = role; }
     if (s?.gender === 'f' || s?.gender === 'm') e.gender = s.gender;
+    if (s?.dept) { if (deptOk(s.dept)) e.dept = s.dept; else errors.push(`staff.${id}.dept`); }
     if (Object.keys(e).length) out.staff[id] = e;
   }
+  // yeni işçilər: boş iş yerləri qədər (x1, x2, ...), ad, cins, vəzifə, şöbə, qısa tərcümeyi-hal və bacarıqlar
+  out.extra = [];
+  const room = Math.max(0, SEAT_CAPACITY - base.length);
+  const extras = Array.isArray(input?.extra) ? input.extra : [];
+  if (extras.length > room) errors.push('extra.count');
+  // id sabitdir (x1, x2, ...): biri silinəndə qalanların yaddaşı və işə götürülmə vəziyyəti başqasına keçmir
+  const taken = new Set(extras.map(x => x?.id).filter(v => /^x[1-9]$/.test(v || '')));
+  const seen = new Set();
+  extras.slice(0, room).forEach((x, i) => {
+    let id = /^x[1-9]$/.test(x?.id || '') && !seen.has(x.id) ? x.id : null;
+    if (!id) { for (let k = 1; k <= 9; k++) if (!taken.has(`x${k}`) && !seen.has(`x${k}`)) { id = `x${k}`; break; } }
+    seen.add(id);
+    const e = { id };
+    const name = clean(x?.name), role = clean(x?.role), bio = clean(x?.bio), skills = clean(x?.skills);
+    if (!NAME_RE.test(name)) errors.push(`extra.${i}.name`); else e.name = name;
+    if (role.length < 2 || role.length > 60 || !SAFE(role)) errors.push(`extra.${i}.role`); else e.role = role;
+    e.gender = x?.gender === 'm' ? 'm' : 'f';
+    e.dept = x?.dept && deptOk(x.dept) ? x.dept : (depts ? Object.keys(depts)[0] : 'lead');
+    if (bio.length > 300 || !SAFE(bio)) errors.push(`extra.${i}.bio`); else if (bio) e.bio = bio;
+    if (skills.length > 120 || !SAFE(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
+    out.extra.push(e);
+  });
   // eyni ad iki nəfərdə olmasın (adla yazışmalar qarışar)
-  for (const t of team) { const n = lower(out.staff[t.id]?.name || t.name); if (used.has(n)) errors.push(`staff.${t.id}.name.dup`); used.set(n, t.id); }
+  for (const t of base) { const n = lower(out.staff[t.id]?.name || t.name); if (used.has(n)) errors.push(`staff.${t.id}.name.dup`); used.set(n, t.id); }
+  out.extra.forEach((x, i) => { if (!x.name) return; const n = lower(x.name); if (used.has(n)) errors.push(`extra.${i}.name.dup`); used.set(n, x.id); });
+  // şirkətin işi və hekayəsi
+  const pr = input?.profile || {}; out.profile = {};
+  for (const [k, max] of Object.entries(PROFILE_FIELDS)) {
+    const v = clean(pr[k]); if (!v) continue;
+    if (v.length > max || !SAFE(v)) errors.push(`profile.${k}`); else out.profile[k] = v;
+  }
+  // görünüş
+  const lk = input?.look || {}; out.look = {};
+  if (lk.accent) { if (HEX.test(lk.accent)) out.look.accent = lk.accent.toLowerCase(); else errors.push('look.accent'); }
+  if (lk.wall) { if (WALLS.includes(lk.wall)) out.look.wall = lk.wall; else errors.push('look.wall'); }
+  if (lk.floor) { if (FLOORS.includes(lk.floor)) out.look.floor = lk.floor; else errors.push('look.floor'); }
+  if (lk.logo === true) out.look.logo = true;
   const p = input?.providers || {};
   out.providers = { assign: {}, models: {}, order: [] };
   for (const [id, a] of Object.entries(p.assign || {})) if (ids.has(id) && ASSIGN.includes(a) && a !== 'auto') out.providers.assign[id] = a;
@@ -104,12 +149,18 @@ export function validateSetup(input, team) {
 // Ayarları tətbiq et. Əsl dəyərlər `orig`-də saxlanılır ki, ikinci dəfə tətbiq olunanda (ayar dəyişəndə) köhnə ad düzgün tapılsın.
 export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
   if (!cfg) return;
-  WORLD.__orig ||= { company: WORLD.company, boss: WORLD.boss, story: [...WORLD.story] };
-  for (const t of TEAM) t.__orig ||= { name: t.name, role: t.role, gender: t.gender || null };
+  WORLD.__orig ||= { company: WORLD.company, boss: WORLD.boss, story: [...WORLD.story], place: WORLD.place };
+  // əvvəlki tətbiqdən qalan yeni işçiləri çıxar
+  for (let i = TEAM.length - 1; i >= 0; i--) if (TEAM[i].extra) { delete PERSONAS[TEAM[i].id]; TEAM.splice(i, 1); }
+  for (const t of TEAM) t.__orig ||= { name: t.name, role: t.role, gender: t.gender || null, dept: t.dept };
   const P0 = PERSONAS.__orig ||= JSON.parse(JSON.stringify(PERSONAS));
   // əvvəl hər şeyi əslinə qaytar, sonra yeni ayarları tətbiq et
-  WORLD.company = WORLD.__orig.company; WORLD.boss = WORLD.__orig.boss; WORLD.story = [...WORLD.__orig.story];
-  for (const t of TEAM) { t.name = t.__orig.name; t.role = t.__orig.role; t.gender = t.__orig.gender; }
+  WORLD.company = WORLD.__orig.company; WORLD.boss = WORLD.__orig.boss; WORLD.story = [...WORLD.__orig.story]; WORLD.place = WORLD.__orig.place;
+  WORLD.profile = cfg.profile && Object.keys(cfg.profile).length ? { ...cfg.profile } : null;
+  WORLD.look = cfg.look && Object.keys(cfg.look).length ? { ...cfg.look } : null;
+  if (WORLD.profile?.place) WORLD.place = WORLD.profile.place;
+  if (WORLD.profile?.story) WORLD.story = WORLD.profile.story.split(/(?<=[.!?])\s+/).filter(Boolean);
+  for (const t of TEAM) { t.name = t.__orig.name; t.role = t.__orig.role; t.gender = t.__orig.gender; t.dept = t.__orig.dept; }
   for (const id of Object.keys(P0)) PERSONAS[id] = JSON.parse(JSON.stringify(P0[id]));
 
   const swaps = []; // [köhnə, yeni]
@@ -123,6 +174,21 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
     if (s.name && s.name !== t.name) { swaps.push([t.name, s.name]); t.name = s.name; }
     if (s.role) t.role = s.role;
     if (s.gender) t.gender = s.gender;
+    if (s.dept) t.dept = s.dept;
+  }
+  // yeni işçilər: komandaya əlavə olunur (işə götürülməyiblər, Rəhbər istəsə götürür)
+  for (const x of cfg.extra || []) {
+    if (!x?.name || !x?.role) continue;
+    TEAM.push({ id: x.id, name: x.name, role: x.role, dept: x.dept, gender: x.gender, extra: true, screen: 'text', look: lookFor(x.id, x.gender),
+      tasks: [`${x.role}: gündəlik iş`, 'Komanda ilə görüş', 'Həftəlik plan'], skills: (x.skills || x.role).split(/[,;]/).map(v => v.trim()).filter(Boolean).slice(0, 5),
+      __orig: { name: x.name, role: x.role, gender: x.gender, dept: x.dept } });
+    PERSONAS[x.id] = {
+      age: 28 + (hashStr(x.id + x.name) % 15), from: WORLD.profile?.city || 'Bakı',
+      bio: x.bio || `${WORLD.company} komandasına bu yaxınlarda qoşulub.`,
+      view: 'İşi səliqəli və vaxtında görməyi sevir.', voice: 'sakit, konkret danışır', vibe: 'diqqətli, yardımsevər', quirk: 'qeyd dəftəri gəzdirir',
+      likes: 'aydın tapşırıq, yaxşı qəhvə', ties: 'Komandada yenidir, hamı ilə tanış olmağa çalışır.', goal: 'Komandada öz yerini tutmaq.',
+      fear: 'Yeni yerdə səhv edib pis təəssürat yaratmaqdan qorxur.',
+    };
   }
   if (!swaps.length) return;
   // Uzun adlar əvvəl (məs. "Ulduz Marketinq" "Ulduz"-dan əvvəl). Ad dəyişimi zəncirvari olmasın deyə müvəqqəti işarələrdən keçir.
@@ -150,4 +216,17 @@ function renameMarked(text, mark, to) {
     }
     return to + dash + rest;
   });
+}
+
+function hashStr(t) { let h = 0; for (const c of String(t)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; }
+// Yeni işçinin görünüşü: id-yə bağlı sabit seçim (hər açılışda eyni).
+export function lookFor(id, gender) {
+  const h = hashStr(id);
+  const skins = ['#f1c27d', '#e0ac69', '#ffdbac', '#c68642', '#d9a066'], hairs = ['#2b1d14', '#1a1a1a', '#4a2c1a', '#9b5b34', '#3b2416'];
+  const fStyles = ['long', 'bun', 'curly', 'short'], mStyles = ['short', 'short', 'curly', 'cap'];
+  const st = (gender === 'm' ? mStyles : fStyles)[h % 4];
+  const accs = [null, 'glasses', null, 'headphones', null];
+  const look = { skin: skins[h % skins.length], hair: hairs[(h >> 3) % hairs.length], style: st };
+  const acc = accs[(h >> 5) % accs.length]; if (acc) look.acc = acc;
+  return look;
 }

@@ -24,7 +24,6 @@ Bu sənəd personajların kim olduğunu təsvir edir. Promptları dəyişəndə 
 - Hər personajın qorxusu var (`fear`): hamısında işini itirmək qorxusu öz səbəbi ilə. Promptda var, amma hər an göstərilmir: təzyiq, tənqid, ixtisar söhbətində hiss olunur.
 - Kimsə çıxarılanda qalanların yaddaşına yazılır və promptda "son vaxtlar çıxarılanlar" görünür: ofisdə narahatlıq artır. Yenidən götürülən adam əvvəl çıxarıldığını xatırlayır.
 - İşləməyən adamla danışmaq və ona tapşırıq vermək olmur; kampaniyada onun addımı keçilir.
-- İctimai versiya (`EDITION=public`): Dijital Marketoloq, Tarqetoloq və PPC-çi (`PUBLIC_EXCLUDED`) heç cür işə götürülə bilməz.
 
 ## Əhval, təcrübə, ofisin böyüməsi
 - **Əhval** (0..1, serverdə): işə götürmə hamını bir az qaldırır; çıxarma hamını, yaxın dostları daha çox düşürür. Zamanla normala qayıdır (`MOOD_TAU`, default 40 dəqiqə). Promptda və davranışda görünür: pis əhvalda az işləyir, çox fasilə verir, qaşqabaqlıdır, narahat fikirlər söyləyir.

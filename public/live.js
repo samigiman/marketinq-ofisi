@@ -1,6 +1,6 @@
 // Səhifə ilə körpü server arasında əlaqə: SSE hadisələri, tapşırıq/kampaniya sorğuları və nəticə pəncərəsi.
 
-import { icon, initDialog, openDialog } from './js/util.js';
+import { icon, initDialog, openDialog, hooks } from './js/util.js';
 
 const listeners = {};
 export const live = {
@@ -121,7 +121,7 @@ live.init = async () => {
       fire('hello', ev);
       return;
     }
-    if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup') { fire(ev.type, ev); return; }
+    if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup' || ev.type === 'talk' || ev.type === 'drive') { fire(ev.type, ev); return; }
     if (ev.type === 'job') {
       let j = live.jobs.get(ev.jobId);
       if (!j) live.jobs.set(ev.jobId, (j = { agentId: ev.agentId, text: ev.text, chars: 0, tail: '', done: false }));
@@ -146,7 +146,7 @@ live.init = async () => {
 };
 
 /* ---------------- nəticə pəncərəsi (yerli <dialog>; stil: css/ofis.css) ---------------- */
-document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg" id="outModal" aria-labelledby="outT"><div class="hd"><b id="outT"></b><small id="outF"></small><button id="outCopy" class="btn sm" type="button">Kopyala</button><button id="outX" class="iconbtn" data-close type="button" aria-label="Bağla">${icon('x')}</button></div><div class="bd" id="outB"></div><div class="ft" id="outFb"></div></dialog>`);
+document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg" id="outModal" aria-labelledby="outT"><div class="hd"><b id="outT"></b><small id="outF"></small><button id="outCopy" class="btn sm" type="button">Kopyala</button><button id="outX" class="iconbtn" data-close type="button" aria-label="Bağla">${icon('x')}</button></div><div class="bd" id="outB"></div><div class="drv" id="outDrv" hidden></div><div class="ft" id="outFb"></div></dialog>`);
 const modal = document.getElementById('outModal');
 const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // sadə markdown: başlıqlar, qalın, xətt — qalanı olduğu kimi
@@ -160,10 +160,49 @@ live.open = async (file, title = '', opener = document.activeElement) => {
   document.getElementById('outB').textContent = 'Yüklənir…';
   openDialog(modal, opener);
   const fb = document.getElementById('outFb'); fb.classList.remove('show'); fb.innerHTML = '';
+  const drv = document.getElementById('outDrv'); drv.hidden = true; drv.innerHTML = ''; drvFile = file;
   try { rawText = await fetch('/api/output?f=' + encodeURIComponent(file)).then(r => (r.ok ? r.text() : Promise.reject())); document.getElementById('outB').innerHTML = md(rawText); }
   catch { document.getElementById('outB').textContent = 'Fayl açılmadı.'; return; }
+  renderDrive(file);
   renderFeedback(file);
 };
+// Drive-a göndərmə: nəticə Google Drive-da yeni sənəd (Doc) və ya cədvəl (Sheet) kimi yaradılır, "<Şirkət> ofisi" qovluğunda.
+// Mövcud fayllara toxunulmur. Yalnız server işləyəndə (canlı və ya demo) görünür.
+let drvFile = null;
+const GRID = '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>';
+const driveLink = u => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '');
+function renderDrive(file) {
+  const el = document.getElementById('outDrv');
+  if (!live.on || drvFile !== file) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<span class="drv-l" id="drvL">Drive-a göndər</span><div class="drv-b" role="group" aria-labelledby="drvL">
+    <button class="btn sm" type="button" data-as="doc">${icon('file', 16)}Sənəd (Doc)</button><button class="btn sm" type="button" data-as="sheet">${GRID}Cədvəl (Sheet)</button></div>
+    <p class="drv-s" id="drvS" role="status"></p>`;
+  el.querySelectorAll('[data-as]').forEach(b => (b.onclick = () => sendDrive(file, b.dataset.as, b)));
+}
+async function sendDrive(file, as, btn) {
+  const el = document.getElementById('outDrv'), out = document.getElementById('drvS');
+  const btns = el.querySelectorAll('[data-as]');
+  btns.forEach(b => (b.disabled = true)); out.className = 'drv-s'; out.textContent = 'Göndərilir…';
+  let r, j = {};
+  try { r = await fetch('/api/drive/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file, as }) }); j = await r.json().catch(() => ({})); }
+  catch { r = null; }
+  if (drvFile !== file || !out.isConnected) return; // başqa nəticə açılıb
+  btns.forEach(b => (b.disabled = false));
+  const kind = as === 'sheet' ? 'Cədvəl' : 'Sənəd';
+  if (r?.ok && j.demo) { out.textContent = j.text || 'Demo rejim: Drive-a heç nə göndərilmədi.'; hooks.toast(out.textContent); }
+  else if (r?.ok && driveLink(j.link)) {
+    out.innerHTML = `${kind} yaradıldı: <a href="${escH(driveLink(j.link))}" target="_blank" rel="noopener">Drive-da aç${icon('external', 14)}</a>`;
+    hooks.toast(`${kind} Drive-a göndərildi`);
+  } else if (r?.ok) { out.textContent = `${kind} Drive-a göndərildi.`; hooks.toast(out.textContent); }
+  else {
+    out.className = 'drv-s bad';
+    out.textContent = !r ? 'Server cavab vermədi. Yenidən cəhd edin.'
+      : r.status === 422 ? 'Bu nəticədə cədvəl yoxdur. Sənəd (Doc) kimi göndərin.'
+      : j.error || `Alınmadı (xəta ${r.status}).`;
+  }
+  btn.focus();
+}
 // Bir faylın qiymət vəziyyəti: { rateable, rating: {verdict, note} | null, agentId }
 live.rating = file => fetch('/api/rating?f=' + encodeURIComponent(file), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
 // Rəhbərin qiyməti: Qəbul et / Yenidən et (irad ilə). İşçi bundan öyrənir.

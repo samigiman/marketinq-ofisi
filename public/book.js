@@ -83,11 +83,15 @@ export const CHAPTERS = [
     <p>Rejimlər (yuxarıda): <b>Canlı</b> (Claude), <b>Demo</b> (Claude çağırılmır, nümunə cavablar), <b>Simulyasiya</b> (server yoxdur, yalnız animasiya).</p>` },
 
   { id: 'ayarlar', title: 'Ayarlar', html: () => `
-    <p class="bk-lead">${esc(WORLD.company)} sizin öz abunəliklərinizlə işləyir, adları isə özünüz seçirsiniz.</p>
+    <p class="bk-lead">${esc(WORLD.company)} sizin öz abunəliklərinizlə işləyir. Adları, şirkətin hekayəsini və ofisin görünüşünü özünüz seçirsiniz.</p>
     <ul>
-      <li><b>Abunəliklər:</b> Claude, ChatGPT (Codex CLI) və Gemini CLI. Girişi hər proqramın öz əmri ilə terminalda edirsiniz, ofis şifrə və ya açar saxlamır. Claude ilə işçi tam kompüterdə işləyir (fayl, terminal, internet axtarışı); ChatGPT və Gemini ilə yalnız mətn rejimində.</li>
-      <li><b>Kim harada:</b> avtomatik rejimdə hamı siyahıdakı birinci qoşulu abunəlikdə işləyir (ilkin Claude), qalanları ehtiyatdır: limit dolsa iş növbətiyə keçir. Ayarlarda "Bərabər bölgü" seçmək də olar.</li>
-      <li><b>Adlar:</b> ofisin adı, sizin adınız (indi işçilər sizə «${esc(WORLD.boss)}» deyir), hər işçinin adı, cinsi və vəzifəsi. Söhbətlərdə və hekayədə adlar şəkilçisi ilə birlikdə dəyişir.</li>
+      <li><b>Abunəliklər:</b> Claude, ChatGPT (Codex CLI) və Gemini CLI. Ayarlarda hər birinin yanında bir düymə var: <b>Quraşdır</b> proqramı bu kompüterə qoyur, <b>Daxil ol</b> brauzerdə həmin xidmətin öz giriş səhifəsini açır (Gemini üçün macOS-da Terminal pəncərəsi açılır, orada «Sign in with Google» seçilir). Hazır olanda yanında <b>Qoşulub</b> yazılır. Ofis şifrə və ya açar görmür və saxlamır. Əmrləri özünüz işlətmək istəsəniz, «Əl ilə (texniki)» bölməsində var.</li>
+      <li><b>Kim harada:</b> Claude ilə işçi tam kompüterdə işləyir (fayl, terminal, internet axtarışı); ChatGPT və Gemini ilə yalnız mətn rejimində. Avtomatik rejimdə hamı siyahıdakı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolsa iş növbətiyə keçir. «Bərabər bölgü» seçmək də olar.</li>
+      <li><b>Şirkət:</b> sahəniz, nə etdiyiniz, şəhər, ofisin yeri, qısa tarixçə, müştərilər, brend və ton. İşçilər danışanda və iş görəndə buna əsaslanır. Hamısı istəyə görədir: boş qalsa, ofis öz hekayəsi ilə işləyir.</li>
+      <li><b>Görünüş:</b> əsas rəng, divar (isti suvaq, ağ, kərpic, beton), döşəmə (palıd, qoz, beton, kafel) və loqo (PNG, JPEG və ya WebP, ən çox 1 MB). Loqo ofisin divarında görünür.</li>
+      <li><b>Adlar və şöbələr:</b> ofisin adı, sizin adınız (indi işçilər sizə «${esc(WORLD.boss)}» deyir), hər işçinin adı, cinsi, vəzifəsi və şöbəsi. Söhbətlərdə və hekayədə adlar şəkilçisi ilə birlikdə dəyişir.</li>
+      <li><b>Yeni işçilər:</b> ofisdəki boş masalar qədər yeni adam əlavə etmək olar: ad, vəzifə, şöbə, qısa tərcümeyi-hal və bacarıqlar. Onlar dərhal işə götürülmür: Komanda siyahısında namizədlər arasında görünürlər, istəsəniz <b>İşə götür</b> basırsınız.</li>
+      <li><b>Drive-a göndərmək:</b> hazır işi açanda pəncərənin altında <b>Drive-a göndər</b> var: Sənəd (Doc) və ya Cədvəl (Sheet). Cədvəl üçün nəticədə cədvəl olmalıdır. Ofis Google Drive-da yalnız «${esc(WORLD.company)} ofisi» qovluğunda <b>yeni</b> fayl yaradır, mövcud fayllarınızı dəyişmir və silmir. Bu, Claude abunəliyi ilə işləyir.</li>
       <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
     </ul>` },
 

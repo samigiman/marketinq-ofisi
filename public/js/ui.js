@@ -5,12 +5,12 @@ import { AGENTS, STATUS, byId, setSelectedAgent } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
-import { DEPTS, PERSONAS, PIPE, WORLD } from '../team.js';
+import { DEPTS, PERSONAS, PIPE, TEAM, WORLD } from '../team.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 
 const $ = id => document.getElementById(id);
-const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['idea', 'Təklif']];
+const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
 const mobile = () => matchMedia('(max-width:900px)').matches;
 
 /* ---------------- lent və bildiriş ---------------- */
@@ -105,7 +105,6 @@ export async function renderTeam(st) {
       box.appendChild(r);
     }
   }
-  if (staffInfo?.edition === 'public') box.insertAdjacentHTML('beforeend', '<p class="hint" style="padding:8px">Bu versiyada dijital marketinq və reklam yerləşdirmə vəzifələri yoxdur.</p>');
   $('teamCount').textContent = `${hired.length} nəfər`;
   if (selected) renderMeta(selected);
 }
@@ -135,12 +134,13 @@ function renderOffice() {
   right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><a class="btn sm" id="rSetup" href="/setup.html" title="Abunəliklər, ofisin və işçilərin adları">Ayarlar</a><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
-    <section class="sec"><h3 class="lab">Ofis jurnalı</h3><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
+    <section class="sec"><div class="feed-h"><h3 class="lab">Ofis jurnalı</h3><button class="btn sm" id="rTalk" type="button" title="İki boş işçi qısa söhbət edir">Kimsə söhbət etsin</button></div><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
     <section class="sec"><h3 class="lab">Ortaq yaddaş</h3><p class="hint" style="margin:0 0 8px">Ofisdə hamının bildiyi: sizin iradlarınız heç vaxt unudulmur, ofis xəbərləri isə zamanla solur.</p><div class="feed" id="sharedList"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section></div>`;
   loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
   $('rX').onclick = () => setRight(false);
   $('rCenter').onclick = e => openCenter(e.currentTarget);
+  $('rTalk').onclick = e => startTalk(e.currentTarget);
   renderCampaign();
 }
 
@@ -528,7 +528,7 @@ $('btnOut').onclick = async e => {
 const SRC = { task: 'Tapşırıqlar', chat: 'Söhbət', social: 'Ulduzgram', plan: 'Komanda planı', docs: 'Ortaq qovluq' };
 const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir' };
 const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı' };
-const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz' };
+const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz', talk: 'Ofis', drive: 'Drive' };
 const nameOf = id => byId(id)?.def.name || (id ? String(id) : '');
 let ccType = '', ccSeq = 0, ccSoonT = null, ccPoll = null, ccTick = null, ccPrev = null;
 const ccOpen = () => $('ccDlg').open;
@@ -544,6 +544,8 @@ function evPhrase(e) {
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
   if (e.type === 'chat') return 'sizdən mesaj aldı';
   if (e.type === 'idea') return 'Rəhbərə təklif yazdı';
+  if (e.type === 'talk') return 'söhbəti';
+  if (e.type === 'drive') return e.kind === 'sheet' ? 'cədvəl yaradıldı' : 'sənəd yaradıldı';
   return M[e.type]?.[e.phase] || [e.type, e.phase].filter(Boolean).join(' ');
 }
 // Təklif cavabları cümlənin əvvəlində "Rəhbər" ilə başlayır: "Rəhbər Leylanın təklifini qəbul etdi".
@@ -826,3 +828,28 @@ document.body.insertAdjacentHTML('beforeend', `<div id="setupNote" role="status"
 $('setupReload').onclick = () => location.reload();
 $('setupNoteX').onclick = () => { $('setupNote').hidden = true; };
 live.sub('setup', () => { loadSetupInfo(); $('setupNote').hidden = false; });
+
+// Ofis daxili söhbət: jurnalda qısa sətir ("Söhbət · Leyla və Murad: çay və qəhvə"). Ada klik → həmin işçi seçilir, kamera ona keçir.
+const nameNow = id => byId(id)?.def.name || TEAM.find(x => x.id === id)?.name || '';
+live.sub('talk', ev => {
+  const a = nameNow(ev.a), b = nameNow(ev.b);
+  const who = a && b ? `${a} və ${b}` : String(ev.text || '').split(':')[0];
+  const topic = ev.topic || String(ev.text || '').split(':').slice(1).join(':').trim();
+  const btn = byId(ev.a) ? `<button type="button" class="talk-l" data-talk-agent="${esc(ev.a)}" title="${esc(a)} seç">${esc(who)}</button>` : `<b>${esc(who)}</b>`;
+  log(null, `<span class="talk-k">Söhbət ·</span>${btn}${topic ? `: ${esc(topic)}` : ''}`);
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-talk-agent]'); if (!b) return;
+  const a = byId(b.dataset.talkAgent); if (a) select(a, true);
+});
+async function startTalk(btn) {
+  if (!live.on) { toast('Söhbət üçün server lazımdır'); return; }
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/talk', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (r.status === 204) toast('İndi hamı məşğuldur');
+    else if (!r.ok) { const j = await r.json().catch(() => ({})); toast(j.error || 'Söhbət alınmadı'); }
+  } catch { toast('Server cavab vermədi'); }
+  if (btn.isConnected) btn.disabled = false;
+}
+live.sub('drive', ev => { log(null, `${ev.kind === 'sheet' ? 'Cədvəl' : 'Sənəd'} Drive-a göndərildi${ev.link && /^https:\/\//.test(ev.link) ? `: <a href="${esc(ev.link)}" target="_blank" rel="noopener">aç</a>` : ''}`); });

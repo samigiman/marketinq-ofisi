@@ -5,14 +5,13 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
 
 export const CATS = {
-  strategiya: { kw: /strategi|büdcə|bazar|rəqib|positioning|brif|araşdırma|konsepsiya/i, who: ['cmo', 'marketer', 'strateg', 'digital'] },
+  strategiya: { kw: /strategi|büdcə|bazar|rəqib|positioning|brif|araşdırma|konsepsiya/i, who: ['cmo', 'marketer', 'strateg'] },
   brend: { kw: /brend|ton of voice|loqo|brendbuk|kimlik|stil/i, who: ['brand', 'artdir'] },
   dizayn: { kw: /dizayn|banner|vizual|maket|poster|afişa|şəkil|kreativ|ikon|qablaşdırma/i, who: ['artdir', 'designer', 'junior', 'uiux'] },
   metn: { kw: /mətn|slogan|sloqan|ssenari|caption|başlıq|yazı|kopi|tekst/i, who: ['copy', 'smmcopy'] },
   sosial: { kw: /instagram|tiktok|post|sosial|smm|reels|story|kontent plan|facebook/i, who: ['smm', 'smmcopy', 'strateg', 'community'] },
   video: { kw: /video|çəkiliş|animasiya|motion|rolik/i, who: ['video', 'motion'] },
-  analitika: { kw: /hesabat|analiz|rəqəm|ga4|romi|kpi|data|ölç|statistika/i, who: ['analyst', 'digital'] },
-  reklam: { kw: /reklam|ads|tarqet|hədəfləmə|google|meta/i, who: ['target', 'ppc', 'digital'] },
+  analitika: { kw: /hesabat|analiz|rəqəm|ga4|romi|kpi|data|ölç|statistika/i, who: ['analyst'] },
   seo: { kw: /seo|sayt|axtarış|açar söz/i, who: ['seo'] },
   pr: { kw: /\bpr\b|influenser|media|press|mətbuat/i, who: ['pr', 'community'] },
   musteri: { kw: /müştəri|təqdimat|danışıq|kommersiya təklifi/i, who: ['account', 'cmo'] },

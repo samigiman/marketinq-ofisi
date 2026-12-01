@@ -1,6 +1,6 @@
 // Ssenarilər: görüş, kampaniya, tapşırıq; divardakı lövhə və ekran.
 import { FONT } from './kit.js';
-import { kanbanTex, dashTex, meetingSpots } from './office.js';
+import { kanbanTex, dashTex, meetingSpots, ACCENT, accentBright } from './office.js';
 import { AGENTS, byId, gsleep, sideSpot, DONE, BACKLOG } from './agents.js';
 const nextHired = i => { for (let k = i + 1; k < PIPE.length; k++) if (byId(PIPE[k].id).hired) return k; return -1; };
 import { rand, pick, clamp, shuffle, esc, hooks, fileLink } from './util.js';
@@ -13,6 +13,7 @@ const COMMENTS = ['Razıyam', 'Reels formatı da əlavə edək', 'TikTok-u sına
 /* ---------------- divar: ekran (nümunə rəqəmlər) ---------------- */
 const KPI = { reach: 1.24e6, ctr: 2.6, roas: 3.8, leads: 1280, hist: Array.from({ length: 16 }, () => rand(35, 70)) };
 const fmt = n => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n) + '');
+const BAR = ACCENT ? accentBright(ACCENT) : '#5f7f6c'; // ekrandakı sütunlar: ayarlarda vurğu rəngi seçilibsə o
 export function drawDash() {
   const g = dashTex.userData.ctx, w = 1024, h = 444;
   g.fillStyle = '#1b1e1c'; g.fillRect(0, 0, w, h);
@@ -26,7 +27,7 @@ export function drawDash() {
   });
   g.fillStyle = '#262a27'; g.fillRect(32, 222, 960, 194);
   const H = KPI.hist, bw = 960 / H.length;
-  H.forEach((v, i) => { const bh = v * 2.2; g.fillStyle = '#5f7f6c'; g.fillRect(32 + i * bw + 14, 404 - bh, bw - 28, bh); });
+  H.forEach((v, i) => { const bh = v * 2.2; g.fillStyle = BAR; g.fillRect(32 + i * bw + 14, 404 - bh, bw - 28, bh); });
   dashTex.needsUpdate = true;
 }
 export function tickKPI(boost = 0) {
@@ -42,7 +43,7 @@ export function tickKPI(boost = 0) {
 function note(g, x, y, w, text, dept, R) {
   g.save(); g.translate(x + w / 2, y + 20); g.rotate((R - 0.5) * 0.03);
   g.fillStyle = '#f6f1e4'; g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 4; g.shadowOffsetY = 2; g.fillRect(-w / 2, -20, w, 40); g.shadowColor = 'transparent';
-  g.fillStyle = DEPTS[dept].color; g.fillRect(-w / 2, -20, 4, 40);
+  g.fillStyle = DEPTS[dept]?.color || '#8a8f8a'; g.fillRect(-w / 2, -20, 4, 40);
   g.fillStyle = '#2d2f2c'; g.font = `500 18px ${FONT}`;
   let t = text; while (g.measureText(t).width > w - 24 && t.length > 3) t = t.slice(0, -2);
   if (t !== text) t = t.trimEnd() + '…';
@@ -96,7 +97,7 @@ export async function callMeeting() {
   for (const line of PRESENT_LINES) {
     if (cmo.mode === 'meeting') cmo.say(line);
     await gsleep(3.2);
-    const p = pick(parts); if (p.mode === 'meeting') p.flash(pick(COMMENTS), 3);
+    const p = pick(parts); if (p?.mode === 'meeting') p.flash(pick(COMMENTS), 3);
     await gsleep(1.6);
   }
   m.done = true;

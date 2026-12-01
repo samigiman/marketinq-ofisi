@@ -25,7 +25,8 @@ export function createComputers({ team, projectRoot, emit }) {
   const journalDir = path.join(root, '.jurnal'); // agentin öz qovluğundan kənarda: jurnalı dəyişə bilməz
   const codexOn = process.env.CODEX === '1';
   const ids = team.map(t => t.id);
-  const byId = Object.fromEntries(team.map(t => [t.id, t]));
+  // Siyahı canlı oxunur: ayarlardan sonra əlavə olunan yeni işçilər də tanınır (bir dəfəlik xəritə köhnə qalırdı)
+  const byId = new Proxy({}, { get: (_, id) => team.find(t => t.id === id) });
   const dirOf = id => path.join(root, id);
   const logs = new Map(); // id → son 200 sətir
   const busy = new Map(); // id → hazırkı iş (monitor üçün)
@@ -63,7 +64,7 @@ export function createComputers({ team, projectRoot, emit }) {
     return JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, filesystem: { denyRead } } });
   }
 
-  const engineOf = id => (byId[id].engine === 'codex' && codexOn ? 'codex' : 'claude');
+  const engineOf = id => (byId[id]?.engine === 'codex' && codexOn ? 'codex' : 'claude');
 
   // Alət çağırışını monitor sətrinə çevirir.
   const rel = (id, p) => { const r = path.relative(dirOf(id), String(p || '')); return r && !r.startsWith('..') ? r : String(p || ''); };
@@ -213,7 +214,7 @@ export function createComputers({ team, projectRoot, emit }) {
     return { text: buf.toString('utf8'), size: s.size };
   }
 
-  const status = id => ({ engine: byId[id].engine, runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });
+  const status = id => ({ engine: byId[id]?.engine || 'claude', runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });
 
   return { root, ensure, run, runMock, files, readText, journal, status, log };
 }

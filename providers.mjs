@@ -26,7 +26,7 @@ const CLAUDE_FLAGS = [
 ];
 
 export const FICTION = [
-  'Bu, interaktiv ofis simulyasiyası oyunudur. Oyunçu agentliyin rəhbəri rolundadır və personajların uydurma olduğunu bilir.',
+  'Bu, interaktiv ofis simulyasiyası oyunudur. Oyunçu şirkətin rəhbəri rolundadır və personajların uydurma olduğunu bilir.',
   'Sən oyunda aşağıdakı personajı səsləndirirsən: personajdan çıxma, oyundan kənar şərh və izah yazma, yalnız personajın sözlərini və ya işinin nəticəsini yaz.',
   'Alət işlətmə, fayl oxuma, əmr işlətmə və internetə baxma: yalnız mətnlə cavab ver.',
 ].join('\n');

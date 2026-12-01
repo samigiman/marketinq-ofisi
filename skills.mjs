@@ -12,7 +12,7 @@ const ROLE_SKILLS = {
   motion: ['content-creation'], video: ['content-creation'], composer: ['content-creation'],
   copy: ['content-creation', 'brand-voice-enforcement'], smmcopy: ['draft-content', 'brand-voice-enforcement'],
   smm: ['content-creation', 'draft-content'], strateg: ['content-creation', 'campaign-plan'], community: ['draft-content'], pr: ['draft-content', 'competitive-brief'],
-  seo: ['seo-audit'], analyst: ['performance-report'], digital: ['performance-report', 'campaign-plan'], target: ['performance-report'], ppc: ['performance-report'], crm: ['email-sequence'],
+  seo: ['seo-audit'], analyst: ['performance-report'], crm: ['email-sequence'],
 };
 const roots = [process.env.SKILLS_DIR, path.join(os.homedir(), '.claude', 'plugins')].filter(Boolean);
 let index = null; // ad → SKILL.md yolu
