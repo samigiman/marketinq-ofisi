@@ -2,30 +2,28 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Ulduz Marketinq: ofis</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/ofis.css">
 <script type="importmap">
 { "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
 </head>
 <body>
-<div id="loading">Ofis açılır…</div>
-<main id="stage"></main>
-<header id="hud-l" class="glass"></header>
-<div id="hud-r" class="glass"></div>
-<button id="campChip" class="glass" type="button"></button>
-<aside id="left" class="glass" aria-label="Komanda"></aside>
-<aside id="right" class="glass" aria-label="Panel"></aside>
-<nav id="dock" class="glass" aria-label="Bölmələr"></nav>
-<div id="near" aria-live="polite"></div>
+<div id="loading" role="status" aria-live="polite">Ofis açılır…</div>
+<main id="stage" aria-label="Ofisin 3D görünüşü: işçilər masalarında işləyir. İşçilərin siyahısı aşağıdakı Komanda düyməsindədir."></main>
+<header id="hud-l" class="panel"></header>
+<div id="hud-r" class="panel"></div>
+<button id="campChip" class="panel" type="button"></button>
+<aside id="left" class="panel" aria-label="Komanda"></aside>
+<aside id="right" class="panel" aria-label="Panel"></aside>
+<nav id="dock" class="panel" aria-label="Bölmələr"></nav>
+<div id="near" class="panel" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/main.js"></script>
 </body>

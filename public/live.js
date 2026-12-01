@@ -1,5 +1,7 @@
 // Səhifə ilə körpü server arasında əlaqə: SSE hadisələri, tapşırıq/kampaniya sorğuları və nəticə pəncərəsi.
 
+import { icon, initDialog, openDialog } from './js/util.js';
+
 const listeners = {};
 export const live = {
   mode: 'offline',          // offline (server yoxdur → köhnə simulyasiya) | mock (demo) | live (Claude)
@@ -95,7 +97,7 @@ function reconcile(ev) {
     c.done = true;
     if (s?.status === 'done') { c.file = s.file; fire('campaign', { type: 'campaign', phase: 'done', campaignId: c.id, name: c.name, file: s.file, camp: c }); }
     else {
-      c.error = s?.error || 'Server yenidən başladı — kampaniya yarımçıq qaldı';
+      c.error = s?.error || 'Server yenidən başladı, kampaniya yarımçıq qaldı';
       fire('campaign', { type: 'campaign', phase: 'error', campaignId: c.id, error: c.error, camp: c });
     }
   }).catch(() => {});
@@ -141,26 +143,8 @@ live.init = async () => {
   es.onerror = () => { if (es.readyState === 2) { live.mode = 'offline'; paintBadge(); } };
 };
 
-/* ---------------- nəticə pəncərəsi ---------------- */
-const css = `
-#outModal{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(29,33,31,.36)}
-#outModal.show{display:grid}
-#outModal .box{width:min(780px,calc(100% - 32px));max-height:calc(100% - 48px);display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-pop);overflow:hidden}
-#outModal .hd{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
-#outModal .hd b{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#outModal .hd small{flex:0 1 auto;min-width:0;max-width:38%;color:var(--ink-2);font:12px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
-#outModal .bd{overflow:auto;padding:16px 22px 24px;font-size:14px;line-height:1.6;white-space:pre-wrap;color:var(--ink)}
-#outModal .bd h1,#outModal .bd h2,#outModal .bd h3{margin:.7em 0 .2em;line-height:1.3;font-weight:600}
-#outModal .bd h1{font-size:20px}#outModal .bd h2{font-size:17px}#outModal .bd h3{font-size:15px}
-#outModal .bd hr{border:0;border-top:1px solid var(--line);margin:12px 0}
-#outModal .ft{display:none;gap:8px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--line);background:var(--bg)}
-#outModal .ft.show{display:flex}
-#outModal .ft textarea{flex:1;min-height:40px;max-height:120px;resize:vertical;font:13px/1.4 inherit;font-family:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-raised);color:var(--ink)}
-#outModal .ft .done{flex:1;font-size:13px;color:var(--ink-2);padding:8px 0}
-#outModal .ft .done b{color:var(--ink)}
-`;
-document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
-document.body.insertAdjacentHTML('beforeend', `<div id="outModal" role="dialog" aria-modal="true" aria-labelledby="outT"><div class="box"><div class="hd"><b id="outT"></b><small id="outF"></small><button id="outCopy" class="btn">Kopyala</button><button id="outX" class="iconbtn" aria-label="Bağla"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="bd" id="outB"></div><div class="ft" id="outFb"></div></div></div>`);
+/* ---------------- nəticə pəncərəsi (yerli <dialog>; stil: css/ofis.css) ---------------- */
+document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg" id="outModal" aria-labelledby="outT"><div class="hd"><b id="outT"></b><small id="outF"></small><button id="outCopy" class="btn sm" type="button">Kopyala</button><button id="outX" class="iconbtn" data-close type="button" aria-label="Bağla">${icon('x')}</button></div><div class="bd" id="outB"></div><div class="ft" id="outFb"></div></dialog>`);
 const modal = document.getElementById('outModal');
 const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // sadə markdown: başlıqlar, qalın, xətt — qalanı olduğu kimi
@@ -168,40 +152,41 @@ const md = t => escH(t)
   .replace(/^### (.*)$/gm, '<h3>$1</h3>').replace(/^## (.*)$/gm, '<h2>$1</h2>').replace(/^# (.*)$/gm, '<h1>$1</h1>')
   .replace(/^---$/gm, '<hr>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n?(<\/?h\d>|<hr>)\n?/g, '$1');
 let rawText = '';
-live.open = async (file, title = '') => {
+live.open = async (file, title = '', opener = document.activeElement) => {
   document.getElementById('outT').textContent = title || file;
   document.getElementById('outF').textContent = 'outputs/' + file;
   document.getElementById('outB').textContent = 'Yüklənir…';
-  modal.classList.add('show');
+  openDialog(modal, opener);
   const fb = document.getElementById('outFb'); fb.classList.remove('show'); fb.innerHTML = '';
   try { rawText = await fetch('/api/output?f=' + encodeURIComponent(file)).then(r => (r.ok ? r.text() : Promise.reject())); document.getElementById('outB').innerHTML = md(rawText); }
   catch { document.getElementById('outB').textContent = 'Fayl açılmadı.'; return; }
   renderFeedback(file);
 };
+// Bir faylın qiymət vəziyyəti: { rateable, rating: {verdict, note} | null, agentId }
+live.rating = file => fetch('/api/rating?f=' + encodeURIComponent(file), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
 // Rəhbərin qiyməti: Qəbul et / Yenidən et (irad ilə). İşçi bundan öyrənir.
-async function renderFeedback(file) {
+async function renderFeedback(file, focusDone = false) {
   const fb = document.getElementById('outFb');
-  let st; try { st = await fetch('/api/rating?f=' + encodeURIComponent(file), { cache: 'no-store' }).then(r => r.json()); } catch { return; }
-  if (!st.rateable) return;
+  const st = await live.rating(file);
+  if (!st || !st.rateable) return;
   fb.classList.add('show');
   if (st.rating) {
-    fb.innerHTML = `<div class="done"><b>${st.rating.verdict === 'ok' ? 'Qəbul etmisiniz' : 'Geri qaytarmısınız'}</b>${st.rating.note ? `: ${escH(st.rating.note)}` : ''}</div>`;
+    fb.innerHTML = `<div class="done" role="status" tabindex="-1"><b>${st.rating.verdict === 'ok' ? 'Qəbul etmisiniz' : 'Geri qaytarmısınız'}</b>${st.rating.note ? `: ${escH(st.rating.note)}` : ''}</div>`;
+    if (focusDone) fb.querySelector('.done')?.focus();
     return;
   }
-  fb.innerHTML = `<textarea id="fbNote" maxlength="300" placeholder="Qısa irad və ya tərif (istəyə görə). Məs: çox uzundur, rəqəm əlavə et"></textarea>
+  fb.innerHTML = `<textarea id="fbNote" aria-label="İrad" maxlength="300" placeholder="Qısa irad və ya tərif (istəyə görə). Məs: çox uzundur, rəqəm əlavə et"></textarea>
     <button class="btn" id="fbRedo" type="button">Yenidən et</button><button class="btn primary" id="fbOk" type="button">Qəbul et</button>`;
   const send = async verdict => {
     const note = document.getElementById('fbNote').value.trim();
     fb.querySelectorAll('button').forEach(b => (b.disabled = true));
-    try { await live.feedback(file, verdict, note); renderFeedback(file); }
+    try { await live.feedback(file, verdict, note); renderFeedback(file, true); }
     catch (e) { fb.querySelectorAll('button').forEach(b => (b.disabled = false)); document.getElementById('fbNote').placeholder = e.message; }
   };
   document.getElementById('fbOk').onclick = () => send('ok');
   document.getElementById('fbRedo').onclick = () => send('redo');
 }
-document.getElementById('outX').onclick = () => modal.classList.remove('show');
-modal.onclick = e => { if (e.target === modal) modal.classList.remove('show'); };
-addEventListener('keydown', e => { if (e.key === 'Escape') modal.classList.remove('show'); });
+initDialog(modal);
 document.getElementById('outCopy').onclick = async () => { try { await navigator.clipboard.writeText(rawText); document.getElementById('outCopy').textContent = 'Kopyalandı'; setTimeout(() => (document.getElementById('outCopy').textContent = 'Kopyala'), 1500); } catch {} };
 // hər yerdə [data-file] linkinə klik → nəticəni aç
-document.addEventListener('click', e => { const l = e.target.closest('[data-file]'); if (l) { e.preventDefault(); live.open(l.dataset.file, l.dataset.title || ''); } });
+document.addEventListener('click', e => { const l = e.target.closest('[data-file]'); if (l) { e.preventDefault(); live.open(l.dataset.file, l.dataset.title || '', l); } });

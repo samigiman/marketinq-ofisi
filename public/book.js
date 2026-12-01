@@ -2,6 +2,7 @@
 // Fəsillər sadə HTML-dir; komanda fəsli team.js-dən avtomatik qurulur.
 
 import { DEPTS, TEAM, PIPE, PERSONAS, WORLD } from './team.js';
+import { icon, initDialog, openDialog } from './js/util.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -21,7 +22,7 @@ export const CHAPTERS = [
     Hərənin iş haqqında öz fikri var. Siz zəif ideya təklif etsəniz, bunu deyəcəklər. Kimin kimlə dost olduğunu, kimin kimlə mübahisə etdiyini söhbətlərdə görəcəksiniz.</p>
     <p>Kameranı istədiyiniz yerə aparın, kiminsə yanına gedin və danışın. Ona tapşırıq verin və ya bütün komandanı bir kampaniyaya qoşun.
     Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.</p>
-    <div class="bk-note">Bu kitabı yuxarı sağdakı <b>Kitab</b> düyməsi ilə yenidən aça bilərsiniz.</div>` },
+    <div class="bk-note">Bu kitabı yuxarı sağdakı kitab düyməsi ilə (və ya <kbd>?</kbd> ilə) yenidən aça bilərsiniz.</div>` },
 
   { id: 'agentlik', title: 'Agentlik', html: () => `
     <p class="bk-lead">${esc(WORLD.place)}.</p>
@@ -31,21 +32,21 @@ export const CHAPTERS = [
     <p class="bk-lead">${TEAM.length} nəfər, ${Object.keys(DEPTS).length} şöbə.</p>${teamChapter()}` },
 
   { id: 'gun', title: 'Bir iş günü', html: () => `
-    <p class="bk-lead">Saat 09:00-dan 19:00-a qədər. Sürəti yuxarıdakı 1×, 2×, 4× düymələri ilə dəyişə bilərsiniz.</p>
+    <p class="bk-lead">Saat 09:00-dan 19:00-a qədər. Ofis real vaxtda yaşayır, saat yuxarı solda göstərilir.</p>
     <ul>
       <li><b>Masada iş:</b> hər kəs öz işini görür. Adının üstündə nə etdiyi və irəliləyiş xətti görünür.</li>
       <li><b>Həmkara sual:</b> durub başqasının masasına gedir, sual verir, cavab alır.</li>
       <li><b>Fasilə:</b> mətbəx, divan, pəncərə önü.</li>
-      <li><b>Görüş:</b> vaxtaşırı Elvin komandanı görüş otağına çağırır. Siz də soldakı <b>Görüş</b> düyməsi ilə çağıra bilərsiniz.</li>
+      <li><b>Görüş:</b> vaxtaşırı Elvin komandanı görüş otağına çağırır. Siz də aşağıdakı <b>Görüş</b> düyməsi ilə çağıra bilərsiniz.</li>
       <li><b>Kompüter:</b> tapşırıq alan personaj öz kompüterində işləyir. Masasındakı monitorda terminalı görünür.</li>
     </ul>
     <p>Arxa divarda tapşırıq lövhəsi (Plan, İcrada, Hazır) və ekran var. Lövhə real işlərdən qurulur, ekrandakı rəqəmlər isə nümunədir.</p>` },
 
   { id: 'rehber', title: 'Necə idarə etməli', html: () => `
     <h3>Kamera</h3>
-    <ul><li>Siçanla sürüşdürün: fırlanır. Sağ düymə: hərəkət. Təkər: yaxınlaşma.</li><li>Yuxarıdakı <b>Görünüş</b> düyməsi hazır bucaqlar arasında keçir.</li></ul>
+    <ul><li>Siçanla sürüşdürün: fırlanır. Sağ düymə: hərəkət. Təkər: yaxınlaşma.</li><li>Yuxarı sağdakı kamera düyməsi hazır bucaqlar arasında keçir.</li></ul>
     <h3>Komanda</h3>
-    <p>Soldakı siyahıda hər kəsin nə etdiyi yazılıb. Ada klikləyin: kamera ona keçir, sağda paneli açılır. Ofisdə personajın özünə və ya adına klikləmək də olar.
+    <p>Aşağıdakı <b>Komanda</b> düyməsi ilə açılan siyahıda hər kəsin nə etdiyi yazılıb. Ada klikləyin: kamera ona keçir, sağda paneli açılır. Ofisdə personajın özünə və ya adına klikləmək də olar.
     Kameranı kiminsə yanına gətirsəniz, aşağıda <b>Danış</b> çıxır (<kbd>Enter</kbd>).</p>
     <h3>Personaj paneli</h3>
     <ul>
@@ -54,10 +55,19 @@ export const CHAPTERS = [
       <li><b>Kompüter:</b> onun faylları və terminalı. Masasındakı monitora klik etsəniz böyük pəncərədə açılır.</li>
       <li><b>Yaddaş:</b> sizinlə söhbətlərdən və işlərdən yadında qalanlar.</li>
     </ul>
-    <p><kbd>Esc</kbd> paneli bağlayır.</p>` },
+    <h3>Klaviatura</h3>
+    <dl class="bk-keys">
+      <dt><kbd>J</kbd> və ya <kbd>]</kbd></dt><dd>növbəti işçini seç</dd>
+      <dt><kbd>K</kbd> və ya <kbd>[</kbd></dt><dd>əvvəlki işçini seç</dd>
+      <dt><kbd>Enter</kbd></dt><dd>yaxındakı işçi ilə danış</dd>
+      <dt><kbd>Esc</kbd></dt><dd>pəncərəni, sonra paneli bağla</dd>
+      <dt><kbd>?</kbd></dt><dd>bu kitabı aç</dd>
+      <dt><kbd>Tab</kbd></dt><dd>düymələr və sahələr arasında keç; pəncərə açıqdırsa fokus onun içində qalır</dd>
+    </dl>
+    <p class="hint">Yazı sahəsində olanda <kbd>J</kbd>, <kbd>K</kbd> və <kbd>?</kbd> yazı kimi qəbul olunur, qısayol işləmir.</p>` },
 
   { id: 'kampaniya', title: 'Kampaniya', html: () => `
-    <p class="bk-lead">Soldakı <b>Kampaniya başlat</b> düyməsi ilə ad yazırsınız və ${PIPE.length} nəfər işi bir-birinə təhvil verir.</p>
+    <p class="bk-lead">Aşağıdakı <b>Kampaniya</b> düyməsi ilə ad yazırsınız və ${PIPE.length} nəfər işi bir-birinə təhvil verir.</p>
     <ol class="bk-pipe">${PIPE.map(s => { const t = TEAM.find(x => x.id === s.id); return `<li><b>${esc(t.name)}</b> (${esc(t.role)}): ${esc(s.task)}, nəticə: ${esc(s.out)}</li>`; }).join('')}</ol>
     <p>Gedişat sağ paneldə görünür. Sonda yekun sənəd <code>outputs/kampaniyalar/</code> qovluğuna yazılır.</p>` },
 
@@ -95,26 +105,23 @@ export const CHAPTERS = [
 ];
 
 /* ---------------- pəncərə ---------------- */
-document.body.insertAdjacentHTML('beforeend', `<div id="book"><div class="bk"><nav><h2>Ofisin kitabı<small>${esc(WORLD.company)} · ${esc(WORLD.floor)}</small></h2>
-  ${CHAPTERS.map(c => `<button data-ch="${c.id}">${esc(c.title)}</button>`).join('')}</nav><article id="bkBody"></article></div></div>`);
+document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg" id="book" aria-label="Ofisin kitabı"><nav aria-label="Fəsillər"><h2>Ofisin kitabı<small>${esc(WORLD.company)} · ${esc(WORLD.floor)}</small></h2>
+  ${CHAPTERS.map(c => `<button type="button" data-ch="${c.id}">${esc(c.title)}</button>`).join('')}</nav><article id="bkBody" tabindex="-1"></article></dialog>`);
 
 const root = document.getElementById('book'), body = document.getElementById('bkBody');
 function show(id) {
   const i = Math.max(0, CHAPTERS.findIndex(c => c.id === id)), c = CHAPTERS[i];
   root.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.ch === c.id));
   const prev = CHAPTERS[i - 1], next = CHAPTERS[i + 1];
-  body.innerHTML = `<button class="bk-x iconbtn" id="bkX" aria-label="Bağla"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button><h1>${esc(c.title)}</h1>${c.html()}
-    <div class="bk-foot"><span>${prev ? `<button class="btn" data-go="${prev.id}">← ${esc(prev.title)}</button>` : ''}</span>
-    <span>${next ? `<button class="btn" data-go="${next.id}">${esc(next.title)} →</button>` : '<button class="btn primary" id="bkDone">Ofisə qayıt</button>'}</span></div>`;
+  body.innerHTML = `<button class="bk-x iconbtn" id="bkX" type="button" data-close aria-label="Bağla">${icon('x')}</button><h1>${esc(c.title)}</h1>${c.html()}
+    <div class="bk-foot"><span>${prev ? `<button class="btn" type="button" data-go="${prev.id}">${icon('arrowl', 16)}${esc(prev.title)}</button>` : ''}</span>
+    <span>${next ? `<button class="btn" type="button" data-go="${next.id}">${esc(next.title)}${icon('arrowr', 16)}</button>` : '<button class="btn primary" type="button" data-close>Ofisə qayıt</button>'}</span></div>`;
   body.scrollTop = 0;
-  body.querySelector('#bkX').onclick = closeBook;
   body.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => show(b.dataset.go)));
-  const d = body.querySelector('#bkDone'); if (d) d.onclick = closeBook;
 }
 root.querySelectorAll('nav button').forEach(b => (b.onclick = () => show(b.dataset.ch)));
-root.onclick = e => { if (e.target === root) closeBook(); };
-addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show')) closeBook(); });
+initDialog(root);
 
-export function openBook(id = 'xos') { show(id); root.classList.add('show'); try { localStorage.setItem('ofis-book-seen', '1'); } catch {} }
-export function closeBook() { root.classList.remove('show'); }
+export function openBook(id = 'xos', opener = document.activeElement) { show(id); openDialog(root, opener); try { localStorage.setItem('ofis-book-seen', '1'); } catch {} }
+export function closeBook() { root.close(); }
 export const bookSeen = () => { try { return localStorage.getItem('ofis-book-seen') === '1'; } catch { return true; } };

@@ -1,7 +1,7 @@
 // Ulduzgram səhifəsi: lent, chat, hesabat. Hər 5 saniyədən bir yenilənir. İnternetdən də (şifrə ilə) açıla bilər.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const COLORS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#8a6f4e', '#2f3640', '#7a3e33', '#9a8a6a', '#55606e', '#5c4a5e', '#46606a'];
+const COLORS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#7a5f3e', '#2f3640', '#7a3e33', '#7d6f52', '#55606e', '#5c4a5e', '#46606a'];
 const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 const av = (id, name) => `<span class="av" style="background:${COLORS[hash(id) % COLORS.length]}">${esc(String(name).slice(0, 1))}</span>`;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'indicə' : m < 60 ? `${m} dəq əvvəl` : m < 1440 ? `${Math.round(m / 60)} saat əvvəl` : new Date(t).toLocaleDateString('az-AZ'); };
@@ -28,7 +28,7 @@ let view = 'feed', curThread = null;
 
 async function renderFeed() {
   const posts = await get('/api/social/feed');
-  $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article class="post glass">
+  $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article class="post panel">
     <div class="hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}</small></div></div>
     ${photo(p.photo, p.id)}
     <div class="tx">${esc(p.text)}</div>
@@ -41,23 +41,25 @@ async function renderChat() {
   if (!curThread && list[0]) curThread = list[0].id;
   const c = curThread ? await get('/api/social/chat?id=' + encodeURIComponent(curThread)) : { messages: [] };
   const t = list.find(x => x.id === curThread);
-  $('#view').innerHTML = `<div class="chat"><div class="threads glass">${list.length ? list.map(x => `<button data-t="${esc(x.id)}" class="${x.id === curThread ? 'on' : ''}">${av(x.id, x.title)}<span class="t"><b>${esc(x.title)}</b><small>${x.last ? `${esc(x.last.name)}: ${esc(x.last.text)}` : ''}</small></span></button>`).join('') : '<div class="empty">Yazışma yoxdur</div>'}</div>
-    <div class="msgs glass"><div class="top">${esc(t?.title || '')}<span style="font-weight:400;color:var(--ink-2);font-size:12px"> ${t ? '· ' + esc(t.members.join(', ')) : ''}</span></div>
-    <div class="list" id="ml">${c.messages.map(m => `<div class="bub"><small>${esc(m.name)}</small>${esc(m.text)}<i>${new Date(m.at).toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })}</i></div>`).join('') || '<div class="empty">Mesaj yoxdur</div>'}</div></div></div>`;
+  $('#view').innerHTML = `<div class="chat"><div class="threads panel">${list.length ? list.map(x => `<button data-t="${esc(x.id)}" class="${x.id === curThread ? 'on' : ''}">${av(x.id, x.title)}<span class="t"><b>${esc(x.title)}</b><small>${x.last ? `${esc(x.last.name)}: ${esc(x.last.text)}` : ''}</small></span></button>`).join('') : '<div class="empty">Yazışma yoxdur.</div>'}</div>
+    <div class="msgs panel"><div class="top">${esc(t?.title || '')}<span> ${t ? '· ' + esc(t.members.join(', ')) : ''}</span></div>
+    <div class="list" id="ml">${c.messages.map(m => `<div class="bub"><small>${esc(m.name)}</small>${esc(m.text)}<i>${new Date(m.at).toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })}</i></div>`).join('') || '<div class="empty">Mesaj yoxdur.</div>'}</div></div></div>`;
   document.querySelectorAll('[data-t]').forEach(b => (b.onclick = () => { curThread = b.dataset.t; renderChat(); }));
   const ml = $('#ml'); if (ml) ml.scrollTop = ml.scrollHeight;
 }
 async function renderReport() {
   const { people, usage } = await get('/api/social/report');
   const max = Math.max(1, ...people.map(p => p.total.minutes));
-  $('#view').innerHTML = `<div class="glass" style="padding:16px"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Model çağırışları son saatda: ${usage.llmLastHour}/${usage.max}.</p>
+  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Model çağırışları son saatda: ${usage.llmLastHour}/${usage.max}.</p>
     <table><thead><tr><th>Ad</th><th>Bu gün</th><th>Cəmi vaxt</th><th></th><th>Post</th><th>Şərh</th><th>Mesaj</th><th>Bəyənmə</th><th>Son aktivlik</th></tr></thead><tbody>
-    ${people.map(p => `<tr style="${p.hired ? '' : 'opacity:.5'}"><td>${esc(p.name)}<br><small style="color:var(--ink-2)">${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
+    ${people.map(p => `<tr class="${p.hired ? '' : 'off'}"><td>${esc(p.name)}<br><small>${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
       <td class="num">${Math.round(p.today.minutes)} dəq</td><td class="num">${p.total.minutes} dəq</td><td><span class="bar"><i style="width:${Math.round(p.total.minutes / max * 100)}%"></i></span></td>
-      <td class="num">${p.total.posts}</td><td class="num">${p.total.comments}</td><td class="num">${p.total.messages}</td><td class="num">${p.total.likes}</td><td>${p.last ? ago(p.last) : '—'}</td></tr>`).join('')}
+      <td class="num">${p.total.posts}</td><td class="num">${p.total.comments}</td><td class="num">${p.total.messages}</td><td class="num">${p.total.likes}</td><td>${p.last ? ago(p.last) : 'yoxdur'}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
-const render = () => (view === 'feed' ? renderFeed() : view === 'chat' ? renderChat() : renderReport()).catch(e => { $('#view').innerHTML = `<div class="empty">Açılmadı (${esc(e)}).</div>`; });
-document.querySelectorAll('nav button').forEach(b => (b.onclick = () => { view = b.dataset.v; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); render(); }));
+const render = () => { const t = document.activeElement?.dataset?.t; return (view === 'feed' ? renderFeed() : view === 'chat' ? renderChat() : renderReport()).then(() => { if (t) document.querySelector(`[data-t="${CSS.escape(t)}"]`)?.focus(); }).catch(e => { $('#view').innerHTML = `<div class="empty">Açılmadı (${esc(e)}). Server işləyirmi?</div>`; }); };
+document.querySelectorAll('nav button').forEach(b => (b.onclick = () => { view = b.dataset.v; document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
+// Server demo və ya simulyasiya rejimindədirsə, yazılar və yazışmalar modelin yox, nümunədir: bunu bir dəfə göstər.
+fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => { if (h.mode !== 'live') $('#simTag').innerHTML = '<span class="chip" title="Yazılar və yazışmalar nümunədir">demo, nümunə məzmun</span>'; }).catch(() => {});
 render();
 setInterval(() => { if (!document.hidden && !(view === 'chat' && window.getSelection()?.toString())) render(); }, 5000);

@@ -1,5 +1,8 @@
 // Personajlar: görünüş, gündəlik həyat (iş, fikir, həmkara sual, fasilə) və kadr yeniləməsi.
-import { THREE, scene, camera, M, box, cyl, sph } from './kit.js';
+//
+// UI qatı üçün: selectNext(dir = 1) – işdə olan növbəti (dir=1) və ya əvvəlki (dir=-1) personajı seçir və onu qaytarır.
+// Klaviatura ilə gəzmək üçün çağırın (məs. "[" / "]" düymələri, ya da düymə). main.js bunu window.selectNextPerson kimi də açır.
+import { THREE, scene, camera, M, REDUCED, canvasTex } from './kit.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath } from './nav.js';
 import { SEATS, POIS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE } from './office.js';
@@ -64,6 +67,21 @@ export const DONE = [];
 export const BACKLOG = shuffle(TEAM.flatMap(t => t.tasks.map(x => ({ text: x, dept: t.dept })))).slice(0, 6);
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 const hitGeo = new THREE.CylinderGeometry(0.5, 0.5, 2.2, 8);
+const boxCarry = new THREE.BoxGeometry(0.46, 0.3, 0.34);
+// kameraya yaxın personajlar kölgə salır (həqiqi kölgə xəritəsi bahalıdır); uzaqdakılar yumşaq dairəvi kölgə ilə yerə oturur: bütün personajlar üçün 1 çəkiliş
+const blobTex = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(30,22,14,.42)'); r.addColorStop(0.6, 'rgba(30,22,14,.18)'); r.addColorStop(1, 'rgba(30,22,14,0)'); g.clearRect(0, 0, 64, 64); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false }), 40);
+blobs.frustumCulled = false; blobs.renderOrder = 2; scene.add(blobs);
+const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bs = new THREE.Vector3(), _bq = new THREE.Quaternion();
+export function updateBlobs() {
+  AGENTS.forEach((a, i) => {
+    const on = a.group.visible && !a.shadowOn;
+    _bp.set(a.pos.x, 0.03, a.pos.z); _bs.setScalar(on ? 1.05 : 0.0001);
+    blobs.setMatrixAt(i, _bm.compose(_bp, _bq, _bs));
+  });
+  blobs.instanceMatrix.needsUpdate = true;
+}
+const SHADOW_NEAR = 30, SHADOW_FAR = 36; // kameradan məsafə (histerezis)
 export let selectedAgent = null;
 export const setSelectedAgent = a => { selectedAgent = a; };
 
@@ -85,9 +103,11 @@ export class Agent {
     const parts = buildCute(this.def, this.color);
     g.add(parts.root);
     Object.assign(this, { legL: parts.legL, legR: parts.legR, armL: parts.armL, armR: parts.armR, head: parts.head, eyes: parts.eyes, mouth: parts.mouth });
+    this.body = parts.root;
+    this.shMeshes = []; parts.root.traverse(o => { if (o.isMesh) this.shMeshes.push(o); }); this.shadowOn = true;
     const hb = new THREE.Mesh(hitGeo, hitMat); hb.position.y = 0.9; hb.userData.agent = this; g.add(hb); hitboxes.push(hb);
     // işdən çıxanda əlində apardığı qutu
-    this.boxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.34), M('#b8936b')); this.boxMesh.position.set(0, 0.92, 0.34); this.boxMesh.visible = false; this.boxMesh.castShadow = true; g.add(this.boxMesh);
+    this.boxMesh = new THREE.Mesh(boxCarry, M('#b8936b')); this.boxMesh.position.set(0, 0.92, 0.34); this.boxMesh.visible = false; this.boxMesh.castShadow = true; g.add(this.boxMesh);
   }
   buildLabel() {
     const el = document.createElement('div'); el.className = 'lbl';
@@ -95,7 +115,10 @@ export class Agent {
       <button class="tag" type="button"><span class="sdot"></span><span class="nm">${esc(this.def.name)}</span><span class="rl">${esc(this.def.role)}</span></button></div>`;
     this.el = el; this.elBubble = el.querySelector('.bubble'); this.elBT = el.querySelector('.bt');
     this.elBar = el.querySelector('.pbar'); this.elBarI = this.elBar.querySelector('i'); this.elDot = el.querySelector('.sdot');
-    el.querySelector('.tag').addEventListener('pointerdown', e => { e.stopPropagation(); hooks.select(this, true); });
+    const tag = el.querySelector('.tag');
+    tag.setAttribute('aria-label', `${this.def.name}, ${this.def.role}`);
+    tag.addEventListener('pointerdown', e => e.stopPropagation()); // kamera sürüşməsini başlatmasın
+    tag.addEventListener('click', e => { e.stopPropagation(); hooks.select(this, true); }); // siçan, toxunuş, Enter və Space
     const obj = this.labelObj = new CSS2DObject(el); obj.position.set(0, 1.95, 0); this.group.add(obj);
   }
 
@@ -200,6 +223,11 @@ export class Agent {
   /* --- kadr yeniləməsi --- */
   update(dt) {
     this.t += dt;
+    if ((this._shT = (this._shT ?? Math.random() * 0.3) - dt) <= 0) { // kölgə: yalnız kameraya yaxın olanda
+      this._shT = 0.3;
+      const d = camera.position.distanceTo(this.group.position), want = d < (this.shadowOn ? SHADOW_FAR : SHADOW_NEAR);
+      if (want !== this.shadowOn) { this.shadowOn = want; for (const m of this.shMeshes) m.castShadow = want; }
+    }
     if (this.path.length) {
       if (this.sit > 0.15) this.sitTarget = 0;
       else {
@@ -224,7 +252,8 @@ export class Agent {
     // yumru fiqurun ombası alçaqdır: oturacağa uyğunlaşdırırıq
     this.group.position.set(this.pos.x, (this.sitDrop + 0.22) * s + bob, this.pos.z);
 
-    let aL = 0, aR = 0, zL = -0.05, zR = 0.05, hx = 0, hy = Math.sin(this.t * 0.4 + this.seed) * 0.12, hz = 0;
+    const calmMotion = REDUCED.on; // hərəkət azaldılıb: boş dayanarkən sinus yırğalanması yoxdur
+    let aL = 0, aR = 0, zL = -0.05, zR = 0.05, hx = 0, hy = calmMotion ? 0 : Math.sin(this.t * 0.4 + this.seed) * 0.12, hz = 0;
     this.boxMesh.visible = !!this.carry;
     if (this.carry) { aL = aR = -1.35; zL = 0.32; zR = -0.32; }
     else if (walking) { aL = -sw * 0.8; aR = sw * 0.8; }
@@ -235,11 +264,16 @@ export class Agent {
       case 'present': aR = -1.7 + Math.sin(this.t * 1.8) * 0.3; zR = 0.25; aL = -0.3; break;
       case 'drink': aR = -2.1 + Math.sin(this.t * 0.8) * 0.12; zR = -0.3; break;
       case 'phone': aR = -1.5; zR = -0.4; aL = -1.3; zL = 0.35; hx = 0.28; hy = 0; break;
-      default: aL = Math.sin(this.t * 1.2) * 0.03; aR = -aL;
+      default: aL = calmMotion ? 0 : Math.sin(this.t * 1.2) * 0.03; aR = -aL;
     }
+    // əhval duruşu: pis əhvalda baş aşağı, çiyinlər düşük, bədən azca irəli; yaxşı əhvalda baş qalxıq
+    const mv = this.moodV, slump = mv < 0.45 ? 1 : mv > 0.8 ? -0.5 : 0;
+    if (slump && !walking) { hx += 0.14 * slump; aL += 0.1 * slump; aR += 0.1 * slump; }
+    this.lean = (this.lean || 0) + ((slump > 0 && !walking ? 0.07 : 0) - (this.lean || 0)) * Math.min(1, dt * 4);
+    this.body.rotation.x = this.lean;
     if (this.waveT > 0) { this.waveT -= dt; aR = -2.8 + Math.sin(this.t * 12) * 0.2; zR = -0.3; }
     this.blinkT = (this.blinkT ?? rand(1, 4)) - dt;
-    let ey = 1; if (this.blinkT < 0) { ey = 0.1; if (this.blinkT < -0.12) this.blinkT = rand(2.5, 6); }
+    let ey = 1; if (this.blinkT < 0 && !calmMotion) { ey = 0.1; if (this.blinkT < -0.12) this.blinkT = rand(2.5, 6); }
     const kk = Math.min(1, dt * 22);
     for (const e of this.eyes) e.scale.y += (ey - e.scale.y) * kk;
     const talking = this.speaking || (this.anim === 'talk' && !walking);
@@ -353,4 +387,10 @@ export function leave(a) {
   for (const o of AGENTS) if (o !== a && o.hired && o.mode === 'free' && !friends.includes(o) && Math.random() < 0.5) o.flash(pick(['Ciddi?', 'Növbəti kim olacaq…', 'Yazıq oldu', 'Bunu gözləmirdim']), 3.5);
 }
 export const byId = id => AGENTS.find(a => a.id === id);
+// İşdə olan növbəti (dir=1) / əvvəlki (dir=-1) personajı seçir (klaviatura üçün). Seçilən personajı qaytarır.
+export function selectNext(dir = 1) {
+  const list = AGENTS.filter(a => a.hired); if (!list.length) return null;
+  const i = list.indexOf(selectedAgent), n = list[(((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir) % list.length + list.length) % list.length];
+  hooks.select(n, true); return n;
+}
 export { DEPTS };
