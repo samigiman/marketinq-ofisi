@@ -1,5 +1,5 @@
 // Ofis pişiyi Mırmır: ofisdə gəzir, yatağında yatır, bəzən kiminsə masasının yanında oturur.
-import { THREE, scene } from './kit.js';
+import { THREE, scene, camera, REDUCED, geo } from './kit.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath } from './nav.js';
 import { CAT_BED, POIS, poiOpen } from './office.js';
@@ -10,7 +10,8 @@ import { rand, pick, wrapA, hooks } from './util.js';
 const fur = toon('#d98c4a'), light = toon('#f3d9b8'), dark = toon('#2a2522'), pink = toon('#e8a3a0');
 const g = new THREE.Group(); scene.add(g);
 const add = (p, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; p.add(m); return m; };
-const S = r => new THREE.SphereGeometry(r, 16, 12);
+const S = r => geo('cat-s' + r, () => new THREE.SphereGeometry(r, 16, 12));
+const catMeshes = [];
 const body = add(g, new THREE.CapsuleGeometry(0.11, 0.22, 6, 12), fur, 0, 0.2, 0); body.rotation.x = Math.PI / 2;
 add(g, S(0.09), light, 0, 0.17, 0.12, 1, 0.8, 0.7);
 const head = new THREE.Group(); head.position.set(0, 0.32, 0.2); g.add(head);
@@ -25,6 +26,8 @@ const legs = [];
 for (const [x, z] of [[-0.06, 0.12], [0.06, 0.12], [-0.06, -0.12], [0.06, -0.12]]) { const l = add(g, new THREE.CapsuleGeometry(0.03, 0.08, 4, 8), fur, x, 0.07, z); legs.push(l); }
 const tail = new THREE.Group(); tail.position.set(0, 0.24, -0.2); g.add(tail);
 for (let i = 0; i < 6; i++) add(tail, S(0.032 - i * 0.002), i > 3 ? dark : fur, 0, i * 0.045, -i * 0.025);
+g.traverse(o => { if (o.isMesh) catMeshes.push(o); });
+let shT = 0, shOn = true;
 const hit = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.2; g.add(hit);
 export const catHit = hit;
 
@@ -49,6 +52,7 @@ function decide() {
 }
 export function updateCat(dt) {
   t += dt;
+  if ((shT -= dt) <= 0) { shT = 0.4; const on = camera.position.distanceTo(g.position) < (shOn ? 36 : 30); if (on !== shOn) { shOn = on; for (const m of catMeshes) m.castShadow = on; } }
   if (sayT > 0 && (sayT -= dt) <= 0) bubble.classList.add('hide');
   if (state === 'walk') {
     if (!path.length) { state = near === 'bed' ? 'sleep' : 'sit'; timer = state === 'sleep' ? rand(25, 50) : rand(8, 16);
@@ -66,8 +70,8 @@ export function updateCat(dt) {
   g.rotation.y = rot;
   body.scale.y = lying ? 1.1 : 1;
   head.position.y = lying ? 0.2 : 0.32 + (state === 'sit' ? 0.04 : 0);
-  head.rotation.x = lying ? 0.4 : Math.sin(t * 0.7) * 0.08;
-  tail.rotation.x = lying ? 1.2 : -0.4 + Math.sin(t * (walking ? 5 : 2)) * 0.35;
-  tail.rotation.z = Math.sin(t * 1.3) * 0.3;
+  head.rotation.x = lying ? 0.4 : REDUCED.on ? 0 : Math.sin(t * 0.7) * 0.08;
+  tail.rotation.x = lying ? 1.2 : -0.4 + (REDUCED.on && !walking ? 0 : Math.sin(t * (walking ? 5 : 2)) * 0.35);
+  tail.rotation.z = REDUCED.on ? 0 : Math.sin(t * 1.3) * 0.3;
 }
 hooks.meow = meow;

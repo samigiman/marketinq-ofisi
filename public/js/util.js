@@ -40,9 +40,72 @@ const P = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  arrowl: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  arrowr: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
 };
 export const icon = (name, size = 18) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 
 // Nəticə faylı linki (live.js [data-file] klikini tutur).
 export const fileLink = (file, title, text = 'bax') => `<a href="#" class="flink" data-file="${esc(file)}" data-title="${esc(title)}">${text}</a>`;
+
+// Ekran oxuyucu üçün nəzakətli elan (görünmür). Eyni mətn təkrar gələndə də oxunur.
+export function announce(msg) {
+  let el = document.getElementById('sr');
+  if (!el) { el = document.createElement('div'); el.id = 'sr'; el.className = 'sr'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  el.textContent = '';
+  setTimeout(() => { el.textContent = msg; }, 40);
+}
+
+/* ---------------- modal pəncərələr: yerli <dialog> + showModal ----------------
+   Fokus pəncərəyə keçir və orada qalır (Tab dövr edir), Esc bağlayır, arxa plan inert olur,
+   bağlananda fokus açana qayıdır (açan element yoxdursa dokun birinci düyməsinə). */
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const visible = e => e.getClientRects().length > 0;
+export function initDialog(dlg) {
+  if (dlg._init) return dlg; dlg._init = true;
+  let downOnBackdrop = false;
+  dlg.addEventListener('pointerdown', e => { downOnBackdrop = e.target === dlg; });
+  dlg.addEventListener('click', e => {
+    if ((e.target === dlg && downOnBackdrop) || e.target.closest('[data-close]')) dlg.close();
+    downOnBackdrop = false;
+  });
+  dlg.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...dlg.querySelectorAll(FOCUSABLE)].filter(visible); if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || cur === dlg)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+  });
+  dlg.addEventListener('close', () => {
+    let o = dlg._opener; const key = dlg._openerFile; dlg._opener = null;
+    if ((!o || !o.isConnected) && key) o = document.querySelector(`[data-file="${CSS.escape(key)}"]`); // panel yenidən çəkilibsə eyni faylın düyməsi
+    const t = o && o.isConnected && visible(o) ? o : document.querySelector('#dock button');
+    t?.focus({ preventScroll: true });
+    dlg.dispatchEvent(new CustomEvent('dlgclose'));
+  });
+  return dlg;
+}
+export function openDialog(dlg, opener = document.activeElement) {
+  initDialog(dlg);
+  if (dlg.open) return;
+  dlg._opener = opener instanceof HTMLElement ? opener : null; dlg._openerFile = dlg._opener?.dataset?.file || null;
+  dlg.showModal();
+}
+export const closeAllDialogs = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
+
+// Təsdiq pəncərəsi (confirm() əvəzinə): Promise<boolean>. Ləğv düyməsi əvvəlcədən seçilir.
+export function confirmDialog({ title, text, ok = 'Təsdiq et', cancel = 'Ləğv et', danger = false }) {
+  let d = document.getElementById('confDlg');
+  if (!d) {
+    document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg" id="confDlg" aria-labelledby="confH" aria-describedby="confT"><form method="dialog">
+      <div class="hd"><h3 id="confH"></h3></div><div class="bd"><p id="confT"></p>
+      <p class="acts"><button class="btn" value="cancel" autofocus></button><button class="btn" value="ok" id="confOk"></button></p></div></form></dialog>`);
+    d = document.getElementById('confDlg'); initDialog(d);
+  }
+  d.querySelector('#confH').textContent = title; d.querySelector('#confT').textContent = text;
+  const [c, o] = d.querySelectorAll('.acts button'); c.textContent = cancel; o.textContent = ok;
+  o.className = 'btn ' + (danger ? 'danger fill' : 'primary');
+  d.returnValue = '';
+  return new Promise(res => { d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true }); openDialog(d); });
+}

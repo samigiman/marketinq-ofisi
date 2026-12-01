@@ -1,7 +1,10 @@
 // Başlanğıc, klik və əsas dövr.
-import { THREE, renderer, labelRenderer, scene, camera, controls } from './kit.js';
+// Gün/gecə: clock.min (util.js) 09:00-dan 19:00-a real vaxtda gedir (1 saniyə = 1 dəqiqə), sonra 19:00 → növbəti gün 09:00
+// arası hamar "gecə" keçidi (≈40 san, hərəkət azaldılıbsa dərhal gecə kadrı) və applyTime (kit.js) işığı, səmanı, lampaları idarə edir.
+// Xaricə açılan: window.selectNextPerson(dir) (agents.js selectNext); sazlama üçün window.__setTime(dəq|null) saatı dondurur.
+import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
 import { screenMeshes, updateOffice, STAGE } from './office.js';
-import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods } from './agents.js';
+import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
@@ -87,21 +90,47 @@ live.sub('staff', ({ phase, agentId, back, mood }) => {
 /* ---------------- dövr ---------------- */
 const clk = new THREE.Clock();
 let uiT = 0, kpiT = 0, kanT = 0, nextMeet = 55, simT = 0, nearT = 0;
+const DAY_END = 19 * 60, NEXT_MORNING = 33 * 60, NIGHT_SEC = 40;
+let nightT = -1, holdMin = null;
+window.selectNextPerson = selectNext;
+window.__setTime = m => { holdMin = m; if (m != null) { clock.min = m; nightT = -1; } };
+function tickClock(dt) {
+  if (holdMin != null) { clock.min = holdMin; return; }
+  if (nightT < 0) {
+    clock.min += dt;
+    if (clock.min >= DAY_END) { clock.min = DAY_END; nightT = 0; log(null, 'Saat 19:00, iş günü bitdi. Növbəti səhər hamı yenidən masasındadır.'); }
+    return;
+  }
+  nightT += dt;
+  const red = REDUCED.on, u = Math.min(1, nightT / (red ? 12 : NIGHT_SEC));
+  const e = red ? (u < 1 ? 0.3 : 1) : u * u * (3 - 2 * u); // hərəkət azaldılıbsa saatın sürətlə fırlanması yoxdur: gecə kadrı
+  clock.min = DAY_END + e * (NEXT_MORNING - DAY_END);
+  if (u >= 1) { clock.min = 9 * 60; nightT = -1; }
+}
+// boş vəziyyətdə (giriş, kamera hərəkəti yoxdur) ~30 kadr/san; gizli vərəqədə dayanır
+let lastInput = performance.now(), lastFrame = 0;
+const poke = () => { lastInput = performance.now(); };
+for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) window.addEventListener(ev, poke, { passive: true });
+controls.addEventListener('change', poke);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { clk.getDelta(); poke(); } });
 setTimeout(() => { const l = document.getElementById('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 400); }, 150);
 
 function animate() {
   requestAnimationFrame(animate);
+  if (document.hidden) return;
+  const nowMs = performance.now();
+  if (nowMs - lastInput > 4000 && nowMs - lastFrame < 30) return; // boş vəziyyət: 30 kadr/san (dt yığılır, getDelta aşağıda)
+  lastFrame = nowMs;
   const rdt = Math.min(clk.getDelta(), 0.1), dt = rdt; // ofis real vaxtda yaşayır
-  simT += dt; clock.min += dt;
-  if (clock.min >= 19 * 60) { clock.min = 9 * 60; log(null, 'Saat 19:00, iş günü bitdi. Növbəti səhər hamı yenidən masasındadır.'); }
+  simT += dt; tickClock(dt); applyTime(clock.min);
   for (const tm of timers) {
     tm.t -= dt;
     if (tm.t <= 0) { timers.delete(tm); if (tm.agent && tm.agent.progTimer === tm) tm.agent.progTimer = null; tm.res(); }
   }
   for (const a of AGENTS) if (a.hired || a.group.visible) a.update(dt);
-  updateCat(dt); updateOffice(rdt);
+  updateCat(dt); updateOffice(rdt); updateBlobs();
   if (simT > nextMeet) { nextMeet = simT + rand(140, 200); if (!meeting && !camp.cur) callMeeting(); }
-  stepCamera(rdt);
+  stepCamera(REDUCED.on ? 1e6 : rdt); // hərəkət azaldılıbsa kamera keçidi bir kadrda tamamlanır
   nearT += rdt; if (nearT > 0.25) { nearT = 0; updateNear(); }
   uiT += rdt; if (uiT > 0.4) { uiT = 0; refreshPanels(); document.body.classList.toggle('far', camera.position.distanceTo(controls.target) > 44); }
   kpiT += dt; if (kpiT > 2) { kpiT = 0; tickKPI(); }
