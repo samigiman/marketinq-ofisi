@@ -29,7 +29,7 @@ Canlı test üçün `claude auth login`, sonra `npm start`.
 1. **Bir PR, bir mövzu.** Kiçik, oxunaqlı dəyişikliklər daha tez qəbul olunur.
 2. **Build addımı yoxdur.** Asılılıq əlavə etməzdən əvvəl issue-da müzakirə edin. Brauzer kodu CDN-dən Three.js-dən başqa heç nə yükləmir.
 3. **Dünya qaydalarına hörmət.** Personajlar real həyatı və fikri olan insanlardır; bioqrafiyalarına sadiq qalırlar. Bax [docs/WORLD.md](docs/WORLD.md).
-4. **Təhlükəsizlik.** Agentlərə alət (fayl, shell, internet) verən dəyişikliklər ayrıca müzakirə tələb edir. `--tools ""` standart qalmalıdır.
+4. **Təhlükəsizlik.** Agentlərə alət (fayl, shell, internet) verən və ya sandbox-u, uzaq giriş qapısını (`remoteGate`), agent mühitinin icazə siyahısını dəyişən işlər ayrıca müzakirə tələb edir. Söhbət, sosial şəbəkə və planlaşdırma `--tools ""` ilə qalmalıdır; alətlər yalnız personajın öz kompüterində (`pc.mjs`) sandbox ilə verilir.
 5. **Ruflo.** Yaddaş yalnız `memory.mjs` vasitəsilədir. Lokal Ruflo qurulumunun fayllarını (`.claude/`, `.claude-flow/`, `CLAUDE.md`) commit etməyin.
 6. **Gizli məlumat yoxdur.** `company.md`-yə real şirkət datası yazmısınızsa, commit etməyin.
 7. **Yoxlayın.** Demo rejimdə səhifəni açın, konsolda xəta olmadığını, söhbət, tapşırıq və kampaniyanın işlədiyini görün.
@@ -55,7 +55,7 @@ Bu layihədə hər kəsə hörmətlə yanaşırıq. [CODE_OF_CONDUCT.md](CODE_OF
 1. One topic per PR.
 2. No build step; discuss new dependencies in an issue first.
 3. Respect the world rules: characters are people with real lives and opinions, and stay true to their biographies. See docs/WORLD.md.
-4. Agents stay tool-less (`--tools ""`) unless a change is discussed first.
+4. Chat, social and planning calls stay tool-less (`--tools ""`). Tools exist only inside each persona's sandboxed computer (`pc.mjs`). Changes to the sandbox, the remote gate or the agent environment allow-list need discussion first.
 5. Memory goes through `memory.mjs` only; don't commit local Ruflo setup files (`.claude/`, `.claude-flow/`, `CLAUDE.md`).
 6. Don't commit real company data in `company.md`.
 7. Test in demo mode: no console errors; chat, tasks and campaigns work.

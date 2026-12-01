@@ -29,7 +29,9 @@ export function createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired, moodNo
   const uid = () => Math.random().toString(36).slice(2, 10);
   let llmCalls = [];
   let saveT = null;
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { try { await writeFile(FILE + '.tmp', JSON.stringify(db)); await rename(FILE + '.tmp', FILE); } catch {} }, 800); };
+  const writeNow = async () => { try { await writeFile(FILE + '.tmp', JSON.stringify(db)); await rename(FILE + '.tmp', FILE); } catch {} };
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(writeNow, 800); };
+  const flush = () => { clearTimeout(saveT); return writeNow(); }; // söndürmədə gözləmədən yaz
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
   function thread(id, title, members) { const t = (db.chats[id] ||= { id, title, members, messages: [] }); if (members) t.members = members; return t; }
@@ -157,5 +159,5 @@ export function createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired, moodNo
   }).sort((a, b) => b.total.minutes - a.total.minutes);
   const usage = () => ({ llmLastHour: llmCalls.filter(t => Date.now() - t < 3600e3).length, max: MAX_PER_HOUR });
 
-  return { start, stop, tick, post, chat, comment, like, onHire, onFire, onWorkDone, feed, chats, chatOf, report, usage };
+  return { start, stop, flush, tick, post, chat, comment, like, onHire, onFire, onWorkDone, feed, chats, chatOf, report, usage };
 }

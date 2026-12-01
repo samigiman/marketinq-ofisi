@@ -11,6 +11,7 @@
 // yada düşən xatirə möhkəmlənir. Möhkəmlik <id>.guc.json-da saxlanır; JSONL arxivdir, heç nə silinmir.
 
 import { spawn } from 'node:child_process';
+import { track, stopProc } from './proc.mjs';
 import { appendFile, readFile, writeFile, mkdir, rename, link, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -53,9 +54,9 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     for (const [k, v] of Object.entries(process.env)) {
       if (!/^(CLAUDE|ANTHROPIC|RUFLO|CLAUDE_FLOW)/.test(k) && !(k in env)) env[k] = v;
     }
-    const p = spawn(bin, args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = track(spawn(bin, args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] }));
     let out = '', err = '';
-    const t = setTimeout(() => { p.kill('SIGTERM'); reject(new Error('ruflo vaxt aşımı')); }, timeoutMs);
+    const t = setTimeout(() => { stopProc(p); reject(new Error('ruflo vaxt aşımı')); }, timeoutMs);
     p.stdout.on('data', d => (out += d)); p.stderr.on('data', d => (err += d));
     p.on('error', e => { clearTimeout(t); reject(e); });
     p.on('close', code => { clearTimeout(t); code === 0 ? resolve(out) : reject(new Error((err || out).trim().split('\n').pop() || `ruflo kod ${code}`)); });
@@ -121,10 +122,13 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
   }
 
   async function readAll(agentId) {
-    try {
-      return (await readFile(jsonl(agentId), 'utf8')).trim().split('\n').filter(Boolean)
-        .map(l => { const x = JSON.parse(l); x.id ||= String(x.t); x.cls ||= classify(x.kind, x.text); return x; });
-    } catch { return []; }
+    let raw; try { raw = await readFile(jsonl(agentId), 'utf8'); } catch { return []; }
+    const out = [];
+    for (const l of raw.split('\n')) { // korlanmış sətir (məs. çökmə anında yarımçıq yazı) yalnız özünü atır, qalan yaddaş qalır
+      if (!l.trim()) continue;
+      try { const x = JSON.parse(l); x.id ||= String(x.t); x.cls ||= classify(x.kind, x.text); out.push(x); } catch {}
+    }
+    return out;
   }
 
   // Möhkəmlik vəziyyəti: id → { s: möhkəmlik (gün), seen: son yada düşmə, hits: neçə dəfə, forgotten }.
@@ -136,15 +140,17 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     }
     return guc.get(agentId);
   }
+  // Yarımçıq fayl qalmasın: əvvəl müvəqqəti fayla, sonra rename.
+  const writeGuc = async id => { const f = gucFile(id), tmp = `${f}.${process.pid}.tmp`; await writeFile(tmp, JSON.stringify(guc.get(id))); await rename(tmp, f); };
   let saveTimer = null;
   function markDirty(agentId) {
     dirty.add(agentId);
     saveTimer ||= setTimeout(async () => {
       saveTimer = null;
-      for (const id of [...dirty]) { dirty.delete(id); await writeFile(gucFile(id), JSON.stringify(guc.get(id))).catch(() => {}); }
+      for (const id of [...dirty]) { dirty.delete(id); await writeGuc(id).catch(() => {}); }
     }, 300);
   }
-  async function saveNow() { clearTimeout(saveTimer); saveTimer = null; for (const id of [...dirty]) { dirty.delete(id); await writeFile(gucFile(id), JSON.stringify(guc.get(id))).catch(() => {}); } }
+  async function saveNow() { clearTimeout(saveTimer); saveTimer = null; for (const id of [...dirty]) { dirty.delete(id); await writeGuc(id).catch(() => {}); } }
 
   // Xatirə yada düşdü: möhkəmlik artır, unutma saatı sıfırlanır. İş xatirələri onsuz da solmur.
   async function touch(agentId, items) {
@@ -216,7 +222,7 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
   }
 
   // Növbədəki bütün yazmalar bitənə qədər gözlə (test və bağlanış üçün).
-  const flush = () => queue;
+  const flush = async () => { await queue; await saveNow(); };
   // Model və baza hazır olana qədər gözlə (test üçün).
   async function whenReady(ms = 300000) {
     for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 300)))
