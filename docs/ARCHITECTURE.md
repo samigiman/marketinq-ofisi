@@ -87,7 +87,7 @@ claude -p "<prompt>" --output-format stream-json --verbose --include-partial-mes
 
 Hər personajın iş qovluğu: `PC_DIR` (default macOS-da `/Users/Shared/marketinq-ofisi/kompyuterler`), içində `<id>/isler/`. Qovluq ev qovluğundan kənardadır, çünki sandbox bütün ev qovluğunu oxumağa bağlayır.
 
-- **Claude:** `claude -p --restricted --tools Read,Write,Edit,Bash,Glob,Grep --settings <sandbox> --permission-mode acceptEdits`, işçi qovluq personajın qovluğudur. `sandbox.filesystem.denyRead`: `~/`, layihə qovluğu, qonşuların qovluqları, `.jurnal/`. Yazmaq yalnız öz qovluğunda, internet bağlı.
+- **Claude:** `claude -p --restricted --tools Read,Write,Edit,Bash,Glob,Grep --settings <sandbox> --permission-mode acceptEdits`, işçi qovluq personajın qovluğudur. `sandbox.filesystem.denyRead`: `~/`, layihə qovluğu, qonşuların qovluqları, `.jurnal/`. Yazmaq yalnız öz qovluğunda. Bash-dan şəbəkə bağlıdır; internetə yalnız `WebSearch`/`WebFetch` ilə çıxış var (`WEB=0` söndürür).
 - **Codex:** `codex exec --json -C <qovluq> -s workspace-write -c mcp_servers={}`. Yalnız `CODEX=1` ilə (model: `CODEX_MODEL`). Oxumağı məhdudlaşdırmır. Uğursuz olsa iş Claude ilə təkrarlanır.
 - **Demo rejim:** model çağırılmır, amma qovluqda real fayl yaranır və jurnal yazılır.
 - **Jurnal:** hər alət çağırışı `{type:'pc', agentId, kind: cmd|out|err|file|note, text}` SSE hadisəsidir; son 200 sətir yaddaşda, hamısı `PC_DIR/.jurnal/<id>.jsonl`-də.

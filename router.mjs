@@ -2,7 +2,7 @@
 // Q-learning-in sadə forması (Ruflo-nun `route` ideyası, öz personajlarımızla):
 //   Q[işçi][kateqoriya] ilkin olaraq roldan gəlir (bu iş onun sahəsidirsə 0.6, deyilsə 0.2),
 //   hər "Qəbul" (r=1) və "Yenidən et" (r=0) ilə Q ← Q + α(r − Q).
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 
 export const CATS = {
   strategiya: { kw: /strategi|büdcə|bazar|rəqib|positioning|brif|araşdırma|konsepsiya/i, who: ['cmo', 'marketer', 'strateg', 'digital'] },
@@ -31,7 +31,9 @@ export function createRouter({ file, team }) {
   const byId = Object.fromEntries(team.map(t => [t.id, t]));
   let q = {};
   const load = readFile(file, 'utf8').then(s => { q = JSON.parse(s); }).catch(() => {});
-  const save = () => writeFile(file, JSON.stringify(q)).catch(() => {});
+  // Yazmalar növbə ilə, müvəqqəti fayl + rename: yarımçıq marşrut faylı qalmır.
+  let writing = Promise.resolve();
+  const save = () => (writing = writing.then(async () => { const tmp = `${file}.${process.pid}.tmp`; await writeFile(tmp, JSON.stringify(q)); await rename(tmp, file); }).catch(() => {}));
   const prior = (id, cat) => (cat === 'umumi' ? (byId[id]?.dept === 'lead' ? 0.4 : 0.3) : CATS[cat].who.includes(id) ? 0.6 : 0.2);
   const get = (id, cat) => q[id]?.[cat] ?? prior(id, cat);
 

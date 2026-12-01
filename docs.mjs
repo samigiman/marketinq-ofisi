@@ -8,6 +8,7 @@
 //    konteksti doldurmasın deyə: onlarsız ~280k token, onlarla ~15k);
 //  - hook-lar söndürülür, boş qovluqda işləyir, sessiya saxlanmır.
 import { spawn } from 'node:child_process';
+import { track, stopProc } from './proc.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -49,8 +50,9 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
     return new Promise(resolve => {
       const p = spawn('claude', ['-p', '.', '--output-format', 'stream-json', '--verbose', '--tools', '', '--permission-mode', 'dontAsk',
         '--settings', JSON.stringify({ disableAllHooks: true }), '--no-session-persistence', '--max-turns', '1'], { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] });
+      track(p);
       let buf = '', done = false;
-      const finish = list => { if (done) return; done = true; p.kill('SIGTERM'); clearTimeout(t); if (list) { denyCache = list; denyAt = Date.now(); } resolve(list || denyCache || []); };
+      const finish = list => { if (done) return; done = true; stopProc(p); clearTimeout(t); if (list) { denyCache = list; denyAt = Date.now(); } resolve(list || denyCache || []); };
       const t = setTimeout(() => finish(null), 60000);
       p.stdout.on('data', d => {
         buf += d; let i;
@@ -76,10 +78,10 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       '--settings', JSON.stringify({ disableAllHooks: true }), '--disable-slash-commands', '--no-session-persistence',
       '--max-turns', '14', '--model', model, '--system-prompt', SYSTEM];
     return new Promise((resolve, reject) => {
-      const p = spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      const p = track(spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
       let buf = '', final = null, err = '';
-      const timer = setTimeout(() => p.kill('SIGTERM'), timeoutMs);
-      const stop = () => p.kill('SIGTERM'); signal?.addEventListener('abort', stop, { once: true });
+      const timer = setTimeout(() => stopProc(p), timeoutMs);
+      const stop = () => stopProc(p); signal?.addEventListener('abort', stop, { once: true });
       p.stdout.on('data', d => {
         buf += d; let i;
         while ((i = buf.indexOf('\n')) >= 0) {

@@ -359,3 +359,94 @@ test('komanda tapşırığı: bölünür, hissələr paralel gedir, rəhbər bir
     } finally { await s2.stop(); }
   } finally { if (!stopped) await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+const rawReq = (base, method, p, headers = {}, data = '') => new Promise((res, rej) => {
+  const u = new URL(base + p);
+  const r = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, headers: { ...(data ? { 'content-length': Buffer.byteLength(data) } : {}), ...headers } },
+    x => { let b = ''; x.on('data', d => (b += d)); x.on('end', () => res({ status: x.statusCode, body: b, headers: x.headers })); });
+  r.on('error', rej); r.end(data);
+});
+
+test('təhlükəsizlik: başqa saytdan POST rədd olunur, yerli və Origin-siz sorğu keçir', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const j = { 'content-type': 'application/json' }, d = JSON.stringify({ agentId: 'copy', text: 'Sınaq' });
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', { ...j, origin: 'https://pis-sayt.example' }, d)).status, 403, 'kənar Origin');
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', { 'content-type': 'text/plain', origin: 'https://pis-sayt.example' }, d)).status, 403, 'text/plain ilə də');
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', { ...j, 'sec-fetch-site': 'cross-site' }, d)).status, 403, 'Sec-Fetch-Site');
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', { ...j, origin: s.base }, d)).status, 200, 'öz səhifəmiz');
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', j, d)).status, 200, 'brauzer olmayan müştəri');
+    // başlıqlar
+    const r = await rawReq(s.base, 'GET', '/', {});
+    assert.equal(r.headers['x-content-type-options'], 'nosniff');
+    assert.equal(r.headers['x-frame-options'], 'DENY');
+    assert.match(r.headers['content-security-policy'], /frame-ancestors 'none'/);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('təhlükəsizlik: tunel başlığı olan sorğu "localhost" Host ilə də uzaq sayılır; şifrə cəhdi məhdudlaşır', async () => {
+  const dir = await tmp(); const s = await startServer(dir, 0, { SOCIAL_TICK: '3600', SOCIAL_PASSWORD: 'gizli' });
+  try {
+    // tunel Host-u localhost-a çevirir, amma öz başlığını əlavə edir
+    for (const h of ['cf-connecting-ip', 'x-forwarded-for', 'x-real-ip']) {
+      assert.equal((await rawGet(s.base, '/api/staff', { [h]: '203.0.113.7' })).status, 401, `${h} ilə şifrəsiz`);
+    }
+    const good = 'Basic ' + Buffer.from('rehber:gizli').toString('base64');
+    assert.equal((await rawGet(s.base, '/api/staff', { 'x-forwarded-for': '203.0.113.7', authorization: good })).status, 403, 'şifrə ilə də ofis idarəsi bağlıdır');
+    assert.equal((await rawGet(s.base, '/api/social/feed', { 'x-forwarded-for': '203.0.113.7', authorization: good })).status, 200);
+    // 5 yanlış cəhddən sonra düzgün şifrə də müvəqqəti bloklanır
+    const bad = 'Basic ' + Buffer.from('rehber:yanlis').toString('base64');
+    for (let i = 0; i < 5; i++) assert.equal((await rawGet(s.base, '/api/social/feed', { 'cf-connecting-ip': '198.51.100.9', authorization: bad })).status, 401);
+    const blocked = await rawGet(s.base, '/api/social/feed', { 'cf-connecting-ip': '198.51.100.9', authorization: good });
+    assert.equal(blocked.status, 429);
+    // başqa ünvana təsir etmir
+    assert.equal((await rawGet(s.base, '/api/social/feed', { 'cf-connecting-ip': '198.51.100.10', authorization: good })).status, 200);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('etibarlılıq: böyük sorğu 413, səhv ünvan kodlaması 400, Azərbaycan hərfləri bölünmür', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const j = { 'content-type': 'application/json' };
+    assert.equal((await rawReq(s.base, 'POST', '/api/task', j, JSON.stringify({ agentId: 'copy', text: 'ə'.repeat(70000) }))).status, 413);
+    assert.equal((await rawReq(s.base, 'GET', '/%E0%A4%A', {})).status, 400);
+    // bədən iki hissəyə bölünür və kəsik çoxbaytlı hərfin ortasına düşür: mətn pozulmamalıdır
+    const text = 'şəhər çəkilişi ğüöıç'.repeat(5), buf = Buffer.from(JSON.stringify({ agentId: 'copy', text })), cut = buf.indexOf(Buffer.from('ə')) + 1;
+    const ok = await new Promise((res, rej) => {
+      const u = new URL(s.base);
+      const r = http.request({ host: u.hostname, port: u.port, path: '/api/task', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': buf.length } },
+        x => { let b = ''; x.on('data', d => (b += d)); x.on('end', () => res({ status: x.statusCode, body: b })); });
+      r.on('error', rej); r.write(buf.subarray(0, cut)); setTimeout(() => r.end(buf.subarray(cut)), 60);
+    });
+    assert.equal(ok.status, 200, ok.body);
+    const job = JSON.parse(ok.body).jobId;
+    const hello = await waitEvent(s.base, ev => ev.type === 'hello', 10000);
+    assert.equal(hello.jobs.find(x => x.jobId === job)?.text, text, 'mətn bayt kəsilməsindən sonra eynidir');
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('etibarlılıq: korlanmış jsonl sətri yalnız özünü atır, qalan yaddaş və iş izi itmir', async () => {
+  const dir = await tmp();
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  await mkdir(path.join(dir, 'yaddas'), { recursive: true });
+  const good = (t, text) => JSON.stringify({ t, id: `${t}-0`, kind: 'is', cls: 'is', text });
+  await writeFile(path.join(dir, 'yaddas', 'copy.jsonl'), [good(1000, 'Birinci iş'), '{"t":1001,"kind":"is","te', good(1002, 'Üçüncü iş')].join('\n') + '\n');
+  await writeFile(path.join(dir, 'isler.jsonl'), [JSON.stringify({ file: 'tapsiriqlar/a.md', agentId: 'copy', text: 'A', at: 1 }), '{pozulub', JSON.stringify({ file: 'tapsiriqlar/b.md', agentId: 'copy', text: 'B', at: 2 })].join('\n') + '\n');
+  const s = await startServer(dir);
+  try {
+    const a = await fetch(s.base + '/api/agent?id=copy').then(r => r.json());
+    const texts = (a.memories || []).map(m => m.text);
+    assert.ok(texts.includes('Birinci iş') && texts.includes('Üçüncü iş'), 'sağlam sətirlər qalıb: ' + JSON.stringify(texts));
+    assert.equal((await fetch(s.base + '/api/rating?f=' + encodeURIComponent('tapsiriqlar/b.md')).then(r => r.status)), 200, 'pozuntudan sonrakı iş izi yüklənib');
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('söndürmə: SIGTERM heyəti və yaddaşı yazıb təmiz çıxır', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  await post(s.base, '/api/staff/hire', { id: 'analyst' });
+  const code = await new Promise(r => { s.p.once('close', c => r(c)); s.p.kill('SIGTERM'); });
+  assert.equal(code, 0);
+  const staff = JSON.parse(await readFile(path.join(dir, 'heyet.json'), 'utf8'));
+  assert.ok(staff.hired.includes('analyst'));
+  await rm(dir, { recursive: true, force: true });
+});

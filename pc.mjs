@@ -10,6 +10,7 @@
 // Ona görə Codex yalnız CODEX=1 ilə açılır; yoxsa engine: 'codex' olan personaj da Claude ilə işləyir.
 
 import { spawn } from 'node:child_process';
+import { track, stopProc } from './proc.mjs';
 import { mkdir, readdir, stat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -81,10 +82,10 @@ export function createComputers({ team, projectRoot, emit }) {
   // Bir agent prosesi: JSON sətirlərini oxuyur, onLine(ev) hər sətir üçün.
   function spawnJsonl(cmd, args, { cwd, env, timeoutMs, signal, onLine }) {
     return new Promise((resolve, reject) => {
-      const p = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      const p = track(spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
       let buf = '', err = '';
-      const timer = setTimeout(() => { p.kill('SIGTERM'); reject(new Error('Vaxt bitdi')); }, timeoutMs);
-      const onAbort = () => { p.kill('SIGTERM'); reject(Object.assign(new Error('Dayandırıldı'), { name: 'AbortError' })); };
+      const timer = setTimeout(() => { stopProc(p); reject(new Error('Vaxt bitdi')); }, timeoutMs);
+      const onAbort = () => { stopProc(p); reject(Object.assign(new Error('Dayandırıldı'), { name: 'AbortError' })); };
       signal?.addEventListener('abort', onAbort, { once: true });
       p.stdout.on('data', chunk => {
         buf += chunk; let i;

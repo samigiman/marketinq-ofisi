@@ -8,7 +8,10 @@ Zəifliyi **açıq issue-da yazmayın**. GitHub-da **Security → Report a vulne
 Please report vulnerabilities privately via **Security → Report a vulnerability** on GitHub, not in a public issue.
 
 ## Bu layihədə xüsusilə vacib olanlar
-- Agentlər `claude -p --tools ""` ilə alətsiz işləyir. Prompt vasitəsilə alət, fayl və ya shell əldə etmək yolu tapsanız, bu zəiflikdir.
-- Server yalnız `127.0.0.1`-də dinləyir. Xarici şəbəkədən əlçatan olmamalıdır.
+- **Söhbət, sosial şəbəkə və planlaşdırma** alətsiz işləyir (`claude -p --tools ""`). Prompt vasitəsilə alət, fayl və ya shell əldə etmək yolu tapsanız, bu zəiflikdir.
+- **Tapşırıq və kampaniya** personajın öz kompüterində gedir: `Read, Write, Edit, Bash, Glob, Grep` və (`WEB=0` ilə söndürülməyibsə) `WebSearch, WebFetch` alətləri, sandbox daxilində. Sandbox yazmağı öz qovluğu ilə məhdudlaşdırır, ev qovluğunu, qonşu qovluqları və jurnalı oxumağa bağlayır. Sandbox-dan çıxmaq və ya başqa agentin/layihənin faylını oxumaq yolu tapsanız, bu zəiflikdir.
+- Agentin mühitinə yalnız işləməsi üçün lazım olan dəyişənlər verilir (icazə siyahısı). `SOCIAL_PASSWORD` və başqa gizli dəyərlərin agentin terminalında görünməsi zəiflikdir.
+- Server yalnız `127.0.0.1`-də dinləyir. Xarici şəbəkədən əlçatan olmamalıdır. Ofisin idarəsi (`/api/*`, `index.html`) yalnız bu kompüterdən işləyir: tunel başlıqları (`cf-connecting-ip`, `x-forwarded-for` və s.) olan sorğu `Host: localhost` yazsa da uzaq sayılır. Başqa saytdan gələn POST (`Origin`/`Sec-Fetch-Site`) rədd olunur.
+- İnternetdən yalnız Ulduzgram-a baxmaq olar, Basic auth ilə (`rehber` + `SOCIAL_PASSWORD`). Yanlış şifrə cəhdləri ünvan başına məhdudlaşdırılır (5 cəhddən sonra gözləmə). Bunu aşmaq və ya şifrəsiz içəri girmək zəiflikdir.
 - `/api/output` yalnız `outputs/` içindəki `.md` faylları qaytarmalıdır (path traversal yoxlanılır).
 - Ruflo yalnız `yaddas/` qovluğunda, Claude mühit dəyişənləri olmadan işə salınmalıdır (bax: [docs/RUFLO.md](docs/RUFLO.md)).

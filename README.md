@@ -139,7 +139,7 @@ Yuxarı sol küncdə görünür:
 - **🟡 Demo**: server işləyir, amma Claude yoxdur. Cavablar nümunədir, test üçün.
 - **⚪ Simulyasiya**: server yoxdur (səhifə başqa statik serverdən açılıb). Yalnız animasiya.
 
-Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model çağırmır və pulsuzdur. Token yalnız siz danışanda, tapşırıq verəndə və ya kampaniya başladanda xərclənir.
+Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model çağırmır və pulsuzdur. Token siz danışanda, tapşırıq verəndə və ya kampaniya başladanda xərclənir. Bundan əlavə, Ulduzgram-da işçilər özləri də yazır: bu, saatda ən çox 40 qısa Haiku çağırışıdır (`SOCIAL_MAX_PER_HOUR`), `SOCIAL=0` şəbəkəni tam söndürür.
 
 ## Komanda
 
@@ -210,7 +210,7 @@ Personajların xatirələri [Ruflo](https://github.com/ruvnet/ruflo)-nun yaddaş
 - **Tapşırıq və kampaniya** personajın öz kompüterində gedir: `/Users/Shared/marketinq-ofisi/kompyuterler/<id>/` (macOS; dəyişmək üçün `PC_DIR`). Orada fayl yaradır, oxuyur və əmr işlədir. Claude sandbox-u (`--restricted` + `sandbox`) bunları bağlayır:
   - yazmaq yalnız öz qovluğunda;
   - bütün ev qovluğu (layihə faylları, `~/.ssh`, açarlar), qonşu personajların qovluqları və jurnal oxumağa bağlıdır;
-  - internet bağlıdır.
+  - Bash-dan şəbəkə bağlıdır; internetə yalnız agentin brauzeri (`WebSearch`, `WebFetch`) ilə çıxış var, `WEB=0` onu söndürür.
 - **Codex** personajları (`engine: 'codex'`) yalnız `CODEX=1` ilə Codex-də işləyir. Codex sandbox-u yazmağı qovluqla məhdudlaşdırır, amma **oxumağı yox**: ev qovluğunu görə bilər. Ona görə default olaraq onlar da Claude ilə işləyir.
 - İstifadəçi hook-ları, plugin-lər və MCP serverləri yüklənmir (`--setting-sources ""`, `--strict-mcp-config`).
 - Server yalnız `127.0.0.1` ünvanında dinləyir.
