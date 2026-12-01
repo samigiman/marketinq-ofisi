@@ -24,7 +24,7 @@ export const CHAPTERS = [
     Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.</p>
     <div class="bk-note">Bu kitabı yuxarı sağdakı kitab düyməsi ilə (və ya <kbd>?</kbd> ilə) yenidən aça bilərsiniz.</div>` },
 
-  { id: 'agentlik', title: 'Agentlik', html: () => `
+  { id: 'agentlik', get title() { return WORLD.profile?.kind ? 'Şirkət' : 'Agentlik'; }, html: () => `
     <p class="bk-lead">${esc(WORLD.place)}.</p>
     ${WORLD.story.map(p => `<p>${esc(p)}</p>`).join('')}` },
 
@@ -77,10 +77,11 @@ export const CHAPTERS = [
       <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: heç bir model çağırılmır.</li>
       <li>Siz danışanda, tapşırıq verəndə və ya kampaniya başladanda kiçik Node server (<code>server.mjs</code>) qoşduğunuz abunəliyin CLI-sini çağırır: Claude (<code>claude -p</code>, tam kompüter), ChatGPT (<code>codex exec</code>) və ya Gemini (<code>gemini -p</code>), son ikisi yalnız mətn rejimində.</li>
       <li>Söhbət sürətli və ucuz modellə (<code>haiku</code>), iş daha güclü modellə (<code>sonnet</code>) gedir.</li>
-      <li>Söhbət alətsizdir. Tapşırıqda personaj öz kompüterində (sandbox qovluğunda) fayl yaradır və əmr işlədir: yalnız öz qovluğuna yazır, ev qovluğunuzu və başqalarının qovluğunu görmür, internet bağlıdır.</li>
+      <li>Söhbət alətsizdir. Tapşırıqda personaj öz kompüterində (sandbox qovluğunda) fayl yaradır və əmr işlədir: yalnız öz qovluğuna yazır, ev qovluğunuzu və başqalarının qovluğunu görmür. Claude ilə işləyən işçi internetdə axtarış edib saytları oxuya bilir (server <code>WEB=0</code> ilə başladılsa, bu bağlanır).</li>
       <li>Server yalnız <code>127.0.0.1</code>-də dinləyir. İstifadəçi hook-ları, plugin-ləri və MCP serverləri yüklənmir.</li>
     </ul>
-    <p>Rejimlər (yuxarıda): <b>Canlı</b> (Claude), <b>Demo</b> (Claude çağırılmır, nümunə cavablar), <b>Simulyasiya</b> (server yoxdur, yalnız animasiya).</p>` },
+    <p>Rejimlər (yuxarıda): <b>Canlı</b> (qoşulu abunəliklərlə), <b>Demo</b> (heç bir abunəlik çağırılmır, nümunə cavablar), <b>Simulyasiya</b> (server yoxdur, yalnız animasiya).</p>
+    <p>Hamı eyni abunəlikdədirsə, işçilərin "beyni" eynidir: onları fərqləndirən xarakter, xasiyyət, yaddaş və peşədir. Abunəlikləri qarışdırsanız, düşüncə tərzi də fərqlənir. Claude ilə işləyən işçi tapşırığı addım-addım həll edir (plan qurur, yazır, yoxlayır, düzəldir), ChatGPT və Gemini ilə işləyən bir dəfəyə cavab yazır.</p>` },
 
   { id: 'ayarlar', title: 'Ayarlar', html: () => `
     <p class="bk-lead">${esc(WORLD.company)} sizin öz abunəliklərinizlə işləyir. Adları, şirkətin hekayəsini və ofisin görünüşünü özünüz seçirsiniz.</p>
@@ -88,12 +89,13 @@ export const CHAPTERS = [
       <li><b>Abunəliklər:</b> Claude, ChatGPT (Codex CLI) və Gemini CLI. Ayarlarda hər birinin yanında bir düymə var: <b>Quraşdır</b> proqramı bu kompüterə qoyur, <b>Daxil ol</b> brauzerdə həmin xidmətin öz giriş səhifəsini açır (Gemini üçün macOS-da Terminal pəncərəsi açılır, orada «Sign in with Google» seçilir). Hazır olanda yanında <b>Qoşulub</b> yazılır. Ofis şifrə və ya açar görmür və saxlamır. Əmrləri özünüz işlətmək istəsəniz, «Əl ilə (texniki)» bölməsində var.</li>
       <li><b>Kim harada:</b> Claude ilə işçi tam kompüterdə işləyir (fayl, terminal, internet axtarışı); ChatGPT və Gemini ilə yalnız mətn rejimində. Avtomatik rejimdə hamı siyahıdakı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolsa iş növbətiyə keçir. «Bərabər bölgü» seçmək də olar.</li>
       <li><b>Şirkət:</b> sahəniz, nə etdiyiniz, şəhər, ofisin yeri, qısa tarixçə, müştərilər, brend və ton. İşçilər danışanda və iş görəndə buna əsaslanır. Hamısı istəyə görədir: boş qalsa, ofis öz hekayəsi ilə işləyir.</li>
-      <li><b>Görünüş:</b> əsas rəng, divar (isti suvaq, ağ, kərpic, beton), döşəmə (palıd, qoz, beton, kafel) və loqo (PNG, JPEG və ya WebP, ən çox 1 MB). Loqo ofisin divarında görünür.</li>
+      <li><b>Görünüş:</b> dörd hazır interyer (İsti studiya, Ağ minimal, Loft kərpic, Beton sənaye) bir kliklə divarı, döşəməni, masaları və əsas rəngi qurur; sonra hər birini ayrıca dəyişmək olar. Loqo (PNG, JPEG və ya WebP, ən çox 1 MB) ofisin divarında, adın yanında görünür. Sağdakı önizləmə dəyişdikcə yenilənir.</li>
+      <li><b>Xarakter:</b> Komanda addımında hər işçinin «Görünüş və xasiyyət» bölməsi var: dəri, saç rəngi, saç düzümü, aksesuar, geyim rəngi və 3-ə qədər xasiyyət (sakit, zarafatcıl, analitik və s.). Xasiyyət onun danışıq tərzini də dəyişir, həyat hekayəsi isə qalır. «Təsadüfi görünüş» müxtəliflik üçündür.</li>
       <li><b>Adlar və şöbələr:</b> ofisin adı, sizin adınız (indi işçilər sizə «${esc(WORLD.boss)}» deyir), hər işçinin adı, cinsi, vəzifəsi və şöbəsi. Söhbətlərdə və hekayədə adlar şəkilçisi ilə birlikdə dəyişir.</li>
-      <li><b>Yeni işçilər:</b> ofisdəki boş masalar qədər yeni adam əlavə etmək olar: ad, vəzifə, şöbə, qısa tərcümeyi-hal və bacarıqlar. Onlar dərhal işə götürülmür: Komanda siyahısında namizədlər arasında görünürlər, istəsəniz <b>İşə götür</b> basırsınız.</li>
-      <li><b>İş birjası:</b> ayrı-ayrı adamların ofisləri arasında ortaq namizəd siyahısı. Ayarların «Ofis» addımında birjanın ünvanını yazırsınız (boş qalsa, ofis qoşulmur).
-        Kimisə işdən çıxaranda hər dəfə soruşulur: birjaya göndərilsinmi, tövsiyəniz nədir, şirkətin adı görünsünmü. Birjaya yalnız ad, vəzifə, bacarıqlar, xasiyyət, gördüyü tapşırıqların sayı, tövsiyəniz və öyrəndiklərinin qısa xülasəsi gedir (şirkət, müştəri və insan adları çıxarılır); yaddaşı, tapşırıqları və söhbətləri ofisdə qalır.
-        Başqa ofislərin çıxardığı işçilər Komanda siyahısının sonunda, «Birjadan» bölməsindədir: <b>İşə götür</b> basırsınız, boş masa varsa o ofisə gəlir (adı ofisdəki kiminsə adı ilə eynidirsə, yeni ad soruşulur). Sizin göndərdiyiniz işçini başqa ofis götürsə, siyahıda «Başqa şirkətə keçənlər» altında görünür və onu artıq geri götürmək olmur.</li>
+      <li><b>Yeni işçilər:</b> ofisdəki boş masalar qədər yeni adam əlavə etmək olar: ad, vəzifə, şöbə, qısa tərcümeyi-hal, bacarıqlar, görünüş və xasiyyət. Onlar dərhal işə götürülmür: Komanda siyahısında namizədlər arasında görünürlər, istəsəniz <b>İşə götür</b> basırsınız.</li>
+      <li><b>İş birjası:</b> ayrı-ayrı adamların ofisləri arasında ortaq namizəd siyahısı. Ofis ilkin olaraq ortaq birjaya qoşulur; ünvanı Komanda addımındakı «Əlavə ayarlar»da dəyişmək və ya boş saxlayıb söndürmək olar.
+        Kimisə işdən çıxaranda hər dəfə soruşulur: birjaya göndərilsinmi, tövsiyəniz nədir, şirkətin adı görünsünmü. Birjaya xarakter yox, <b>bacarıq bazası</b> gedir: ad, vəzifə, bacarıqlar, peşəkar baxışı, gördüyü tapşırıqların sayı, tövsiyəniz və öyrəndiklərinin qısa xülasəsi (şirkət, müştəri və insan adları çıxarılır). Yaşı, həyat hekayəsi və xasiyyəti getmir; yaddaşı, tapşırıqları və söhbətləri ofisdə qalır.
+        Başqa ofislərin çıxardığı işçilər Komanda siyahısının sonunda, «Birjadan» bölməsindədir: <b>İşə götür</b> basırsınız, boş masa varsa o ofisə gəlir (adı ofisdəki kiminsə adı ilə eynidirsə, yeni ad soruşulur). Xarakterini siz verirsiniz: seçməsəniz təsadüfi iki xasiyyət alır, sonra Ayarlarda dəyişə bilərsiniz. Sizin göndərdiyiniz işçini başqa ofis götürsə, siyahıda «Başqa şirkətə keçənlər» altında görünür və onu artıq geri götürmək olmur.</li>
       <li><b>Drive-a göndərmək:</b> hazır işi açanda pəncərənin altında <b>Drive-a göndər</b> var: Sənəd (Doc) və ya Cədvəl (Sheet). Cədvəl üçün nəticədə cədvəl olmalıdır. Ofis Google Drive-da yalnız «${esc(WORLD.company)} ofisi» qovluğunda <b>yeni</b> fayl yaradır, mövcud fayllarınızı dəyişmir və silmir. Bu, Claude abunəliyi ilə işləyir.</li>
       <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
     </ul>` },
@@ -112,11 +114,11 @@ export const CHAPTERS = [
   { id: 'qaydalar', title: 'Hüdudlar', html: () => `
     <ul>
       <li>Dizayn, video və musiqi personajları hələ real fayl yaratmır: texniki tapşırıq, ssenari və struktur yazırlar.</li>
-      <li>Dashboard rəqəmləri hələlik nümunədir; real reklam datası qoşulmayıb.</li>
+      <li>Divardakı ekranın rəqəmləri hələlik nümunədir.</li>
       <li>Personajlar rəqəm uydurmamağa çalışır, data yoxdursa bunu deyirlər. Yenə də nəticələri yoxlayın.</li>
       <li><b>Komanda Mərkəzi:</b> yuxarı sağdakı sayğac düyməsi və ya Ofis panelindəki <b>Mərkəz</b> düyməsi. Orada indi kimin nə etdiyi, bu günkü xərc, son xətalar və son hadisələr görünür. Xərc yalnız canlı rejimdə qeyd olunur. Gündəlik limitlər server işə düşəndə təyin olunur: iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> (0 limiti söndürür). İş limiti dolanda yeni tapşırıq, komanda işi, kampaniya və söhbət qəbul olunmur, Mərkəz bunu açıq göstərir.</li>
       <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
-      <li>Canlı rejim sizin Claude hesabınızdan istifadə edir. Bir kampaniya ${PIPE.length} çağırışdır.</li>
+      <li>Canlı rejim sizin qoşduğunuz abunəliklərdən istifadə edir. Bir kampaniya ${PIPE.length} çağırışdır.</li>
       <li><code>company.md</code> faylına şirkət məlumatını yazsanız, bütün komanda onu bilər.</li>
     </ul>
     <p>Layihə açıq mənbəlidir. Töhfə vermək istəyirsinizsə, <code>CONTRIBUTING.md</code> faylına baxın.</p>` },
