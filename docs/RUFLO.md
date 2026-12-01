@@ -17,7 +17,17 @@ Personajlar ofisdə yaşadıqlarını xatırlamalıdır. Ruflo-nun `memory` əmr
 
 ## Model
 
-Ruflo-nun standart modeli (`all-MiniLM-L6-v2`) yalnız ingiliscədir. Ona görə `memory.mjs` çoxdilli `multilingual-e5-small` (384 ölçü, 8-bit, təxminən 118 MB) qoşur: ilk işə düşəndə faylları Hugging Face-dən `~/.cache/ruflo/models` qovluğuna (`TRANSFORMERS_CACHE` və ya `HF_HOME` ilə dəyişir) endirir və Ruflo-nun axtardığı `model.onnx` adı ilə bağlayır. Server modeli gözləmir: hazır olana qədər (`/api/health` → `rufloReady`) xatirələr yalnız JSONL-ə yazılır. Bu xatirələr model hazır olandan sonra Ruflo-ya avtomatik köçürülmür: baza yalnız köhnə bazanın olduğu və model dəyişdiyi halda JSONL-dən yenidən qurulur. Yəni model endirilərkən yazılanlar semantik axtarışda tapılmaya bilər, amma "son xatirələr" bölməsində görünür. Baza başqa modellə qurulubsa `ofis.db*` faylları `kohne-<vaxt>-...` adı ilə kənara qoyulur və bütün xatirələr JSONL-dən yenidən yazılır.
+Ruflo-nun standart modeli (`all-MiniLM-L6-v2`) yalnız ingiliscədir. Ona görə `memory.mjs` çoxdilli `multilingual-e5-small` (384 ölçü, 8-bit, təxminən 118 MB) qoşur: ilk işə düşəndə faylları Hugging Face-dən `~/.cache/ruflo/models` qovluğuna (`TRANSFORMERS_CACHE` və ya `HF_HOME` ilə dəyişir) endirir və Ruflo-nun axtardığı `model.onnx` adı ilə bağlayır. Server modeli gözləmir: hazır olana qədər (`/api/health` → `rufloReady`) xatirələr yalnız JSONL-ə yazılır. Bu xatirələr (və Ruflo xətası/vaxt aşımı zamanı yazılanlar) sonradan `backfill()` ilə Ruflo-ya köçürülür, aşağıya bax. Baza başqa modellə qurulubsa `ofis.db*` faylları `kohne-<vaxt>-...` adı ilə kənara qoyulur və bütün xatirələr JSONL-dən yenidən yazılır.
+
+## Köçürmə (backfill)
+
+Ruflo hazır olmayanda (ilk model yüklənməsi) və ya Ruflo çağırışı uğursuz olanda xatirə yalnız JSONL-ə düşür. `backfill({ limit = 200 })` bunları sonradan Ruflo-ya yazır.
+
+- **Nəyin Ruflo-da olduğu:** hər agent üçün `yaddas/<agent>.rf.json` = `{ ids, at, sync, stale }`. Xatirə Ruflo-ya uğurla yazılanda id əlavə olunur; Ruflo-dan silinəndə (yeniləmə, unutma, arxivə köçürmə) çıxarılır. Yazı atomikdir (tmp + rename), korlanmış fayl "naməlum" sayılır.
+- **Köhnə versiyadan qalanlar:** `sync` olmayan agent üçün ilk köçürmə `ruflo memory list -n ofis-<agent>` ilə Ruflo-nun öz açarlarını soruşur və yalnız çatışanları yazır. Siyahı alınmasa, hamısı yenidən yazılır (`store` upsert-dir, təkrar zərərsizdir). Ruflo hazır olmayanda köhnəlmiş xatirə (`stale`) siyahıda olsa da yenidən yazılır.
+- **Nə köçürülür:** canlı xatirələr (arxivlənməyən, unudulmayan, mətni boş olmayan), bütün agentlər və ortaq namespace. Hər çağırış ən çox `limit` xatirə yazır, hər biri adi yazma növbəsindən və `RUFLO_MAX` limitindən keçir; ardıcıl 3 xətadan sonra dayanır. Heç vaxt xəta atmır, təkrar çağırış artıq yazılanlara toxunmur. Nəticə: `{ stored, remaining, failed }`.
+- **Avtomatik:** Ruflo hazır olanda bir dəfə, sonra hər `BACKFILL_MS` (ilkin 600000 = 10 dəqiqə, timer prosesi saxlamır). Nəyin köçürüləcəyi yoxdursa Ruflo çağırılmır. Baza yenidən qurulanda (`kohne-...`) id siyahıları sıfırlanır.
+- **Vəziyyət:** `ruflo.backfill = { remaining, stored, at }` (`stored` prosesin başlanğıcından cəmi, `at` son cəhdin vaxtı, ms).
 
 ## Yaddaşın qalan hissəsi (Ruflo-suz)
 

@@ -400,3 +400,20 @@ dialog#book[open]{flex-direction:row}
 @media (pointer:coarse){
   .sugg button,.btn.sm{min-height:var(--hit)}
 }
+
+/* təkliflər */
+.idea-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:var(--s1);border-radius:var(--r-pill);background:var(--acc);color:var(--acc-ink);font-size:var(--fs-1);letter-spacing:0}
+.ideas{list-style:none;margin:0;padding:0}
+.idea{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.idea-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.idea-h time{margin-left:auto}
+.idea-who{min-height:var(--hit);padding:0 var(--s1);margin-left:calc(-1 * var(--s1));font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.idea-who:hover{text-decoration-color:var(--acc)}
+.idea-t{margin:0;font-size:var(--fs-2);overflow-wrap:anywhere}
+.idea-b{margin:var(--s1) 0 0;overflow-wrap:anywhere}
+.idea-a{display:flex;gap:var(--s2);margin-top:var(--s3)}
+.idea-a .btn{flex:1}
+.nbadge{position:absolute;top:2px;right:2px;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--acc);color:var(--acc-ink);font-size:11px;font-weight:600;line-height:1;pointer-events:none}
+#hud-r .iconbtn,#dock button{position:relative}
+#dock .nbadge{top:2px;right:calc(50% - 22px)}
+.cc-ideas{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--acc);border-radius:var(--r);background:var(--acc-soft);font-size:var(--fs-2)}

@@ -546,3 +546,51 @@ test('port məşğuldursa server stack trace əvəzinə izah yazıb 1 kodu ilə 
     assert.ok(!/at Server\.setupListenHandle/.test(out), 'xam stack trace yoxdur');
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('təşəbbüs: təklif yaranır, limitlər işləyir, qəbul iş başladır, ikinci cavab 409, rədd əhvalı az dəyişir', async () => {
+  const dir = await tmp(); const s = await startServer(dir, 0, { INITIATIVE: '0' });
+  try {
+    assert.equal((await fetch(s.base + '/api/ideas').then(r => r.json())).length, 0);
+    const seen = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await post(s.base, '/api/ideas/generate', {});
+      assert.equal(r.status, 200, 'təklif ' + i);
+      const idea = await r.json();
+      assert.equal(idea.status, 'new');
+      assert.ok(idea.text.length > 10 && idea.agentId);
+      seen.push(idea.agentId);
+    }
+    assert.equal(new Set(seen).size, 3, 'bir işçidən gündə ən çox bir təklif');
+    assert.equal((await post(s.base, '/api/ideas/generate', {})).status, 204, 'gündə 3-dən çox yazılmır');
+    const list = await fetch(s.base + '/api/ideas?status=new').then(r => r.json());
+    assert.equal(list.length, 3);
+    const log = await fetch(s.base + '/api/log?type=idea').then(r => r.json());
+    assert.equal(log.filter(e => e.phase === 'new').length, 3, 'jurnalda');
+
+    // qəbul: iş başlayır, təklif "accepted", ikinci cavab 409
+    const done = waitEvent(s.base, ev => ev.type === 'job' && ev.phase === 'done', 30000);
+    const acc = await post(s.base, '/api/ideas/resolve', { id: list[0].id, verdict: 'accept' });
+    assert.equal(acc.status, 200);
+    const accBody = await acc.json();
+    assert.equal(accBody.idea.status, 'accepted');
+    assert.ok(accBody.jobId);
+    assert.equal((await done).agentId, list[0].agentId);
+    assert.equal((await post(s.base, '/api/ideas/resolve', { id: list[0].id, verdict: 'dismiss' })).status, 409);
+    // rədd
+    const moodBefore = (await fetch(s.base + '/api/staff').then(r => r.json())).mood?.[list[1].agentId]?.v;
+    const dis = await post(s.base, '/api/ideas/resolve', { id: list[1].id, verdict: 'dismiss' });
+    assert.equal((await dis.json()).idea.status, 'dismissed');
+    const moodAfter = (await fetch(s.base + '/api/staff').then(r => r.json())).mood?.[list[1].agentId]?.v;
+    if (moodBefore != null && moodAfter != null) assert.ok(moodBefore - moodAfter < 0.05, 'rədd əhvalı çox salmır');
+    assert.equal((await post(s.base, '/api/ideas/resolve', { id: 'yoxdur', verdict: 'accept' })).status, 404);
+    assert.equal((await post(s.base, '/api/ideas/resolve', { id: list[2].id, verdict: 'bəlkə' })).status, 400);
+    assert.equal((await fetch(s.base + '/api/center').then(r => r.json())).ideas, 1, 'cavabsız 1 təklif qalıb');
+  } finally { await s.stop(); }
+  // restartdan sonra təkliflər qalır
+  const s2 = await startServer(dir, 0, { INITIATIVE: '0' });
+  try {
+    const all = await fetch(s2.base + '/api/ideas').then(r => r.json());
+    assert.equal(all.length, 3);
+    assert.deepEqual(all.map(x => x.status).sort(), ['accepted', 'dismissed', 'new']);
+  } finally { await s2.stop(); await rm(dir, { recursive: true, force: true }); }
+});

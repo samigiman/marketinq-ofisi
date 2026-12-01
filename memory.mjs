@@ -16,6 +16,8 @@
 //  - reflect(): əhəmiyyət cəmi həddi keçəndə agent özü haqqında qısa "düşüncə" yazır (<id>.meta.json).
 //  - consolidate(): köhnə iş xatirələri "bilik" qeydinə yığılır, əsilləri <id>.arxiv.jsonl-ə köçür (silinmir).
 //  - JSONL oxunuşu agent üzrə keşlənir (fayl mtime/ölçü dəyişəndə yenilənir).
+//  - backfill(): Ruflo hazır olmayanda (ilk model yüklənməsi) və ya Ruflo xətasında yalnız JSONL-ə düşən xatirələr
+//    sonradan Ruflo-ya köçürülür. Ruflo-da olduğu bilinən id-lər <id>.rf.json-dadır ({ ids, at, sync }).
 
 import { spawn } from 'node:child_process';
 import { track, stopProc } from './proc.mjs';
@@ -40,7 +42,10 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
   const model = MODELS[process.env.MEMORY_MODEL] || MODELS.e5;
   // available: Ruflo quraşdırılıb; ready: model yüklənib və baza bu modelə uyğundur.
   // MEMORY_RUFLO=0: yalnız yerli yaddaş (testlər və Ruflo-suz iş üçün).
-  const ruflo = { available: process.env.MEMORY_RUFLO !== '0' && existsSync(bin), ready: false, model: model.id, lastError: '' };
+  // backfill: son köçürmənin vəziyyəti (yerində yenilənir; server /api/health üçün oxuyur).
+  const ruflo = { available: process.env.MEMORY_RUFLO !== '0' && existsSync(bin), ready: false, model: model.id, lastError: '',
+    backfill: { remaining: 0, stored: 0, at: 0 } };
+  const BACKFILL_MS = Math.max(1000, +process.env.BACKFILL_MS || 600000);
   let queue = Promise.resolve();
   let seq = 0; // eyni millisaniyədə yazılan xatirələrin açarı üst-üstə düşməsin
 
@@ -106,10 +111,49 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     return old.length > 0;
   }
 
+  // Növbəyə qoyur; uğurda id Ruflo-da bilinənlərə yazılır. Qaytarır: Promise<boolean> (uğur).
   function store(agentId, item) {
-    queue = queue.then(() => run(['memory', 'store', '-k', `${agentId}-${item.id || item.t}`, '--value', model.passage + item.text,
+    const id = item.id || String(item.t);
+    const p = queue.then(() => run(['memory', 'store', '-k', `${agentId}-${id}`, '--value', model.passage + item.text,
       '-n', ns(agentId), '--path', db, '--tags', item.kind, '--provenance', 'agent_output'], 120000))
-      .catch(e => { ruflo.lastError = e.message; });
+      .then(() => { rfMark(agentId, id, true); return true; }, e => { ruflo.lastError = e.message; return false; });
+    queue = p;
+    return p;
+  }
+
+  // ---- Ruflo-da olduğu bilinən id-lər: <id>.rf.json = { ids, at, sync } (tmp+rename, korlanmış fayl = "naməlum") ----
+  // sync=false: fayl yoxdur / korlanıb / köhnə versiyadan qalıb; ilk backfill Ruflo-dan soruşur (və ya hamısını yenidən yazır).
+  const rfs = new Map(), rfDirty = new Set(), rfFile = id => path.join(dir, `${id}.rf.json`);
+  function rfState(agentId) {
+    if (!rfs.has(agentId)) {
+      let j = null; try { j = JSON.parse(readFileSync(rfFile(agentId), 'utf8')); } catch {}
+      const ok = j && Array.isArray(j.ids);
+      rfs.set(agentId, { ids: new Set(ok ? j.ids.map(String) : []), sync: !!(ok && j.sync), stale: new Set(ok && Array.isArray(j.stale) ? j.stale.map(String) : []) });
+    }
+    return rfs.get(agentId);
+  }
+  let rfTimer = null;
+  const writeRf = async id => {
+    const st = rfState(id), f = rfFile(id), tmp = `${f}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify({ ids: [...st.ids], at: Date.now(), sync: st.sync, stale: [...st.stale] })); await rename(tmp, f);
+  };
+  function rfSave(agentId) {
+    rfDirty.add(agentId);
+    if (!rfTimer) { rfTimer = setTimeout(() => { rfTimer = null; rfSaveNow().catch(() => {}); }, 300); rfTimer.unref?.(); }
+  }
+  async function rfSaveNow() { clearTimeout(rfTimer); rfTimer = null; for (const id of [...rfDirty]) { rfDirty.delete(id); await writeRf(id).catch(() => {}); } }
+  function rfMark(agentId, id, present) {
+    const st = rfState(agentId);
+    if (present) st.stale.delete(id);
+    if (present ? st.ids.has(id) : !st.ids.delete(id)) return rfSave(agentId);
+    if (present) st.ids.add(id);
+    rfSave(agentId);
+  }
+  // stale: Ruflo-da köhnə mətnlə qalıb; siyahıdan (reconcile) "var" çıxsa da yenidən yazılmalıdır.
+  const rfStale = (agentId, id) => { rfMark(agentId, id, false); rfState(agentId).stale.add(id); rfSave(agentId); };
+  // Baza sıfırlandı/yenidən quruldu: əvvəlki id siyahıları yalandır.
+  async function rfReset() {
+    for (const id of await liveAgents()) { rfs.set(id, { ids: new Set(), sync: false, stale: new Set() }); await writeRf(id).catch(() => {}); }
   }
 
   // Canlı JSONL-lər (arxiv faylları <id>.arxiv.jsonl sayılmır).
@@ -122,11 +166,16 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     ruflo.lastError = 'model hazırlanır';
     (async () => {
       await ensureModel();
+      const hadDb = (await readdir(dir)).some(f => f.startsWith('ofis.db'));
       const rebuilt = await ensureStore();
+      if (rebuilt || !hadDb) await rfReset();
       ruflo.ready = true; ruflo.lastError = '';
       if (rebuilt) {
-        for (const id of await liveAgents()) for (const item of await readAll(id)) store(id, item);
+        const all = [];
+        for (const id of await liveAgents()) for (const item of await readAll(id)) all.push(store(id, item));
+        await Promise.all(all);
       }
+      startBackfill();
     })().catch(e => { ruflo.lastError = e.message; });
   }
 
@@ -228,7 +277,10 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
 
   // Ruflo-dan sil (ən yaxşı cəhd: xəta atmır).
   function rufloDelete(agentId, id) {
-    if (ruflo.available && ruflo.ready) queue = queue.then(() => run(['memory', 'delete', '-k', `${agentId}-${id}`, '-n', ns(agentId), '--path', db, '-f'], 30000)).catch(() => {});
+    if (ruflo.available && ruflo.ready) {
+      queue = queue.then(() => run(['memory', 'delete', '-k', `${agentId}-${id}`, '-n', ns(agentId), '--path', db, '-f'], 30000))
+        .then(() => rfMark(agentId, id, false), () => {});
+    }
   }
 
   // Unudulmuş xatirələri qeyd et və Ruflo-dan sil: artıq axtarışda çıxmasınlar.
@@ -298,6 +350,7 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
               markDirty(agentId);
             }
             if (ruflo.available && ruflo.ready) { rufloDelete(agentId, best.id); store(agentId, upd); }
+            else rfStale(agentId, best.id); // Ruflo-dakı köhnə mətn bayatdır: backfill yenisini yazsın
             await addImp(agentId, kind, imp);
             return { op: 'update', item: { ...upd } };
           }
@@ -429,8 +482,69 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     } catch (e) { ruflo.lastError = e.message; return []; }
   }
 
+  // ---- Köçürmə (backfill): JSONL-də olub Ruflo-da olmayan canlı xatirələri Ruflo-ya yaz ----
+  // Canlı = arxivlənməyib (JSONL-də var) və unudulmayıb; boş mətn Ruflo-ya yazılmır.
+  async function pendingOf(agentId) {
+    const st = await strengths(agentId), rf = rfState(agentId);
+    return (await readAll(agentId)).filter(x => x.text && !st[x.id]?.forgotten && !rf.ids.has(x.id));
+  }
+  // .rf.json yoxdursa: Ruflo-nun öz siyahısından soruş (`memory list`); alınmasa hamısı "yoxdur" sayılır (store upsert-dir, təkrar zərərsizdir).
+  async function reconcile(agentId) {
+    const rf = rfState(agentId);
+    try {
+      const out = await run(['memory', 'list', '-n', ns(agentId), '--path', db, '-l', '100000', '--format', 'json'], 60000);
+      const keys = new Set(), pre = `${agentId}-`, walk = v => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === 'object') { if (typeof v.key === 'string' && v.key.startsWith(pre)) keys.add(v.key.slice(pre.length)); Object.values(v).forEach(walk); }
+      };
+      const i = out.search(/[[{]/); walk(JSON.parse(out.slice(i < 0 ? 0 : i)));
+      for (const x of await readAll(agentId)) if (keys.has(x.id) && !rf.stale.has(x.id)) rf.ids.add(x.id);
+      rf.sync = true; rfSave(agentId);
+    } catch { /* siyahı alınmadı: hamısı yenidən yazılacaq */ }
+  }
+  let bfRun = null, bfTimer = null;
+  function backfill({ limit = 200, waitMs = 30000 } = {}) {
+    return bfRun ||= doBackfill(Math.max(0, Math.floor(+limit) || 0), waitMs).finally(() => { bfRun = null; });
+  }
+  async function doBackfill(limit, waitMs) {
+    const res = { stored: 0, remaining: 0, failed: 0 }, bf = ruflo.backfill;
+    const count = async () => { let n = 0; for (const id of await liveAgents()) n += (await pendingOf(id)).length; return n; };
+    try {
+      if (!ruflo.available) return res;
+      for (const end = Date.now() + waitMs; !ruflo.ready && Date.now() < end; await new Promise(r => setTimeout(r, 100)));
+      if (!ruflo.ready) res.remaining = await count();
+      else await copyAll();
+    } catch (e) { ruflo.lastError = e.message; try { res.remaining = await count(); } catch {} }
+    bf.remaining = res.remaining; bf.stored += res.stored; bf.at = Date.now();
+    return res;
+    async function copyAll() {
+      let streak = 0; // ardıcıl xəta: Ruflo çöküb, qalanını növbəti dövrə saxla
+      for (const agentId of await liveAgents()) {
+        if (res.stored + res.failed >= limit || streak >= 3) break;
+        let todo = await pendingOf(agentId);
+        if (todo.length && !rfState(agentId).sync) { await reconcile(agentId); todo = await pendingOf(agentId); }
+        for (const item of todo) {
+          if (res.stored + res.failed >= limit || streak >= 3 || !ruflo.ready) break;
+          const cur = (await readAll(agentId)).find(x => x.id === item.id); // bu arada dəyişib/silinibsə toxunma
+          if (!cur || cur.text !== item.text || (await strengths(agentId))[item.id]?.forgotten) continue;
+          if (await store(agentId, cur)) { res.stored++; streak = 0; } else { res.failed++; streak++; }
+        }
+        if (!(await pendingOf(agentId)).length && !rfState(agentId).sync) { rfState(agentId).sync = true; rfSave(agentId); }
+      }
+      await rfSaveNow();
+      res.remaining = await count();
+    }
+  }
+  // Ruflo hazır olanda bir dəfə, sonra hər BACKFILL_MS-də (unref: prosesi saxlamır). Sonradan yaranan boşluqlar da (Ruflo xətası) tutulur.
+  function startBackfill() {
+    if (bfTimer) return;
+    bfTimer = setInterval(() => { backfill({ waitMs: 0 }).catch(() => {}); }, BACKFILL_MS); // nəyin köçürüləcəyi yoxdursa Ruflo çağırılmır
+    bfTimer.unref?.();
+    backfill({ waitMs: 0 }).catch(() => {});
+  }
+
   // Növbədəki bütün yazmalar bitənə qədər gözlə (test və bağlanış üçün).
-  const flush = async () => { await queue; await saveNow(); };
+  const flush = async () => { await queue; await saveNow(); await rfSaveNow(); };
   // Model və baza hazır olana qədər gözlə (test üçün).
   async function whenReady(ms = 300000) {
     for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 300)))
@@ -438,5 +552,5 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     return ruflo.ready;
   }
 
-  return { init, remember, write, recent, vivid, list, recall, count, sweep, touch, flush, whenReady, reflectionDue, reflect, metaOf, consolidate, archived, ruflo, dir };
+  return { init, remember, write, recent, vivid, list, recall, count, sweep, touch, flush, whenReady, reflectionDue, reflect, metaOf, consolidate, archived, backfill, ruflo, dir };
 }

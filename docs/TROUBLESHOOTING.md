@@ -102,6 +102,22 @@ Uzaq giriş yalnız Ulduzgram-a baxmaq üçündür. Mesajın mətni səbəbi gö
 
 Diqqət: sorğuda tunel başlıqları (`x-forwarded-for`, `cf-connecting-ip` və s.) varsa, `Host: localhost` olsa belə uzaq sayılır. Ofisi yerli əks proksi (reverse proxy) arxasında açsanız, siz də `403` alarsınız. Ofisi birbaşa `http://localhost:5180` ilə açın.
 
+## Tunel linki `530` qaytarır, cloudflared QUIC xətası yazır
+
+*The tunnel link returns 530 and cloudflared logs QUIC dial errors.*
+
+Əlamət: `cloudflared tunnel --url ...` link verir, amma link `530` qaytarır, cloudflared-in jurnalında `failed to dial to edge with quic: timeout` sətirləri təkrarlanır.
+
+Səbəb: şəbəkə (ofis, bəzi provayderlər, VPN) cloudflared-in ilkin QUIC protokolunu (UDP 7844) bloklayır. Tunel Cloudflare-ə qoşula bilmir, link isə hələ də verilir.
+
+Həll: protokolu TCP üzərindəki `http2`-yə keçirin. Link hər dəfə yenidir və qoşulandan bir neçə saniyə sonra açılır.
+
+```bash
+cloudflared tunnel --protocol http2 --url http://localhost:5180
+```
+
+Bu sınaqdan keçib: `http2` ilə tunelin arxasında ofisin idarəsi bağlı qalır, yalnız şifrə ilə Ulduzgram açılır, `Host` başlığı `localhost`-a çevrilsə də.
+
 ## `429`: gündəlik xərc limiti dolub
 
 *429 "Gündəlik xərc limiti dolub": the daily cost quota is used up.*

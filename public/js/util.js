@@ -57,6 +57,23 @@ export function dayLabel(ms, now = Date.now()) {
   if (k === dayKey(now - 864e5)) return 'Dünən';
   return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
+// "indicə", "5 dəq əvvəl", "3 saat əvvəl", "2 gün əvvəl"
+export function ago(ms, now = Date.now()) {
+  const m = Math.floor(Math.max(0, now - ms) / 60000);
+  if (m < 1) return 'indicə';
+  if (m < 60) return `${m} dəq əvvəl`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} saat əvvəl` : `${Math.floor(h / 24)} gün əvvəl`;
+}
+// Ada Azərbaycan hal şəkilçisi: gen (-ın/-in/-un/-ün), dat (-a/-ə). Saitə bitəndə n/y bitişdirici əlavə olunur.
+export function nameCase(name, kind) {
+  const s = String(name || '').trim(); if (!s) return '';
+  const low = s.toLocaleLowerCase('az'), v = [...low].filter(c => 'aıouəeiöü'.includes(c)), last = v[v.length - 1] || 'a';
+  const endV = 'aıouəeiöü'.includes(low[low.length - 1]);
+  if (kind === 'dat') return s + (endV ? 'y' : '') + ('aıou'.includes(last) ? 'a' : 'ə');
+  const h = { a: 'ı', ı: 'ı', o: 'u', u: 'u', 'ə': 'i', e: 'i', i: 'i', 'ö': 'ü', 'ü': 'ü' }[last];
+  return s + (endV ? 'n' : '') + h + (endV ? '' : 'n');
+}
 export function dur(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return `${s} san`;
