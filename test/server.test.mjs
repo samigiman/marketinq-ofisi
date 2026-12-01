@@ -527,7 +527,11 @@ test('yaddaş serverə bağlıdır: yazılışlar əhəmiyyət balı və əhval 
     assert.ok(file, 'nəticə faylı tapıldı');
     await post(s.base, '/api/feedback', { file, verdict: 'ok', note });
     await post(s.base, '/api/feedback', { file, verdict: 'ok', note }); // ikinci dəfə 409 ola bilər, ortaq yaddaş yenə də bir olmalıdır
-    const shared = await fetch(s.base + '/api/shared').then(r => r.json());
+    // ortaq yaddaşa yazılış arxa fondadır: yavaş maşında bir az gözlə (ən çox 5 s), sonra say tam bir olmalıdır
+    let shared = [];
+    for (let i = 0; i < 50; i++) { shared = await fetch(s.base + '/api/shared').then(r => r.json()); if (shared.some(x => x.kind === 'qayda' && x.text.includes(note))) break; await new Promise(r => setTimeout(r, 100)); }
+    await new Promise(r => setTimeout(r, 300)); // təkrar yazılış gəlsə, onu da görək
+    shared = await fetch(s.base + '/api/shared').then(r => r.json());
     assert.equal(shared.filter(x => x.kind === 'qayda' && x.text.includes(note)).length, 1);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });

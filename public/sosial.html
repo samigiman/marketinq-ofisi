@@ -62,6 +62,15 @@
 <header><b>Ulduzgram</b><span class="sub">Ulduz Marketinq komandasının öz şəbəkəsi</span><span id="simTag"></span>
   <nav aria-label="Bölmələr"><button type="button" data-v="feed" class="on" aria-pressed="true">Lent</button><button type="button" data-v="chat" aria-pressed="false">Yazışma</button><button type="button" data-v="report" aria-pressed="false">Hesabat</button></nav></header>
 <main id="view"></main>
-<script type="module" src="sosial.js"></script>
+<script type="module">
+// Ofisin adı ayarlarda dəyişibsə başlığa yaz, sonra sosial.js-i yüklə. Adlar və postlar serverdən artıq yeni adla gəlir.
+// İnternetdən açılanda /api/setup bağlıdır (403): səssizcə standart başlıq qalır.
+const s = await fetch('/api/setup', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+if (s?.company) {
+  document.title = `Ulduzgram: ${s.company}`;
+  const sub = document.querySelector('header .sub'); if (sub) sub.textContent = `${s.company} komandasının öz şəbəkəsi`;
+}
+await import('./sosial.js');
+</script>
 </body>
 </html>

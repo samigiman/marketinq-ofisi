@@ -6,6 +6,15 @@
 import { appendFile, readFile } from 'node:fs/promises';
 
 const DAY = 24 * 3600 * 1000;
+// Uzun mətn cümlənin sonunda kəsilir; cümlə sonu yoxdursa söz sərhədində və "…" ilə (sözün ortasında yox).
+export function clip280(t, max = 280) {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  if (end >= max * 0.5) return cut.slice(0, end + 1);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > max * 0.5 ? cut.slice(0, sp) : cut).replace(/[,;:\s-]+$/, '') + '…';
+}
 export const STATUSES = ['new', 'accepted', 'dismissed'];
 
 export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, perAgentPerDay = 1, pendingCap = 5 }) {
@@ -19,7 +28,8 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
       try { const x = JSON.parse(l); if (x.id && x.agentId && x.text) byId.set(x.id, x); } catch {}
     }
   })();
-  const write = idea => { writing = writing.then(() => appendFile(file, JSON.stringify(idea) + '\n')).catch(() => {}); };
+  // Cavab qaytarılmazdan əvvəl diskə yazılır: server qəfil dayansa da qəbul/saxla itmir.
+  const write = idea => (writing = writing.then(() => appendFile(file, JSON.stringify(idea) + '\n')).catch(() => {}));
   const all = () => [...byId.values()].sort((a, b) => b.t - a.t);
   const since = ms => all().filter(x => x.t > now() - ms);
 
@@ -34,10 +44,10 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
 
   async function add({ agentId, text, basis = null }) {
     await ready;
-    const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 280);
+    const clean = clip280(String(text || '').replace(/\s+/g, ' ').trim());
     if (!clean) return null;
     const idea = { id: `${now().toString(36)}${(seq++).toString(36)}`, t: now(), agentId, text: clean, basis: basis ? String(basis).slice(0, 160) : undefined, status: 'new' };
-    byId.set(idea.id, idea); write(idea);
+    byId.set(idea.id, idea); await write(idea);
     return idea;
   }
 
@@ -47,7 +57,7 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
     const cur = byId.get(id);
     if (!cur || cur.status !== 'new') return null;
     const next = { ...cur, status: verdict === 'accept' ? 'accepted' : 'dismissed', resolvedAt: now() };
-    byId.set(id, next); write(next);
+    byId.set(id, next); await write(next);
     return next;
   }
 

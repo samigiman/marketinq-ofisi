@@ -21,6 +21,7 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 - [Tez başlanğıc](#tez-başlanğıc)
 - [İlk işə salma siyahısı](#ilk-işə-salma-siyahısı)
 - [Mühit dəyişənləri](#mühit-dəyişənləri)
+- [Abunəliklər](#abunəliklər)
 - [Rejimlər](#rejimlər)
 - [Xərc və limitlər](#xərc-və-limitlər)
 - [Komanda](#komanda)
@@ -71,7 +72,7 @@ Gündüz görünüşü, gecə keçidindən sonrakı görünüş və Komanda Mər
 
 ## Tez başlanğıc
 
-Tələblər: **Node.js 20+** və **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)** (canlı rejim üçün).
+Tələblər: **Node.js 20+** və ən azı bir abunəliyin CLI-si (canlı rejim üçün): **Claude** (Claude Code), **ChatGPT** (Codex CLI) və ya **Gemini** (Gemini CLI).
 
 ```bash
 git clone https://github.com/samigiman/marketinq-ofisi.git
@@ -79,10 +80,12 @@ cd marketinq-ofisi
 npm install
 ```
 
-Claude CLI-yə bir dəfə giriş edin. Claude abunəliyi və ya API açarı ilə olar:
+Hansı abunəliyiniz varsa, onun CLI-sini quraşdırıb bir dəfə giriş edin (birini və ya bir neçəsini):
 
 ```bash
-claude auth login
+npm install -g @anthropic-ai/claude-code && claude auth login   # Claude
+npm install -g @openai/codex && codex login                      # ChatGPT
+npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign in with Google"
 ```
 
 Serveri başladın və `http://localhost:5180` ünvanını açın:
@@ -90,6 +93,8 @@ Serveri başladın və `http://localhost:5180` ünvanını açın:
 ```bash
 npm start
 ```
+
+İlk açılışda **quraşdırma sehrbazı** açılır (Azərbaycan və ingilis dilində): qoşulan abunəlikləri yoxlayır, ofisə və sizə ad verirsiniz, işçilərin adını, cinsini və vəzifəsini dəyişirsiniz, kimin hansı abunəlikdə işləyəcəyini seçirsiniz (və ya avtomatik). Sonra ayarlar yuxarı sağdakı "Ayarlar"dan və ya `http://localhost:5180/setup.html` ünvanından dəyişdirilir. Ətraflı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 Claude olmadan sınamaq üçün demo rejim:
 
@@ -105,7 +110,7 @@ Testlər (Claude çağırılmır): `npm test`.
 
 1. **Node.js 20 və ya yuxarı.** `node -v` ilə yoxlayın.
 2. **`npm install`.** Asılılıq yalnız Ruflo-dur (`ruflo@3.80.9`).
-3. **Claude CLI və giriş.** `claude` əmri PATH-da olmalıdır, `claude auth login` bir dəfə işlədilir (claude.ai hesabı və ya API açarı). Giriş yoxdursa server açılır, amma özü demo rejimə keçir.
+3. **Abunəlik CLI-si və giriş.** Ən azı biri: `claude auth login`, `codex login` və ya `gemini` ("Sign in with Google"). Heç biri girişli deyilsə server açılır, amma özü demo rejimə keçir. Vəziyyəti sehrbazdakı "Abunəliklər" addımı göstərir.
 4. **Ruflo modeli.** İlk açılışda server çoxdilli embedding modelini (`multilingual-e5-small`, 8-bit, təxminən 118 MB) Hugging Face-dən `~/.cache/ruflo/models` qovluğuna endirir. Server bunu gözləmir. Model gələnə qədər xatirələr yalnız `yaddas/*.jsonl` fayllarına yazılır və semantik axtarış boş qayıdır. Növbəti açılışlarda yenidən endirilmir. İnternet yoxdursa və ya Ruflo lazım deyilsə: `MEMORY_RUFLO=0`.
 5. **Demo rejim.** Claude olmadan baxmaq üçün `npm run demo`. Animasiya, söhbət balonları və görüşlər işləyir, cavablar nümunədir, xərc qeyd olunmur.
 6. **Yoxlama.** Server açılanda konsolda rejim yazılır. Brauzerdə yuxarı soldakı nişan `Canlı`, `Demo` və ya `Simulyasiya` göstərir. Əmr sətrindən:
@@ -162,6 +167,7 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
 | `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
+| `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
 | `SOCIAL_PASSWORD` | boş | İnternetdən Ulduzgram-a baxmaq üçün şifrə (istifadəçi `rehber`). Boşdursa uzaq giriş bağlıdır |
 | `PC_DIR` | macOS: `/Users/Shared/marketinq-ofisi/kompyuterler`, digər: `/var/tmp/marketinq-ofisi/kompyuterler` | Personajların kompüterləri |
@@ -213,6 +219,19 @@ Tapşırıq formasında "Ortaq qovluqdan material götür" işarələnəndə, ag
 - Yalnız 13 oxuma aləti icazəlidir (axtarış, oxuma, siyahı). Yaratmaq, dəyişmək, paylaşmaq, silmək `dontAsk` rejimində rədd olunur, qalan connector-lar ümumiyyətlə gizlədilir.
 - Agentin özü hesablara qoşulmur. Material götürülən tapşırıqda agentin brauzeri söndürülür ki, hesablardan gələn məlumat internetə çıxmasın.
 - `DOCS=0` söndürür, `DOCS_MODEL` (default `sonnet`) axtarışın modelidir. Bir axtarış təxminən 1 dəqiqə və ~$0.1 çəkir.
+
+## Abunəliklər
+
+| Provayder | İşçi nə edə bilir |
+|---|---|
+| Claude (Pro/Max və ya API açarı) | Tam kompüter: fayl, terminal, internet axtarışı, Drive/Canva arxivi, sandbox daxilində |
+| ChatGPT (Codex CLI) | Mətn rejimi: söhbət və tapşırıq mətn kimi, alət yoxdur |
+| Gemini (Gemini CLI) | Mətn rejimi |
+
+- Bir neçə abunəlik qoşulanda işçilər onlar arasında avtomatik bölünür, istənilən işçini əl ilə istənilən abunəliyə vermək olar.
+- Abunəliyin limiti dolanda iş avtomatik olaraq növbəti qoşulmuş abunəlikdə davam edir (15 dəqiqə sonra yenə yoxlanır).
+- Server açar və şifrə saxlamır: giriş hər CLI-nin öz əmri ilə olur.
+- Codex və Gemini-nin sandbox-u Claude qədər sıx olmadığından onlara alət verilmir. Model alət işlətməyə cəhd etsə proses dayandırılır. Təfərrüat: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ## Rejimlər
 

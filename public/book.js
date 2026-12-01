@@ -37,7 +37,7 @@ export const CHAPTERS = [
       <li><b>Masada iş:</b> hər kəs öz işini görür. Adının üstündə nə etdiyi və irəliləyiş xətti görünür.</li>
       <li><b>Həmkara sual:</b> durub başqasının masasına gedir, sual verir, cavab alır.</li>
       <li><b>Fasilə:</b> mətbəx, divan, pəncərə önü.</li>
-      <li><b>Görüş:</b> vaxtaşırı Elvin komandanı görüş otağına çağırır. Siz də aşağıdakı <b>Görüş</b> düyməsi ilə çağıra bilərsiniz.</li>
+      <li><b>Görüş:</b> vaxtaşırı ${esc(TEAM.find(t => t.id === 'cmo')?.name || '')} komandanı görüş otağına çağırır. Siz də aşağıdakı <b>Görüş</b> düyməsi ilə çağıra bilərsiniz.</li>
       <li><b>Kompüter:</b> tapşırıq alan personaj öz kompüterində işləyir. Masasındakı monitorda terminalı görünür.</li>
     </ul>
     <p>Arxa divarda tapşırıq lövhəsi (Plan, İcrada, Hazır) və ekran var. Lövhə real işlərdən qurulur, ekrandakı rəqəmlər isə nümunədir.</p>` },
@@ -75,12 +75,21 @@ export const CHAPTERS = [
     <p class="bk-lead">Bu hissə oyunçu üçündür, personajlar bundan xəbərsizdir: hər biri dil modeli ilə işləyir.</p>
     <ul>
       <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: heç bir model çağırılmır.</li>
-      <li>Siz danışanda, tapşırıq verəndə və ya kampaniya başladanda kiçik Node server (<code>server.mjs</code>) <code>claude -p</code> çağırır.</li>
+      <li>Siz danışanda, tapşırıq verəndə və ya kampaniya başladanda kiçik Node server (<code>server.mjs</code>) qoşduğunuz abunəliyin CLI-sini çağırır: Claude (<code>claude -p</code>, tam kompüter), ChatGPT (<code>codex exec</code>) və ya Gemini (<code>gemini -p</code>), son ikisi yalnız mətn rejimində.</li>
       <li>Söhbət sürətli və ucuz modellə (<code>haiku</code>), iş daha güclü modellə (<code>sonnet</code>) gedir.</li>
       <li>Söhbət alətsizdir. Tapşırıqda personaj öz kompüterində (sandbox qovluğunda) fayl yaradır və əmr işlədir: yalnız öz qovluğuna yazır, ev qovluğunuzu və başqalarının qovluğunu görmür, internet bağlıdır.</li>
       <li>Server yalnız <code>127.0.0.1</code>-də dinləyir. İstifadəçi hook-ları, plugin-ləri və MCP serverləri yüklənmir.</li>
     </ul>
     <p>Rejimlər (yuxarıda): <b>Canlı</b> (Claude), <b>Demo</b> (Claude çağırılmır, nümunə cavablar), <b>Simulyasiya</b> (server yoxdur, yalnız animasiya).</p>` },
+
+  { id: 'ayarlar', title: 'Ayarlar', html: () => `
+    <p class="bk-lead">${esc(WORLD.company)} sizin öz abunəliklərinizlə işləyir, adları isə özünüz seçirsiniz.</p>
+    <ul>
+      <li><b>Abunəliklər:</b> Claude, ChatGPT (Codex CLI) və Gemini CLI. Girişi hər proqramın öz əmri ilə terminalda edirsiniz, ofis şifrə və ya açar saxlamır. Claude ilə işçi tam kompüterdə işləyir (fayl, terminal, internet axtarışı); ChatGPT və Gemini ilə yalnız mətn rejimində.</li>
+      <li><b>Kim harada:</b> avtomatik rejimdə işçilər qoşulu abunəliklər arasında bərabər bölünür. Birində limit dolsa, işçi sıradakı növbəti abunəliyə keçir. İstəsəniz hər işçiyə abunəliyi əl ilə seçə bilərsiniz. Heç biri qoşulmayıbsa ofis demo rejimdə işləyir.</li>
+      <li><b>Adlar:</b> ofisin adı, sizin adınız (indi işçilər sizə «${esc(WORLD.boss)}» deyir), hər işçinin adı, cinsi və vəzifəsi. Söhbətlərdə və hekayədə adlar şəkilçisi ilə birlikdə dəyişir.</li>
+      <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
+    </ul>` },
 
   { id: 'yaddas', title: 'Yaddaş və Ruflo', html: () => `
     <p class="bk-lead">Personajların xatirələri <b>Ruflo</b>-nun yaddaşında (AgentDB) saxlanır.</p>

@@ -38,10 +38,10 @@ export function createCost({ file, dailyUsd = 10, socialUsd = 1, now = () => Dat
   let writing = Promise.resolve();
   const flush = () => writing;
 
-  async function record({ source, agentId = null, jobId = null, model = null, usd, usage = null, turns = null }) {
+  async function record({ source, agentId = null, jobId = null, model = null, provider = null, usd, usage = null, turns = null }) {
     await ready;
     const t = now();
-    const r = { t, day: dayOf(t), source, agentId, jobId, model, usd: num(usd) == null ? null : round(+usd),
+    const r = { t, day: dayOf(t), source, agentId, jobId, model, provider, usd: num(usd) == null ? null : round(+usd),
       inTok: num(usage?.input_tokens), outTok: num(usage?.output_tokens), cacheTok: num(usage?.cache_read_input_tokens), turns: num(turns) };
     add(r);
     writing = writing.then(() => appendFile(file, JSON.stringify(r) + '\n')).catch(() => {}); // növbə ilə: sətir sırası pozulmur; yazılmasa da yaddaşdakı say qalır

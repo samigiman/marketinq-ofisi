@@ -162,6 +162,24 @@ Gedən işlər tamamlanır. Limit yeni gün başlayanda avtomatik sıfırlanır.
 - **CSP.** Server HTML-ə yalnız öz mənbələrinə icazə verən başlıq qoyur (`default-src 'self'`, kənar sorğu yoxdur). Brauzer əlavələri (extension) səhifəyə skript və ya sorğu əlavə edirsə, konsolda CSP xətası görünə bilər: gizli pəncərədə və ya əlavələrsiz yoxlayın. Layihənin öz kodu kənar ünvana sorğu göndərmir.
 - **WebGL.** Brauzerdə WebGL söndürülübsə 3D səhnə açılmır. Aparat sürətləndirməsini yoxlayın.
 
+## Abunəlik "Giriş yoxdur" görünür
+
+*A subscription shows "Not signed in".*
+
+| Provayder | Yoxlama | Giriş |
+|---|---|---|
+| Claude | `claude auth status` | `claude auth login` |
+| ChatGPT | `codex login status` | `codex login` |
+| Gemini | `~/.gemini/oauth_creds.json` var? | terminalda `gemini`, "Sign in with Google" |
+
+Girişdən sonra sehrbazda "Yenidən yoxla" basın (və ya `curl -s -X POST http://localhost:5180/api/setup/recheck`). Server yenidən başlatmaq lazım deyil.
+
+## İşçi "Cavab alınmadı" deyir, jurnalda "limit dolub" var
+
+*A character answers "no reply" and the log says the limit was reached.*
+
+Abunəliyin limiti dolub (`usage limit`, `quota`, `RESOURCE_EXHAUSTED`). Provayder 15 dəqiqəlik kənara qoyulur və iş başqa qoşulmuş abunəliyə keçir. Başqa abunəlik qoşulmayıbsa, limit yenilənənə qədər gözləyin və ya ikinci abunəliyi qoşun. Vəziyyəti sehrbazın "Abunəliklər" addımı göstərir.
+
 ## Testlər lokalda düşür
 
 *Tests fail locally.*
