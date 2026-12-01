@@ -481,3 +481,6 @@ select:focus{border-color:var(--acc)}
 .dlg .bd .mk-err{margin-top:var(--s2)}
 .dlg .bd .hint{margin-top:var(--s1)}
 .mk-retry{margin:var(--s2) var(--s2) 0}
+
+/* Telefondan (uzaqdan) idarə: ayarlar yalnız ofisin kompüterindən */
+.remote #rSetup { display: none; }

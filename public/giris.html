@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="theme-color" content="#1f5f4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Ofisə giriş</title>
+<link rel="stylesheet" href="css/tokens.css">
+<style>
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font, system-ui, sans-serif); padding: 24px; box-sizing: border-box; }
+  main { width: 100%; max-width: 360px; }
+  img { width: 56px; height: 56px; border-radius: 12px; display: block; margin-bottom: 20px; }
+  h1 { font-size: 24px; line-height: 32px; margin: 0 0 6px; }
+  p { color: var(--ink-2); margin: 0 0 24px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 8px; }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  button { width: 100%; height: 48px; margin-top: 16px; font: inherit; font-weight: 600; color: var(--acc-ink); background: var(--acc); border: 0; border-radius: 8px; cursor: pointer; }
+  button:hover { background: var(--acc-hover); }
+  button[disabled] { opacity: .6; cursor: default; }
+  #msg { min-height: 21px; margin: 12px 0 0; color: #9b2c1f; }
+  small { display: block; margin-top: 28px; color: var(--ink-3); }
+  small a { color: var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <img src="icons/icon-192.png" alt="">
+  <h1>Ofisə giriş</h1>
+  <p>Ofisi bu cihazdan idarə etmək üçün kompüterdə təyin etdiyiniz ofis şifrəsini yazın.</p>
+  <form id="f">
+    <label for="pw">Ofis şifrəsi</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit" id="go">Daxil ol</button>
+    <p id="msg" role="alert"></p>
+  </form>
+  <small>Ayarları və abunəlikləri yalnız ofisin kompüterindən dəyişmək olar. Yalnız Ulduzgram-a baxmaq üçün: <a href="/sosial.html">Ulduzgram</a>.</small>
+</main>
+<script type="module">
+const f = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go');
+f.addEventListener('submit', async e => {
+  e.preventDefault(); go.disabled = true; msg.textContent = '';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    if (r.ok) { location.replace('/'); return; }
+    const j = await r.json().catch(() => ({}));
+    msg.textContent = r.status === 429 ? 'Çox cəhd oldu. Bir az sonra yenidən yoxlayın.' : j.error || 'Giriş alınmadı';
+  } catch { msg.textContent = 'Ofisə qoşulmaq olmadı. Kompüterdə server işləyirmi?'; }
+  go.disabled = false;
+});
+</script>
+</body>
+</html>

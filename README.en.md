@@ -118,6 +118,8 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
+| `REMOTE_CONTROL` | empty | `1` opens phone control (only together with `OFFICE_PASSWORD`) |
+| `OFFICE_PASSWORD` | empty | Office password for phone control, at least 12 characters |
 | `SOCIAL_PASSWORD` | empty | Password for remote viewing of Ulduzgram; empty means remote access is closed |
 | `MOCK` | | `1` = never call Claude |
 
@@ -201,6 +203,8 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 ```
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
+
+**Phone control (off by default).** Start with `REMOTE_CONTROL=1 OFFICE_PASSWORD="$(cat ~/.marketinq-ofis-sifre)" npm start` (a separate password, at least 12 characters) and open the tunnel link on your phone. After signing in you can watch the office, chat, give tasks, run campaigns, accept or return results, hire and fire. Settings, subscription install and sign-in, the logo and Drive export stay on the office computer. The session cookie is `HttpOnly` + `SameSite=Strict`, wrong passwords are rate-limited, and cross-site requests are refused. Anyone with the link and password can spend your subscription, so share neither.
 
 ## Customize
 

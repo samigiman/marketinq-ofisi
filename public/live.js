@@ -113,7 +113,8 @@ live.init = async () => {
   paintBadge();
   try {
     const h = await fetch('/api/health', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject()));
-    live.mode = h.mode; live.detail = h.detail;
+    live.mode = h.mode; live.detail = h.detail; live.remote = !!h.remote;
+    document.documentElement.classList.toggle('remote', live.remote); // telefondan: ayarlar və Drive yalnız ofisin kompüterində
   } catch { live.mode = 'offline'; paintBadge(); return; }
   paintBadge();
   const es = new EventSource('/api/events');
@@ -177,7 +178,7 @@ const GRID = '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="n
 const driveLink = u => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '');
 function renderDrive(file) {
   const el = document.getElementById('outDrv');
-  if (!live.on || drvFile !== file) { el.hidden = true; return; }
+  if (!live.on || live.remote || drvFile !== file) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = `<span class="drv-l" id="drvL">Drive-a göndər</span><div class="drv-b" role="group" aria-labelledby="drvL">
     <button class="btn sm" type="button" data-as="doc">${icon('file', 16)}Sənəd (Doc)</button><button class="btn sm" type="button" data-as="sheet">${GRID}Cədvəl (Sheet)</button></div>

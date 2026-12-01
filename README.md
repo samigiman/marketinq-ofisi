@@ -178,6 +178,8 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
 | `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `REMOTE_CONTROL` | boş | `1` olanda telefondan idarə açılır (yalnız `OFFICE_PASSWORD` ilə birlikdə) |
+| `OFFICE_PASSWORD` | boş | Telefondan idarə üçün ofis şifrəsi, ən azı 12 simvol |
 | `SOCIAL_PASSWORD` | boş | İnternetdən Ulduzgram-a baxmaq üçün şifrə (istifadəçi `rehber`). Boşdursa uzaq giriş bağlıdır |
 | `PC_DIR` | macOS: `/Users/Shared/marketinq-ofisi/kompyuterler`, digər: `/var/tmp/marketinq-ofisi/kompyuterler` | Personajların kompüterləri |
 | `WEB` | açıq | `0`: agentlərin brauzeri söndürülür |
@@ -206,6 +208,23 @@ cloudflared tunnel --url http://localhost:5180
 Bəzi şəbəkələr cloudflared-in ilkin QUIC (UDP) protokolunu bloklayır və link `530` qaytarır. Bu halda `cloudflared tunnel --protocol http2 --url http://localhost:5180` işlədin (bax: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
 
 Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
+
+### Telefondan idarə
+
+İlkin halda bağlıdır: ofisi yalnız bu kompüterdən idarə etmək olur. Açmaq üçün ayrıca ofis şifrəsi (ən azı 12 simvol) lazımdır, Ulduzgram şifrəsindən fərqli:
+
+```bash
+openssl rand -base64 24 > ~/.marketinq-ofis-sifre   # bir dəfə
+REMOTE_CONTROL=1 OFFICE_PASSWORD="$(cat ~/.marketinq-ofis-sifre)" npm start
+cloudflared tunnel --url http://localhost:5180
+```
+
+Telefonda açılan `https://...trycloudflare.com` linkinə girin, ofis şifrəsini yazın. Brauzerin menyusundan "Əsas ekrana əlavə et" seçsəniz, ofis telefonda proqram kimi açılır. Giriş 30 gün yadda qalır.
+
+- **Telefondan olar:** baxmaq, işçilərlə danışmaq, tapşırıq və komanda işi vermək, kampaniya başlatmaq, nəticəni qəbul etmək və ya geri qaytarmaq, təkliflərə cavab vermək, işə götürmək və çıxarmaq.
+- **Yalnız ofisin kompüterindən:** ayarlar, abunəlik quraşdırmaq və giriş, loqo, Drive-a göndərmək.
+- **Qoruma:** şifrə yalnız HTTPS tunel ilə gedir; giriş kukisi `HttpOnly` və `SameSite=Strict`-dir; 5 səhv cəhddən sonra gözləmə başlayır; başqa saytdan gələn sorğu rədd olunur. Linki və şifrəni heç kimlə paylaşmayın: şifrəni bilən adam sizin abunəliyinizlə iş verə bilər.
+- **Söndürmək:** serveri `REMOTE_CONTROL` olmadan başladın. Bütün girişləri silmək üçün `outputs/sessiyalar.json` faylını silin.
 
 ### Agentlərin brauzeri və iş metodikası
 
