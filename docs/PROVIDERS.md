@@ -14,7 +14,7 @@ Quraşdırma sehrbazı (`http://localhost:5180/setup.html`, ilk açılışda öz
 
 ## Bölgü və ehtiyat keçid
 
-- **Avtomatik:** girişli abunəliklər arasında işçilər bərabər paylanır (ayarlardakı sıra ilə). İşçinin provayderini sehrbazın "Komanda" addımında əl ilə də seçə bilərsiniz.
+- **Avtomatik (ilkin, "üstünlük sırası"):** hamı siyahıdakı birinci girişli abunəlikdə işləyir (ilkin sıra Claude, ChatGPT, Gemini), qalanları ehtiyatdır. Sehrbazda "Bərabər bölgü" seçilsə, işdə olan işçilər qoşulu abunəliklər arasında bərabər bölünür. İşçinin provayderini sehrbazın "Komanda" addımında əl ilə də seçə bilərsiniz.
 - **Ehtiyat:** provayderin limiti dolsa (`usage limit`, `quota`, `429`, `RESOURCE_EXHAUSTED`), həmin provayder 15 dəqiqəlik kənara qoyulur və iş növbəti girişli provayderdə davam edir. Giriş itsə (`not logged in`, `401`, Gemini-də çıxış kodu `41`), 5 dəqiqəlik kənara qoyulur və status yenilənir.
 - Claude-dakı işçinin limiti dolsa, işi başqa provayderdə **mətn rejimində** davam edir. Bu barədə kompüterinin jurnalına qeyd yazılır.
 - `AI_PROVIDERS=claude,codex`: yalnız siyahıdakı provayderlərə icazə (ilkin hamısı). Sehrbazda provayderi söndürmək də olar.

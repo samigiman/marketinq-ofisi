@@ -110,8 +110,17 @@ test('provayderlər: iki abunəlik qoşulanda işçilər bölünür, əl ilə se
     assert.match(h.detail, /Claude/); assert.match(h.detail, /ChatGPT/);
     const v = await fetch(s.base + '/api/setup').then(r => r.json());
     assert.equal(v.needsSetup, true, 'ilk açılış: sehrbaz lazımdır');
-    const runsOn = new Set(v.team.map(t => t.runsOn));
-    assert.ok(runsOn.has('claude') && runsOn.has('codex'), 'avtomatik bölgü hər iki abunəliyi işlədir: ' + [...runsOn]);
+    assert.ok(v.team.every(t => t.runsOn === 'claude'), 'ilkin qayda: hamı birinci abunəlikdə (Claude), ChatGPT ehtiyatdır');
+    // bərabər bölgü seçiləndə işdə olan 6 nəfər 3/3 bölünür
+    const sp = await (await post(s.base, '/api/setup', { providers: { strategy: 'spread' } })).json();
+    const hired = sp.team.filter(t => t.hired);
+    assert.equal(hired.filter(t => t.runsOn === 'claude').length, hired.length / 2);
+    assert.equal(hired.filter(t => t.runsOn === 'codex').length, hired.length / 2);
+    assert.equal(sp.config.providers.strategy, 'spread');
+    // sıra dəyişəndə üstünlük də dəyişir
+    const pr = await (await post(s.base, '/api/setup', { providers: { order: ['codex', 'claude'] } })).json();
+    assert.ok(pr.team.every(t => t.runsOn === 'codex'), 'sıradakı birinci: ChatGPT');
+    assert.equal(pr.config.providers.strategy, 'priority', 'ilkin qayda');
     const codexInfo = v.providers.find(p => p.id === 'codex');
     assert.equal(codexInfo.loggedIn, true); assert.equal(codexInfo.mode, 'text'); assert.equal(codexInfo.login, 'codex login');
     assert.equal(v.providers.find(p => p.id === 'gemini').disabled, true, 'AI_PROVIDERS siyahısında olmayan söndürülüb');

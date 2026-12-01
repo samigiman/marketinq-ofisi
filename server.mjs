@@ -332,7 +332,9 @@ function mockText(agent, task) {
 }
 
 // Claude-u bir dəfə çağırır; onDelta(acc) axın zamanı çağırılır. Tam mətni qaytarır.
-// Hər işçinin provayder sırası: əl ilə seçilmişsə o, yoxsa avtomatik (qoşulan abunəliklər arasında bərabər paylanır).
+// Hər işçinin provayder sırası: əl ilə seçilmişsə o. Avtomatik iki qaydadan biri ilə:
+//  - priority (ilkin): hamı siyahıdakı birinci girişli abunəlikdə işləyir (ilkin sıra Claude, ChatGPT, Gemini), qalanları ehtiyatdır;
+//  - spread: işdə olan işçilər qoşulu abunəliklər arasında bərabər bölünür.
 // Sıradakı birincidə limit dolsa və ya giriş itsə, növbətiyə keçilir.
 function providerOrder(agentId) {
   const cfg = setup?.providers || {};
@@ -342,7 +344,12 @@ function providerOrder(agentId) {
   if (!avail.length) return [];
   const fixed = cfg.assign?.[agentId];
   let first = fixed && avail.includes(fixed) ? fixed : null;
-  if (!first) { const i = Math.max(0, TEAM.findIndex(t => t.id === agentId)); first = avail[i % avail.length]; }
+  if (!first && cfg.strategy === 'spread') {
+    // işdə olanlar arasında bərabər: sıra işə götürülmə ardıcıllığıdır; işdə olmayanlar onlardan sonra
+    const pool = [...staff.hired, ...TEAM.map(t => t.id).filter(id => !staff.hired.includes(id))];
+    first = avail[Math.max(0, pool.indexOf(agentId)) % avail.length];
+  }
+  if (!first) first = avail[0];
   return [first, ...avail.filter(p => p !== first)];
 }
 const modelFor = (id, requested) => setup?.providers?.models?.[id] || (id === 'claude' ? requested : undefined);

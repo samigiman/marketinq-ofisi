@@ -96,6 +96,7 @@ export function validateSetup(input, team) {
   out.providers.order = (Array.isArray(p.order) ? p.order : PROVIDERS).filter((x, i, a) => PROVIDERS.includes(x) && a.indexOf(x) === i);
   for (const pr of PROVIDERS) if (!out.providers.order.includes(pr)) out.providers.order.push(pr);
   out.providers.disabled = (Array.isArray(p.disabled) ? p.disabled : []).filter(x => PROVIDERS.includes(x));
+  out.providers.strategy = p.strategy === 'spread' ? 'spread' : 'priority';
   out.done = input?.done !== false;
   return { ok: !errors.length, errors, config: out };
 }

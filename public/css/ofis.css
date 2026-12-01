@@ -518,3 +518,12 @@ select:focus{border-color:var(--acc)}
 #setupNote .iconbtn:hover{background:rgba(255,255,255,.12)}
 .p-runs{margin:0 16px var(--s2);font-size:var(--fs-1);color:var(--ink-2)}
 .p-runs:empty{display:none}
+
+/* sehrbaz: avtomatik bölgü qaydası */
+.su-strats{border:0;padding:0;margin:0 0 var(--s4);display:grid;gap:var(--s2)}
+.su-strat{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised);cursor:pointer;min-height:var(--hit)}
+.su-strat input{margin-top:3px;accent-color:var(--acc)}
+.su-strat>span{display:grid;gap:2px}
+.su-strat:has(input:checked){border-color:var(--acc)}
+.su-strat:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

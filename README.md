@@ -228,8 +228,8 @@ Tapşırıq formasında "Ortaq qovluqdan material götür" işarələnəndə, ag
 | ChatGPT (Codex CLI) | Mətn rejimi: söhbət və tapşırıq mətn kimi, alət yoxdur |
 | Gemini (Gemini CLI) | Mətn rejimi |
 
-- Bir neçə abunəlik qoşulanda işçilər onlar arasında avtomatik bölünür, istənilən işçini əl ilə istənilən abunəliyə vermək olar.
-- Abunəliyin limiti dolanda iş avtomatik olaraq növbəti qoşulmuş abunəlikdə davam edir (15 dəqiqə sonra yenə yoxlanır).
+- İlkin qayda "üstünlük sırası"dır: hamı siyahıdakı birinci qoşulu abunəlikdə işləyir (ilkin Claude, tam kompüterlə), qalanları ehtiyatdır. Sehrbazda "Bərabər bölgü" seçmək və istənilən işçini əl ilə istənilən abunəliyə vermək olar.
+- Abunəliyin limiti dolanda iş avtomatik olaraq növbəti qoşulmuş abunəlikdə davam edir (15 dəqiqə sonra birinci yenə yoxlanır).
 - Server açar və şifrə saxlamır: giriş hər CLI-nin öz əmri ilə olur.
 - Codex və Gemini-nin sandbox-u Claude qədər sıx olmadığından onlara alət verilmir. Model alət işlətməyə cəhd etsə proses dayandırılır. Təfərrüat: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
