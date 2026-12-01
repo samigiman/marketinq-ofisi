@@ -30,6 +30,7 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 - **Assign tasks:** the **Tapşırıq** (Task) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble and a result link appears when it's done. Under each result you can **accept** it or send it back with a note (**Yenidən et**); the character remembers the verdict and redoes the work.
 - **Run a campaign:** type a name and 13 people work in sequence: brief, insight, concept, slogans, key visual, adaptations, animation, jingle, captions, content plan, Meta Ads, Google Ads, report.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
+- **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
 - **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows what is running, queue state, today's cost against the limits, recent errors and an event log.
 - **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
@@ -85,9 +86,15 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `MAX_PARALLEL` | `3` | Concurrent Claude processes |
 | `COST_DAILY_USD` | `10` | Daily budget for work calls; `0` or `off` disables the limit |
 | `SOCIAL_BUDGET_USD` | `1` | Daily budget for Ulduzgram posts the characters write on their own |
+| `INITIATIVE` | on | `0` stops staff from writing the boss suggestions on their own |
+| `INITIATIVE_MS` | `14400000` | Time between suggestion attempts, ms (4 hours) |
+| `INITIATIVE_MAX_PER_DAY` | `3` | Suggestions per day at most, one per person |
+| `REFLECT_THRESHOLD` | `40` | Accumulated importance that triggers a reflection note |
+| `CONSOLIDATE_MIN_AGE_DAYS` / `CONSOLIDATE_KEEP_RECENT` / `CONSOLIDATE_FIRST_MS` | `14` / `60` / `600000` | Consolidation: age in days, newest work memories left alone per person, delay after start (ms) |
 | `QUEUE_MAX` | `40` | Waiting calls allowed before new work gets `429` |
 | `MEMORY_DIR` / `OUT_DIR` | `./yaddas` / `./outputs` | Where memories and results live |
 | `MEMORY_RUFLO` | on | `0` = local JSONL memory only |
+| `BACKFILL_MS` | `600000` | How often memories that missed Ruflo (model still downloading, Ruflo errors) are copied in later, ms |
 | `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
@@ -171,7 +178,7 @@ To view it from your phone or over the internet (Ulduzgram only; office control 
 ```bash
 openssl rand -base64 33 > ~/.marketinq-sosial-sifre   # once; never paste the password into a file
 SOCIAL_PASSWORD="$(cat ~/.marketinq-sosial-sifre)" npm start
-cloudflared tunnel --url http://localhost:5180
+cloudflared tunnel --url http://localhost:5180        # if the link returns 530, add: --protocol http2
 ```
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.

@@ -99,6 +99,7 @@ export const CHAPTERS = [
       <li>Dashboard rəqəmləri hələlik nümunədir; real reklam datası qoşulmayıb.</li>
       <li>Personajlar rəqəm uydurmamağa çalışır, data yoxdursa bunu deyirlər. Yenə də nəticələri yoxlayın.</li>
       <li><b>Komanda Mərkəzi:</b> yuxarı sağdakı sayğac düyməsi və ya Ofis panelindəki <b>Mərkəz</b> düyməsi. Orada indi kimin nə etdiyi, bu günkü xərc, son xətalar və son hadisələr görünür. Xərc yalnız canlı rejimdə qeyd olunur. Gündəlik limitlər server işə düşəndə təyin olunur: iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> (0 limiti söndürür). İş limiti dolanda yeni tapşırıq, komanda işi, kampaniya və söhbət qəbul olunmur, Mərkəz bunu açıq göstərir.</li>
+      <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
       <li>Canlı rejim sizin Claude hesabınızdan istifadə edir. Bir kampaniya ${PIPE.length} çağırışdır.</li>
       <li><code>company.md</code> faylına şirkət məlumatını yazsanız, bütün komanda onu bilər.</li>
     </ul>

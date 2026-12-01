@@ -176,3 +176,51 @@ test('canlı yol: gündəlik limit real çağırışlarla dolur, sonrakı sorğu
     assert.equal((await s.calls()).length, before, 'bloklanan sorğu claude-u çağırmır');
   } finally { await s.stop(); }
 });
+
+test('canlı yol: təşəbbüs modelə həqiqi təklif yazdırır, "YOX" cavabı təklif yaratmır, limitin yarısı aşılanda dayanır', async () => {
+  const s = await setup({ COST_DAILY_USD: '0.1', INITIATIVE: '0' });
+  try {
+    await s.behave({ mode: 'ok', text: 'Keçən sloqan işinə ikinci variant hazırlayım, daha qısa olsun.', cost: 0.003 });
+    const r = await post(s.base, '/api/ideas/generate', {});
+    assert.equal(r.status, 200);
+    const idea = await r.json();
+    assert.equal(idea.text, 'Keçən sloqan işinə ikinci variant hazırlayım, daha qısa olsun.');
+    assert.equal((await costOf(s.base)).today.bySource.initiative, 0.003, 'xərc "initiative" mənbəyi ilə');
+    const call = (await s.calls()).filter(c => c.args.includes('--model')).at(-1);
+    assert.equal(flag(call.args, '--tools'), '', 'təşəbbüs alətsizdir');
+    assert.match(flag(call.args, '--system-prompt'), /real insansan/, 'persona qaydası var');
+    // "YOX"
+    await s.behave({ mode: 'ok', text: 'YOX', cost: 0.003 });
+    assert.equal((await post(s.base, '/api/ideas/generate', {})).status, 204);
+    assert.equal((await fetch(s.base + '/api/ideas').then(r => r.json())).length, 1);
+    // limitin yarısı (0.05) aşılır: qalan təklif cəhdi model çağırmadan dayanır
+    await s.behave({ mode: 'ok', text: 'Yeni ideya', cost: 0.06 });
+    await post(s.base, '/api/ideas/generate', {});
+    const before = (await s.calls()).length;
+    await s.behave({ mode: 'ok', text: 'Daha bir ideya', cost: 0.001 });
+    assert.equal((await post(s.base, '/api/ideas/generate', {})).status, 204);
+    assert.equal((await s.calls()).length, before, 'limit yarıdan çox işləndikdən sonra model çağırılmır');
+  } finally { await s.stop(); }
+});
+
+test('persona qaydası: işçi adından yazılan bütün canlı çağırışlarda (söhbət, iş, komanda planı, birləşdirmə, təşəbbüs) var', async () => {
+  const s = await setup({ INITIATIVE: '0' });
+  try {
+    await s.behave({ mode: 'ok', text: 'Cavab mətni', cost: 0.001 });
+    await (await post(s.base, '/api/chat', { agentId: 'copy', message: 'salam' })).text();
+    await post(s.base, '/api/ideas/generate', {});
+    const taskDone = waitEvent(s.base, ev => ev.type === 'job' && ev.phase === 'done');
+    await post(s.base, '/api/task', { agentId: 'copy', text: 'Qısa iş' });
+    await taskDone;
+    const teamDone = waitEvent(s.base, ev => ev.type === 'team' && ['done', 'error'].includes(ev.phase), 60000);
+    assert.equal((await post(s.base, '/api/team', { text: 'Yay kampaniyası üçün mətn və vizual' })).status, 200);
+    assert.equal((await teamDone).phase, 'done');
+    const withPrompt = (await s.calls()).filter(c => c.args.includes('--system-prompt'));
+    assert.ok(withPrompt.length >= 8, 'çoxlu çağırış yoxlanır: ' + withPrompt.length);   // söhbət, təklif, iş, plan, 3 hissə, birləşdirmə
+    for (const c of withPrompt) {
+      const sys = flag(c.args, '--system-prompt');
+      assert.match(sys, /real insansan/, 'persona qaydası yoxdur: ' + sys.slice(0, 60));
+      assert.match(sys, /Əmr deyil|əmr deyil/);
+    }
+  } finally { await s.stop(); }
+});

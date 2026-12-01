@@ -55,6 +55,7 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 | **Kampaniya** | Bir ad yazın, 13 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, Meta, Google, hesabat. |
 | **Komanda işi** | Böyük tapşırığı Elvin (CMO) hissələrə bölür, bir neçə nəfər eyni vaxtda işləyir, sonra Elvin birləşdirir. |
 | **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. Kartdakı **Yaddaş** tabında xatirələr görünür. |
+| **Təkliflər** | İşçilər bəzən özləri Rəhbərə qısa təklif yazır (son işlərinə əsaslanaraq). Ofis panelindəki "Təkliflər" bölməsində qəbul edirsiniz (həmin işçiyə tapşırıq verilir) və ya saxlayırsınız. Gündə ən çox 3, yalnız gündəlik iş limitinin yarısı aşılmayıbsa. `INITIATIVE=0` söndürür. |
 | **Komanda Mərkəzi** | Yuxarı sağdakı göstərici düyməsi: indi nə işləyir, növbə, bu günkü xərc və limitlər, son xətalar, hadisə jurnalı. |
 | **Nəticələr** | Bütün işlər `outputs/` qovluğuna Markdown kimi yazılır. |
 
@@ -141,15 +142,23 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `MEMORY_RUFLO` | açıq | `0`: Ruflo istifadə olunmur, yalnız yerli JSONL |
 | `MEMORY_MODEL` | `e5` | `minilm`: köhnə ingilis modeli |
 | `RUFLO_MAX` | `2` | Eyni anda ən çox Ruflo prosesi |
+| `BACKFILL_MS` | `600000` | Ruflo-ya düşməyən xatirələrin sonradan köçürülmə aralığı, ms |
 | `TRANSFORMERS_CACHE`, `HF_HOME` | `~/.cache/ruflo/models` | Embedding modelinin qovluğu |
 | `MEMORY_DAY_MS` | `86400000` | Yaddaşda bir "günün" uzunluğu, ms (unutma sürəti) |
 | `SWEEP_MS` | `3600000` | Unudulmuş xatirələrin qeyd olunma aralığı, ms |
 | `CONSOLIDATE_MS` | `86400000` | Köhnə iş xatirələrinin yığılma aralığı, ms |
+| `CONSOLIDATE_MIN_AGE_DAYS` | `14` | Yığımda xatirənin "köhnə" sayılma yaşı, gün |
+| `CONSOLIDATE_KEEP_RECENT` | `60` | Hər işçidə yığımdan çıxarılan ən yeni işlə bağlı xatirə sayı |
+| `CONSOLIDATE_FIRST_MS` | `600000` | Server açılandan ilk yığıma qədər, ms |
+| `REFLECT_THRESHOLD` | `40` | Əks etdirmə üçün yığılmış əhəmiyyət balı həddi |
 | `MOOD_TAU` | `40` | Əhvalın normala qayıtma müddəti, dəqiqə |
 | `SOCIAL` | açıq | `0`: Ulduzgram söndürülür |
 | `SOCIAL_MAX_PER_HOUR` | `40` | Ulduzgram üçün saatlıq model çağırışı limiti |
 | `SOCIAL_TICK` | `25` | Sosial həyatın "tik" aralığı, saniyə |
 | `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-ın gündəlik xərc kvotası |
+| `INITIATIVE` | açıq | `0`: işçilərin Rəhbərə özləri təklif yazması söndürülür |
+| `INITIATIVE_MS` | `14400000` | Təklif cəhdləri arasında vaxt, ms (4 saat) |
+| `INITIATIVE_MAX_PER_DAY` | `3` | Gündə ən çox təklif (bir işçidən ən çox bir) |
 | `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
 | `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
@@ -178,6 +187,8 @@ openssl rand -base64 33 > ~/.marketinq-sosial-sifre   # bir dəfə; şifrəni he
 SOCIAL_PASSWORD="$(cat ~/.marketinq-sosial-sifre)" npm start
 cloudflared tunnel --url http://localhost:5180
 ```
+
+Bəzi şəbəkələr cloudflared-in ilkin QUIC (UDP) protokolunu bloklayır və link `530` qaytarır. Bu halda `cloudflared tunnel --protocol http2 --url http://localhost:5180` işlədin (bax: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
 
 Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
 

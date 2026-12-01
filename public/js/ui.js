@@ -4,13 +4,13 @@ import { STAGE } from './office.js';
 import { AGENTS, STATUS, byId, setSelectedAgent } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
-import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd } from './util.js';
+import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
 import { DEPTS, PERSONAS, PIPE, WORLD } from '../team.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 
 const $ = id => document.getElementById(id);
-const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət']];
+const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['idea', 'Təklif']];
 const mobile = () => matchMedia('(max-width:900px)').matches;
 
 /* ---------------- lent və bildiriş ---------------- */
@@ -123,6 +123,8 @@ async function fire(a) {
 const right = $('right');
 export let selected = null;
 let follow = false, curTab = 'chat';
+let ideaList = [], ideaLoaded = false; // Təkliflər bölməsi (aşağıda)
+const ideaBusy = new Set();
 const teamsView = new Map(); // komanda işləri (renderOffice ilk yüklənmədə də istifadə edir)
 const selRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 40), new THREE.MeshBasicMaterial({ color: '#1f5f4a', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
 selRing.rotation.x = -PI / 2; selRing.visible = false; scene.add(selRing);
@@ -130,13 +132,13 @@ export const followState = () => follow;
 export const stopFollow = () => { follow = false; };
 
 function renderOffice() {
-  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="campSec"></section>
+  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Ofis jurnalı</h3><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
     <section class="sec"><h3 class="lab">Ortaq yaddaş</h3><p class="hint" style="margin:0 0 8px">Ofisdə hamının bildiyi: sizin iradlarınız heç vaxt unudulmur, ofis xəbərləri isə zamanla solur.</p><div class="feed" id="sharedList"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section></div>`;
-  loadBook(); loadShared(); renderTeams(); loadTrail();
+  loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
   $('rX').onclick = () => setRight(false);
   $('rCenter').onclick = e => openCenter(e.currentTarget);
   renderCampaign();
@@ -527,16 +529,21 @@ function evPhrase(e) {
   };
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
   if (e.type === 'chat') return 'sizdən mesaj aldı';
+  if (e.type === 'idea') return 'Rəhbərə təklif yazdı';
   return M[e.type]?.[e.phase] || [e.type, e.phase].filter(Boolean).join(' ');
 }
+// Təklif cavabları cümlənin əvvəlində "Rəhbər" ilə başlayır: "Rəhbər Leylanın təklifini qəbul etdi".
+const evWho = e => e.type === 'idea' && (e.phase === 'accepted' || e.phase === 'dismissed')
+  ? `Rəhbər <b>${esc(nameCase(nameOf(e.agentId), 'gen'))}</b> təklifini ${e.phase === 'accepted' ? 'qəbul etdi' : 'saxladı'}`
+  : `<b>${esc(nameOf(e.agentId) || WHO[e.type] || 'Ofis')}</b> ${esc(evPhrase(e))}`;
 const evRow = e => `<li class="cc-ev${e.error ? ' bad' : ''}"><time datetime="${new Date(e.t).toISOString()}">${hm(e.t)}</time>
-  <span class="cc-b"><b>${esc(nameOf(e.agentId) || WHO[e.type] || 'Ofis')}</b> ${esc(evPhrase(e))}${e.text ? ` <span class="muted">“${esc(e.text)}”</span>` : ''}${e.error ? ` <span class="cc-errtx">${esc(e.error)}</span>` : ''}</span>
+  <span class="cc-b">${evWho(e)}${e.text ? ` <span class="muted">“${esc(e.text)}”</span>` : ''}${e.error ? ` <span class="cc-errtx">${esc(e.error)}</span>` : ''}</span>
   ${e.file ? fileLink(e.file, e.text || 'Nəticə', 'bax') : ''}</li>`;
 
 function ccNow(c) {
   const q = c.queue || {}, qs = (x, name) => `<div class="cc-stat"><span class="small muted">${name}</span><b>${x.running} işləyir</b><span class="small muted">${x.waiting} gözləyir${x.max ? ` · eyni anda ən çox ${x.max}` : ''}</span></div>`;
-  const run = c.running || [], tm = c.teams || [];
-  $('ccNow').innerHTML = `<div class="cc-stats">${qs(q.work || { running: 0, waiting: 0 }, 'İş növbəsi')}${qs(q.social || { running: 0, waiting: 0 }, 'Sosial növbə')}
+  const run = c.running || [], tm = c.teams || [], ni = +c.ideas || 0;
+  $('ccNow').innerHTML = `${ni ? `<p class="cc-ideas"><span><b>${ni}</b> cavabsız təklif</span><button class="btn sm" type="button" data-ideas>Təkliflərə bax</button></p>` : ''}<div class="cc-stats">${qs(q.work || { running: 0, waiting: 0 }, 'İş növbəsi')}${qs(q.social || { running: 0, waiting: 0 }, 'Sosial növbə')}
       <div class="cc-stat"><span class="small muted">Heyət</span><b>${c.staff.busy} məşğul</b><span class="small muted">${c.staff.hired} nəfərdən</span></div></div>
     ${run.length ? `<ul class="cc-list">${run.map(j => `<li><span class="cc-b"><b>${esc(nameOf(j.agentId))}</b> <span class="muted">${esc(j.text)}</span></span>${j.since ? `<span class="mono small" data-since="${j.since}">${dur(Date.now() - j.since)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="empty cc-gap">Hazırda işləyən tapşırıq yoxdur.</p>'}
     ${tm.map(t => `<div class="cc-team"><div class="cc-th"><b>${esc(t.text)}</b><span class="chip">${TST[t.status] || esc(t.status)}</span></div>
@@ -599,13 +606,14 @@ function openCenter(opener = document.activeElement) {
 }
 $('ccDlg').addEventListener('dlgclose', () => { clearInterval(ccPoll); clearInterval(ccTick); clearTimeout(ccSoonT); ccSeq++; });
 $('ccRef').onclick = () => ccLoad();
+$('ccNow').addEventListener('click', e => { if (e.target.closest('[data-ideas]')) showIdeas(); });
 $('ccDlg').querySelectorAll('[data-cct]').forEach(b => (b.onclick = () => {
   ccType = b.dataset.cct;
   $('ccDlg').querySelectorAll('[data-cct]').forEach(x => x.setAttribute('aria-pressed', x === b));
   ccLoad();
 }));
 $('btnCenter').onclick = e => openCenter(e.currentTarget);
-for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
+for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
 $('btnBook').onclick = e => openBook('xos', e.currentTarget);
 $('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
 $('btnNames').onclick = e => { const off = document.body.classList.toggle('hide-names'); e.currentTarget.classList.toggle('on', !off); e.currentTarget.setAttribute('aria-pressed', !off); };
@@ -670,8 +678,84 @@ async function renderTeams() {
       ${t.file ? `<p style="margin:8px 0 0"><button class="btn sm primary" type="button" data-file="${esc(t.file)}" data-title="${esc(t.text)}">Yekun nəticə</button></p>` : t.error ? `<p class="small muted">${esc(t.error)}</p>` : ''}
     </div>`).join('');
 }
+/* ---------------- Təkliflər: işçilərin özbaşına yazdığı qısa təkliflər ----------------
+   Siyahı serverdən gəlir (GET /api/ideas?status=new). Qəbul et iş verir (adi 'job' axını), Saxla indilik kənara qoyur. */
+function paintIdeaBadges() {
+  const n = ideaList.length;
+  for (const [id, base] of [['btnCenter', 'Komanda Mərkəzi'], ['dLog', 'Jurnal və iş izi']]) {
+    const b = $(id); if (!b) continue;
+    let nb = b.querySelector('.nbadge');
+    if (!n) { nb?.remove(); b.removeAttribute('aria-label'); if (id === 'btnCenter') b.setAttribute('aria-label', base); continue; }
+    if (!nb) { nb = document.createElement('span'); nb.className = 'nbadge'; nb.setAttribute('aria-hidden', 'true'); b.appendChild(nb); }
+    nb.textContent = n > 9 ? '9+' : n;
+    b.setAttribute('aria-label', `${base}, ${n} cavabsız təklif`);
+  }
+}
+function renderIdeas() {
+  const el = $('ideaSec'); if (!el) return;
+  // SSE yeniləməsi siyahını yenidən çəkəndə klaviatura fokusu itməsin
+  const ae = document.activeElement, keep = ae && el.contains(ae) ? { id: ae.closest('.idea')?.dataset.id, v: ae.dataset.v, who: ae.dataset.who, h: ae.id === 'ideaH' } : null;
+  paintIdeas(el);
+  if (!keep) return;
+  const li = keep.id ? el.querySelector(`.idea[data-id="${CSS.escape(keep.id)}"]`) : null;
+  (li?.querySelector(keep.v ? `[data-v="${keep.v}"]` : '[data-who]') || (keep.h ? $('ideaH') : null))?.focus({ preventScroll: true });
+}
+function paintIdeas(el) {
+  const head = `<h3 class="lab" id="ideaH" tabindex="-1">Təkliflər${ideaList.length ? ` <span class="idea-n">${ideaList.length}</span>` : ''}</h3>`;
+  if (!live.on) { el.innerHTML = head + '<p class="empty">Server işləyəndə görünür.</p>'; return; }
+  if (!ideaLoaded) { el.innerHTML = head + '<p class="empty">Yüklənir…</p>'; return; }
+  if (!ideaList.length) { el.innerHTML = head + '<p class="empty">Hələ təklif yoxdur. İşçilər bəzən özləri yazır.</p>'; return; }
+  el.innerHTML = head + `<ul class="ideas">${ideaList.map(i => {
+    const a = byId(i.agentId), name = a?.def.name || i.agentId, busy = ideaBusy.has(i.id);
+    return `<li class="idea" data-id="${esc(i.id)}"><div class="idea-h">${a ? `<button type="button" class="idea-who" data-who="${esc(i.agentId)}" title="Seç: ${esc(name)}">${esc(name)}</button>` : `<b>${esc(name)}</b>`}${a ? `<span class="chip">${esc(a.def.role)}</span>` : ''}<time class="small muted" datetime="${new Date(i.t).toISOString()}">${ago(i.t)}</time></div>
+      <p class="idea-t">${esc(i.text)}</p>${i.basis ? `<p class="idea-b small muted">Əsas: ${esc(i.basis)}</p>` : ''}
+      <div class="idea-a"><button type="button" class="btn primary" data-v="accept" aria-label="Qəbul et: ${esc(name)} təklifi"${busy ? ' disabled' : ''}>Qəbul et</button><button type="button" class="btn" data-v="dismiss" aria-label="Saxla: ${esc(name)} təklifi"${busy ? ' disabled' : ''}>Saxla</button></div></li>`;
+  }).join('')}</ul>`;
+}
+async function loadIdeas() {
+  if (!live.on) return;
+  try { ideaList = await live.ideas('new'); ideaLoaded = true; } catch { if (!ideaLoaded) { ideaLoaded = true; ideaList = []; } }
+  paintIdeaBadges(); renderIdeas();
+}
+async function resolveIdea(id, verdict) {
+  const idea = ideaList.find(i => i.id === id); if (!idea || ideaBusy.has(id)) return;
+  const name = byId(idea.agentId)?.def.name || idea.agentId;
+  ideaBusy.add(id); renderIdeas();
+  const idx = ideaList.indexOf(idea);
+  const drop = () => { ideaList = ideaList.filter(i => i.id !== id); };
+  let msg = '';
+  try {
+    await live.resolveIdea(id, verdict);
+    drop(); msg = verdict === 'accept' ? `${nameCase(name, 'dat')} iş verildi` : 'Təklif saxlanıldı';
+    if (verdict === 'accept') log(byId(idea.agentId), `təklifi qəbul olundu: “${esc(idea.text)}”`);
+  } catch (e) {
+    if (e.status === 409 || e.status === 404) { drop(); msg = e.message; } // başqa yerdən cavab verilib və ya silinib
+    else msg = e.message || 'Alınmadı'; // 429 (limit) və s.: təklif siyahıda qalır
+  }
+  ideaBusy.delete(id);
+  paintIdeaBadges(); renderIdeas(); toast(msg); announce(msg);
+  const next = $('ideaSec')?.querySelectorAll('.idea')[Math.min(idx, ideaList.length - 1)];
+  (ideaList.some(i => i.id === id) ? $('ideaSec')?.querySelector(`.idea[data-id="${CSS.escape(id)}"] [data-v="accept"]`) : next?.querySelector('[data-v="accept"]') || $('ideaH'))?.focus();
+}
+$('right').addEventListener('click', e => {
+  const sec = e.target.closest('#ideaSec'); if (!sec) return;
+  const who = e.target.closest('[data-who]'); if (who) { const a = byId(who.dataset.who); if (a) { select(a, true); if (mobile()) setLeft(false); } return; }
+  const b = e.target.closest('[data-v]'); if (b) resolveIdea(b.closest('.idea').dataset.id, b.dataset.v);
+});
+// Mərkəzdən: dialoqu bağla, ofis panelini aç, Təkliflər bölməsinə get.
+function showIdeas() {
+  // dialoq bağlananda fokus açana qayıdır; bölməyə fokusu ondan sonra veririk
+  $('ccDlg').addEventListener('dlgclose', () => setTimeout(() => { $('ideaSec')?.scrollIntoView({ block: 'start' }); $('ideaH')?.focus({ preventScroll: true }); }, 0), { once: true });
+  closeDlg(); if (selected) select(null); setRight(true);
+}
+live.sub('idea', ev => {
+  if (ev.phase === 'new') {
+    const a = byId(ev.agentId); if (a) { toast(`${a.def.name} sizə təklif yazdı`); log(a, 'sizə təklif yazdı'); }
+  }
+  loadIdeas();
+});
 // Serverə qoşulanda (və yenidən qoşulanda) ofis panelinin server bölmələri təzələnir.
-live.sub('hello', () => { if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
+live.sub('hello', () => { loadIdeas(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
 live.sub('team', ev => {
   if (ev.phase === 'done') trailSoon();
   const t = teamsView.get(ev.teamId) || { id: ev.teamId, text: ev.text, lead: ev.lead, status: 'planning', parts: [], at: Date.now() };

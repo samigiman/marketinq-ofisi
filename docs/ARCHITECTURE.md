@@ -25,6 +25,7 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `memory.mjs` | Ruflo yaddaşı (store, search) + JSONL ehtiyat, yazma qərarı, əks etdirmə, yığım |
 | `forget.mjs` | Unutma əyrisi, xatirənin sinfi və əhəmiyyəti, oxşarlıq (Jaccard) |
 | `cost.mjs` | Hər Claude çağırışının qiymətini `xerc.jsonl`-a yazır, gündəlik limiti yoxlayır |
+| `initiative.mjs` | İşçinin Rəhbərə yazdığı təkliflər: saxlama, gündəlik və işçi başına limit, cavabsız təklif tavanı (`outputs/teklifler.jsonl`) |
 | `proc.mjs` | Uşaq proseslər (`claude`, `ruflo`) izlənir; söndürmədə `SIGTERM`, 5 saniyədən sonra `SIGKILL` |
 | `pc.mjs` | Personajların kompüterləri və sandbox (aşağıda) |
 | `social.mjs` | Ulduzgram və Ulduz Chat |
@@ -50,6 +51,9 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `/api/cost` | GET | bu gün və son 14 gün üzrə xərc (mənbə, işçi), limitlər, növbə |
 | `/api/center` | GET | Komanda Mərkəzi: gedən işlər və komanda işləri, son xətalar, xərc, növbələr, heyət |
 | `/api/log?since=&limit=&type=` | GET | hadisə jurnalı (yaddaşdakı son 1000 hadisə, `limit` ≤ 500) |
+| `/api/ideas?status=` | GET | işçilərin yazdığı təkliflər (`new`, `accepted`, `dismissed`), yeniləri əvvəldə |
+| `/api/ideas/resolve` | POST | `{id, verdict: accept\|dismiss}`: qəbulda həmin işçiyə tapşırıq verilir (`409` artıq cavab verilibdirsə, `429` limit) |
+| `/api/ideas/generate` | POST | sınaq üçün: dərhal bir təklif yazdırır (demo rejimdə şablon, canlıda model); `204` limit və ya təklif yoxdursa |
 | `/api/events` | GET (SSE) | tapşırıq və kampaniya hadisələri: `start`, `delta`, `done`, `error`, `step-*` |
 | `/api/chat` | POST | `{agentId, message, history, activity}` → mətn axını (chunked) |
 | `/api/task` | POST | `{agentId, text}` → `{jobId}`; nəticə SSE ilə gəlir |
@@ -94,6 +98,8 @@ claude -p "<prompt>" --output-format stream-json --verbose --include-partial-mes
 İki ayrı növbə var (`server.mjs`, `pools`): iş növbəsi (`MAX_PARALLEL`, ilkin 3) və Ulduzgram növbəsi (1). Sosial çağırışlar real işləri gözlətmir. Hər çağırış növbəyə girməzdən əvvəl `admission()`-dan keçir: gündəlik kvota dolubsa və ya gözləyən çağırış sayı `QUEUE_MAX`-dan (ilkin 40) çoxdursa `429` atılır. `POST /api/task`, `/api/team`, `/api/campaign` və `/api/chat` bunu dərhal yoxlayır.
 
 `cost.mjs` hər çağırışın nəticə hadisəsindəki `total_cost_usd` və `usage` sahələrini `outputs/xerc.jsonl`-a yazır (bir sətir bir çağırış; mənbə: `chat`, `task`, `plan`, `docs`, `memory`, `social`). İki kvota var: `COST_DAILY_USD` (`social` xaricindəki hər şey) və `SOCIAL_BUDGET_USD`. Qiymət gəlməyən çağırış "naməlum" sayılır.
+
+**Təşəbbüs.** `server.mjs`-dəki `proposeIdea` hər `INITIATIVE_MS`-dən bir (ilkin 4 saat, açılışdan 20 dəqiqə sonra ilk cəhd) boş işçilərdən birini seçir və ucuz modelə onun son işlərinə və xatirələrinə əsaslanan qısa təklif yazdırır. Cavab `YOX`-dursa təklif yazılmır. Yalnız canlı rejimdə, gündəlik iş limitinin yarısı aşılmayıbsa və `initiative.mjs`-in limitləri imkan verirsə işləyir. Rəhbər `POST /api/ideas/resolve` ilə qəbul edir (həmin işçiyə adi tapşırıq verilir, əhvalı qalxır) və ya saxlayır. Xərc `initiative` mənbəyi ilə yazılır.
 
 ## Hadisə jurnalı
 
