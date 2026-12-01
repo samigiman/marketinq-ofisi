@@ -1,11 +1,11 @@
 // İnterfeys: yuxarı zolaq, komanda siyahısı, sağ panel (ofis və ya personaj), dialoqlar, kompüter pəncərəsi.
 import { THREE, scene, camera, controls } from './kit.js';
 import { STAGE } from './office.js';
-import { AGENTS, STATUS, byId, setSelectedAgent, topColor } from './agents.js';
+import { AGENTS, STATUS, byId, setSelectedAgent } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd } from './util.js';
-import { TEAM, DEPTS, PERSONAS, PIPE, WORLD } from '../team.js';
+import { DEPTS, PERSONAS, PIPE, WORLD } from '../team.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 

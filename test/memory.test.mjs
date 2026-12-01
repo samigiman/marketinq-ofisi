@@ -270,7 +270,7 @@ test('vivid/recent: köhnə bilik və düşüncə qeydləri qabağa çəkilir, f
 });
 
 test('oxunuş keşi: kənar redaktə və öz yazılarımız dərhal görünür; korlanmış sətir yalnız özünü atır', async () => {
-  const { m, clk, ydir, done } = await setup();
+  const { m, ydir, done } = await setup();
   try {
     await m.write('a', 'Birinci xatirə tamamilə unikal mətn', 'qeyd');
     assert.equal(await m.count('a'), 1);

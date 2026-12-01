@@ -54,7 +54,6 @@ const THOUGHTS = ['Daha güclü ideya lazımdır', 'Insight axtarıram', 'Bunu n
 
 // Geyim: hər personaja öz rəngi (departament rəngi yox). Bəzilərinə xüsusi.
 const TOPS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#8a6f4e', '#2f3640', '#7a3e33', '#b9ab95', '#55606e', '#9a8a6a', '#dcd5c8', '#5c4a5e', '#46606a'];
-const PANTS = ['#2b2e33', '#3b3a36', '#2f3a44', '#4a4136', '#1f2124'];
 const TOP_OVERRIDE = { cmo: '#2b2f36', account: '#e4ddd0', artdir: '#2a2a2a', video: '#5d6b4f', composer: '#4a3b33', junior: '#c9b8a3' };
 export const topColor = id => TOP_OVERRIDE[id] || TOPS[hash(id + 'top') % TOPS.length];
 

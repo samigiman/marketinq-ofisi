@@ -13,3 +13,8 @@ yaddas/
 CLAUDE.md
 .qa/
 assets-src/
+
+# yerli mühit faylları (gizli dəyərlər ola bilər)
+.env
+.env.*
+!.env.example

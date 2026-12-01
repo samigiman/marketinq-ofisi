@@ -1,15 +1,15 @@
-# ✦ Marketinq HQ: canlı agentlərin yaşadığı 3D ofis
+# Marketinq HQ: canlı agentlərin yaşadığı 3D ofis
 
 > **Ulduz Marketinq**, Bakıda kiçik reklam agentliyi. Burada 24 nəfər işləyir, siz isə onun rəhbərisiniz.
 > Yaxınlaşıb danışırsınız, tapşırıq verirsiniz. Hər birinin öz həyatı, öz fikri və öz danışıq tərzi var.
 
-![Marketinq HQ](docs/screenshot.jpg)
+![Marketinq HQ, gündüz](docs/screenshot-gunduz.jpg)
 
 **[English version →](README.en.md)**
 
 Marketinq HQ brauzerdə işləyən 3D ofis simulyasiyasıdır. İçindəki hər personaj real dil modeli agentidir: öz xarakteri, öz yaddaşı və öz peşəsi var. Kopirayter sloqan yazır, tarqetoloq auditoriya qurur, analitik hesabat çıxarır. Bir kampaniya başladanda 13 nəfər işi növbə ilə bir-birinə təhvil verir.
 
-Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI və yaddaş üçün [Ruflo](https://github.com/ruvnet/ruflo) üzərində qurulub. Heç bir build addımı yoxdur.
+Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI və yaddaş üçün [Ruflo](https://github.com/ruvnet/ruflo) üzərində qurulub. Heç bir build addımı yoxdur. Three.js `public/vendor/` qovluğunda yerli saxlanır, brauzer kənar saytdan heç nə yükləmir.
 
 ---
 
@@ -17,7 +17,10 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 
 - [Hekayə](#hekayə)
 - [Nə edə bilərsiniz](#nə-edə-bilərsiniz)
+- [Ekran görüntüləri](#ekran-görüntüləri)
 - [Tez başlanğıc](#tez-başlanğıc)
+- [İlk işə salma siyahısı](#ilk-işə-salma-siyahısı)
+- [Mühit dəyişənləri](#mühit-dəyişənləri)
 - [Rejimlər](#rejimlər)
 - [Xərc və limitlər](#xərc-və-limitlər)
 - [Komanda](#komanda)
@@ -40,18 +43,30 @@ Hər personajın öz tarixi var: Murad bağlanan qəzetdən gəlib və roman yaz
 
 Qaydalar: [docs/WORLD.md](docs/WORLD.md).
 
-Bütün hekayə və bələdçi oyunun içində də var: aşağıdakı paneldə **📖 Hekayə** düyməsi.
+Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofisin kitabı** düyməsi (`?`).
 
 ## Nə edə bilərsiniz
 
 | | |
 |---|---|
-| 🎥 **İzləmək** | Ofisi istənilən bucaqdan görün: fırladın, yaxınlaşın, hərəkət edin. Personajlar işləyir, düşünür, bir-birinə sual verir, qəhvə içir, görüşə toplaşır. |
-| 💬 **Danışmaq** | Kiminsə yanına yaxınlaşın, **💬 Danış** düyməsi çıxır (`Enter`). Personaj sizə dönür, əl yelləyir və öz xarakterində cavab verir. |
-| 📋 **Tapşırıq vermək** | Personajın kartında **İş** bölməsi. Tapşırıq real agentə gedir; yazdığı mətn nitq balonunda axır, hazır olanda **📄 bax** linki çıxır. |
-| 🚀 **Kampaniya** | Bir ad yazın, 13 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, Meta, Google, hesabat. |
-| 🧠 **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. |
-| 📂 **Nəticələr** | Bütün işlər `outputs/` qovluğuna Markdown kimi yazılır. |
+| **İzləmək** | Ofisi istənilən bucaqdan görün: fırladın, yaxınlaşın, hərəkət edin. Personajlar işləyir, düşünür, bir-birinə sual verir, qəhvə içir, görüşə toplaşır. Ofisin saatı 09:00-dan 19:00-a qədər gedir, sonra gecə keçidi olur və səhər yenidən başlayır. |
+| **Danışmaq** | Kiminsə yanına yaxınlaşın, **Danış** düyməsi çıxır (`Enter`). Personaj sizə dönür, əl yelləyir və öz xarakterində cavab verir. |
+| **Tapşırıq vermək** | Personajın kartında **Tapşırıq** tabı. Tapşırıq real agentə gedir; yazdığı mətn nitq balonunda axır, hazır olanda nəticə linki çıxır. Altında **Qəbul et** və **Yenidən et** (irad ilə) düymələri var. |
+| **Kampaniya** | Bir ad yazın, 13 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, Meta, Google, hesabat. |
+| **Komanda işi** | Böyük tapşırığı Elvin (CMO) hissələrə bölür, bir neçə nəfər eyni vaxtda işləyir, sonra Elvin birləşdirir. |
+| **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. Kartdakı **Yaddaş** tabında xatirələr görünür. |
+| **Komanda Mərkəzi** | Yuxarı sağdakı göstərici düyməsi: indi nə işləyir, növbə, bu günkü xərc və limitlər, son xətalar, hadisə jurnalı. |
+| **Nəticələr** | Bütün işlər `outputs/` qovluğuna Markdown kimi yazılır. |
+
+## Ekran görüntüləri
+
+![Ofis gündüz](docs/screenshot-gunduz.jpg)
+
+![Ofis gecə](docs/screenshot-gece.jpg)
+
+![Komanda Mərkəzi](docs/screenshot-merkez.jpg)
+
+Gündüz görünüşü, gecə keçidindən sonrakı görünüş və Komanda Mərkəzi paneli.
 
 ## Tez başlanğıc
 
@@ -85,20 +100,86 @@ Testlər (Claude çağırılmır): `npm test`.
 
 İctimai versiya (dijital marketinq və reklam yerləşdirmə vəzifələri olmadan): `EDITION=public npm start`.
 
+## İlk işə salma siyahısı
+
+1. **Node.js 20 və ya yuxarı.** `node -v` ilə yoxlayın.
+2. **`npm install`.** Asılılıq yalnız Ruflo-dur (`ruflo@3.80.9`).
+3. **Claude CLI və giriş.** `claude` əmri PATH-da olmalıdır, `claude auth login` bir dəfə işlədilir (claude.ai hesabı və ya API açarı). Giriş yoxdursa server açılır, amma özü demo rejimə keçir.
+4. **Ruflo modeli.** İlk açılışda server çoxdilli embedding modelini (`multilingual-e5-small`, 8-bit, təxminən 118 MB) Hugging Face-dən `~/.cache/ruflo/models` qovluğuna endirir. Server bunu gözləmir. Model gələnə qədər xatirələr yalnız `yaddas/*.jsonl` fayllarına yazılır və semantik axtarış boş qayıdır. Növbəti açılışlarda yenidən endirilmir. İnternet yoxdursa və ya Ruflo lazım deyilsə: `MEMORY_RUFLO=0`.
+5. **Demo rejim.** Claude olmadan baxmaq üçün `npm run demo`. Animasiya, söhbət balonları və görüşlər işləyir, cavablar nümunədir, xərc qeyd olunmur.
+6. **Yoxlama.** Server açılanda konsolda rejim yazılır. Brauzerdə yuxarı soldakı nişan `Canlı`, `Demo` və ya `Simulyasiya` göstərir. Əmr sətrindən:
+
+   ```bash
+   curl -s http://localhost:5180/api/health
+   ```
+
+   Cavabda `mode` (`live` və ya `mock`), `detail`, `model`, `chatModel`, `ruflo` (quraşdırılıb), `rufloReady` (model hazırdır), `rufloError` və `cost` sahələri var. Giriş edəndən sonra serveri söndürmədən `curl -s -X POST http://localhost:5180/api/recheck` rejimi yenidən yoxlayır.
+
+Problem çıxsa: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## Mühit dəyişənləri
+
+Server `.env` faylını özü oxumur, yalnız `process.env` işlədir. `.env.example` faylını kopyalayıb belə yükləyin:
+
+```bash
+cp .env.example .env
+set -a; . ./.env; set +a; npm start
+```
+
+Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış və şərhli siyahı: [.env.example](.env.example).
+
+| Dəyişən | Standart | Nə edir |
+|---|---|---|
+| `PORT` | `5180` | Server portu (yalnız `127.0.0.1`) |
+| `OUT_DIR` | `./outputs` | Nəticələr, xərc qeydi, hadisə jurnalı, heyət faylı |
+| `EDITION` | `private` | `public`: dijital marketinq və reklam yerləşdirmə vəzifələri heyətdən çıxarılır |
+| `MODEL` | `sonnet` | Tapşırıq, kampaniya və komanda işi modeli |
+| `CHAT_MODEL` | `haiku` | Söhbət, Ulduzgram, komanda planı və yaddaş əks etdirməsi modeli |
+| `DOCS_MODEL` | `sonnet` | Ortaq qovluqdan material axtaran model |
+| `CODEX_MODEL` | Codex-in standartı | Codex personajları üçün model (yalnız `CODEX=1`) |
+| `MEMORY_DIR` | `./yaddas` | Xatirələrin və Ruflo bazasının qovluğu |
+| `MEMORY_RUFLO` | açıq | `0`: Ruflo istifadə olunmur, yalnız yerli JSONL |
+| `MEMORY_MODEL` | `e5` | `minilm`: köhnə ingilis modeli |
+| `RUFLO_MAX` | `2` | Eyni anda ən çox Ruflo prosesi |
+| `TRANSFORMERS_CACHE`, `HF_HOME` | `~/.cache/ruflo/models` | Embedding modelinin qovluğu |
+| `MEMORY_DAY_MS` | `86400000` | Yaddaşda bir "günün" uzunluğu, ms (unutma sürəti) |
+| `SWEEP_MS` | `3600000` | Unudulmuş xatirələrin qeyd olunma aralığı, ms |
+| `CONSOLIDATE_MS` | `86400000` | Köhnə iş xatirələrinin yığılma aralığı, ms |
+| `MOOD_TAU` | `40` | Əhvalın normala qayıtma müddəti, dəqiqə |
+| `SOCIAL` | açıq | `0`: Ulduzgram söndürülür |
+| `SOCIAL_MAX_PER_HOUR` | `40` | Ulduzgram üçün saatlıq model çağırışı limiti |
+| `SOCIAL_TICK` | `25` | Sosial həyatın "tik" aralığı, saniyə |
+| `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-ın gündəlik xərc kvotası |
+| `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
+| `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |
+| `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
+| `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `SOCIAL_PASSWORD` | boş | İnternetdən Ulduzgram-a baxmaq üçün şifrə (istifadəçi `rehber`). Boşdursa uzaq giriş bağlıdır |
+| `PC_DIR` | macOS: `/Users/Shared/marketinq-ofisi/kompyuterler`, digər: `/var/tmp/marketinq-ofisi/kompyuterler` | Personajların kompüterləri |
+| `WEB` | açıq | `0`: agentlərin brauzeri söndürülür |
+| `DOCS` | açıq | `0`: ortaq qovluqdan (Drive + Canva) material gətirmə söndürülür |
+| `CODEX` | söndürülü | `1`: `engine: 'codex'` personajlar Codex ilə işləyir |
+| `SKILLS_DIR` | boş | Skill-lər üçün əlavə qovluq (`~/.claude/plugins` həmişə yoxlanır) |
+| `MOCK` | boş | `1`: Claude çağırılmır (demo) |
+| `MOCK_DELAY` | `45` | Demo axınının sürəti, sözə ms |
+
+`COST_DAILY_USD` və `SOCIAL_BUDGET_USD` üçün `0` və ya `off` limiti söndürür.
+
 ### Ulduzgram: komandanın öz sosial şəbəkəsi
 
-Ofisdə dokdakı **Sosial** düyməsi və ya `http://localhost:5180/sosial.html`: lent (post, şəkil, bəyənmə, şərh), Chat (Ofis qrupu, şöbə qrupları, şəxsi yazışmalar) və Hesabat (kim nə qədər vaxt keçirir).
+Ofisdə dokdakı **Sosial** düyməsi və ya `http://localhost:5180/sosial.html`: lent (post, şəkil, bəyənmə, şərh), yazışma (Ofis qrupu, şöbə qrupları, şəxsi yazışmalar) və hesabat (kim nə qədər vaxt keçirir).
 Kim nə qədər aktivdir: xasiyyətinə (məs. SMM menecer çox, SEO az), əhvalına və iş yükünə görə. İşə götürmə, çıxarma və bitən işlər də yazdırır.
-Canlı rejimdə mətnləri ucuz model yazır: `SOCIAL_MAX_PER_HOUR` (default 40) saatlıq limitdir, `SOCIAL=0` söndürür.
+Canlı rejimdə mətnləri ucuz model (`CHAT_MODEL`) yazır: `SOCIAL_MAX_PER_HOUR` saatlıq limitdir, `SOCIAL_BUDGET_USD` gündəlik xərc kvotasıdır, `SOCIAL=0` şəbəkəni söndürür. Limit dolanda mətnlər hazır şablonlardan götürülür.
 
 Telefondan və ya internetdən baxmaq (yalnız sosial şəbəkə, ofisin idarəsi bağlı qalır):
 
 ```bash
+openssl rand -base64 33 > ~/.marketinq-sosial-sifre   # bir dəfə; şifrəni heç bir fayla yazmayın
 SOCIAL_PASSWORD="$(cat ~/.marketinq-sosial-sifre)" npm start
 cloudflared tunnel --url http://localhost:5180
 ```
 
-Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur (uzun təsadüfi şifrə yaradın: `openssl rand -base64 33 > ~/.marketinq-sosial-sifre`). Şifrəsiz internetdən heç nə açılmır.
+Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
 
 ### Agentlərin brauzeri və iş metodikası
 
@@ -110,7 +191,7 @@ Tapşırıqda agentlər internetdə axtarış edir və saytları oxuyur (`WEB=0`
 
 - **Qəbul et / Yenidən et.** Hər nəticənin altında. İrad yazmaq olar. Qəbul əhvalı qaldırır, geri qaytarmaq endirir və işçi iradı nəzərə alıb dərhal yeni variant hazırlayır. Qiymət işçinin daimi xatirəsi olur, son iradlar hər işdə ona xatırladılır. Çox iş geri qaytarılanda işdən çıxarılmaqdan qorxur.
 - **Kimə verim?** ([router.mjs](router.mjs)) Kimin hansı iş növündə güclü olduğu əvvəl roldan götürülür, sonra sizin qiymətlərinizdən öyrənilir (Q-learning: `Q ← Q + 0.35·(r − Q)`). Kampaniya pəncərəsində yazdıqca ən uyğun adamlar görünür.
-- **Komanda işi.** Kampaniya pəncərəsində "Komanda işi": Elvin (CMO) işi 2–4 hissəyə bölür, hissələr eyni vaxtda müxtəlif işçilərin kompüterində görülür (`MAX_PARALLEL` limiti ilə), sonra o birləşdirir. Yekuna da qiymət vermək olar. `TEAM_MAX` (default 4) ən çox hissə sayıdır.
+- **Komanda işi.** Kampaniya pəncərəsində "Komanda işi": Elvin (CMO) işi 2–4 hissəyə bölür, hissələr eyni vaxtda müxtəlif işçilərin kompüterində görülür (`MAX_PARALLEL` limiti ilə), sonra o birləşdirir. Yekuna da qiymət vermək olar; hissəni geri qaytarsanız yekun yenidən birləşdirilir. `TEAM_MAX` (ilkin 4, 2 ilə 5 arası) ən çox hissə sayıdır. Komanda işi üçün ən azı 3 işçi lazımdır.
 - **Ortaq yaddaş.** Sizin iradlarınız bütün ofisin daimi qaydası olur, hamı Rəhbərin zövqünü öyrənir. Kim nəyi bitirdi kimi ofis xəbərləri isə gündəlik xatirə kimi solur. Ofis panelində görünür.
 
 ### Ortaq qovluq: Google Drive və Canva
@@ -122,25 +203,19 @@ Tapşırıq formasında "Ortaq qovluqdan material götür" işarələnəndə, ag
 - Agentin özü hesablara qoşulmur. Material götürülən tapşırıqda agentin brauzeri söndürülür ki, hesablardan gələn məlumat internetə çıxmasın.
 - `DOCS=0` söndürür, `DOCS_MODEL` (default `sonnet`) axtarışın modelidir. Bir axtarış təxminən 1 dəqiqə və ~$0.1 çəkir.
 
-Seçimlər (mühit dəyişənləri):
-
-| Dəyişən | Standart | Nə edir |
-|---|---|---|
-| `PORT` | `5180` | Server portu |
-| `MODEL` | `sonnet` | Tapşırıq və kampaniya modeli |
-| `CHAT_MODEL` | `haiku` | Söhbət modeli (sürətli, ucuz) |
-| `MAX_PARALLEL` | `3` | Eyni anda neçə Claude prosesi |
-| `MOCK` | | `1` olsa, Claude çağırılmır (demo) |
-
 ## Rejimlər
 
-Yuxarı sol küncdə görünür:
+Yuxarı sol küncdəki nişanda görünür:
 
-- **🟢 Canlı Claude**: server işləyir, CLI-yə giriş var. Söhbət və işlər real agentlərlə gedir.
-- **🟡 Demo**: server işləyir, amma Claude yoxdur. Cavablar nümunədir, test üçün.
-- **⚪ Simulyasiya**: server yoxdur (səhifə başqa statik serverdən açılıb). Yalnız animasiya.
+- **Canlı**: server işləyir, CLI-yə giriş var. Söhbət və işlər real agentlərlə gedir.
+- **Demo**: server işləyir, amma Claude yoxdur (`MOCK=1` və ya giriş edilməyib). Cavablar nümunədir, test üçün.
+- **Simulyasiya**: server yoxdur (səhifə başqa statik serverdən açılıb). Yalnız animasiya.
 
-Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model çağırmır və pulsuzdur. Token siz danışanda, tapşırıq verəndə və ya kampaniya başladanda xərclənir. Bundan əlavə, Ulduzgram-da işçilər özləri də yazır: bu, saatda ən çox 40 qısa Haiku çağırışıdır (`SOCIAL_MAX_PER_HOUR`), `SOCIAL=0` şəbəkəni tam söndürür.
+Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model çağırmır və pulsuzdur. Token siz danışanda, tapşırıq verəndə və ya kampaniya başladanda xərclənir. Bundan əlavə, canlı rejimdə server arxa planda bunları edir:
+
+- Ulduzgram-da işçilər özləri yazır: saatda ən çox `SOCIAL_MAX_PER_HOUR` (40) qısa `CHAT_MODEL` çağırışı, `SOCIAL=0` şəbəkəni tam söndürür.
+- Yaddaşın əks etdirilməsi və gündəlik yığımı (bax [Yaddaş və Ruflo](#yaddaş-və-ruflo)): `CHAT_MODEL` ilə qısa çağırışlar.
+- Komanda işinin planı da `CHAT_MODEL` ilə qurulur.
 
 ## Xərc və limitlər
 
@@ -148,19 +223,20 @@ Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `ou
 
 | Dəyişən | İlkin | Nə üçün |
 |---|---|---|
-| `COST_DAILY_USD` | `10` | söhbət, tapşırıq, kampaniya, komanda işi, arxiv axtarışı |
+| `COST_DAILY_USD` | `10` | söhbət, tapşırıq, kampaniya, komanda işi, arxiv axtarışı, yaddaşın əks etdirilməsi və yığımı |
 | `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-da işçilərin öz-özünə yazdıqları |
 
-- İş kvotası dolanda yeni iş, söhbət və kampaniya `429` alır, mesajda hansı dəyişənin artırılacağı yazılır. Gedən işlər tamamlanır.
+- İş kvotası dolanda yeni iş, söhbət və kampaniya `429` alır, mesajda hansı dəyişənin artırılacağı yazılır. Gedən işlər tamamlanır. Yaddaşın əks etdirilməsi və yığımı kvota dolanda sakitcə buraxılır.
 - Sosial kvota dolanda şəbəkə şablon mətnə keçir, real işlər dayanmır. Sosial çağırışlar ayrı növbədədir (1 paralel), real işləri gözlətmir.
 - `COST_DAILY_USD=off` limiti söndürür, qeyd davam edir. Demo rejimdə heç nə qeyd olunmur.
 - Qiymət CLI-dən gəlmirsə, çağırış "naməlum" sayılır və limitə təsir etmir. Panel bunu ayrıca göstərir.
-- Növbə `QUEUE_MAX` (ilkin 40) çağırışdan uzun olarsa yeni iş `429` alır.
-- Oxumaq üçün: `GET /api/cost` (bu gün, mənbə və işçi üzrə, 14 gün), `GET /api/center` (indi nə işləyir, növbə, son xətalar), `GET /api/log` (hadisə jurnalı, `outputs/hadise.jsonl`).
+- İş növbəsi (`MAX_PARALLEL` paralel) `QUEUE_MAX` (ilkin 40) çağırışdan uzun olarsa yeni iş `429` alır.
+- Gün server saatının təqvim günüdür.
+- Oxumaq üçün: `GET /api/cost` (bu gün, mənbə və işçi üzrə, 14 gün), `GET /api/center` (indi nə işləyir, növbə, son xətalar), `GET /api/log` (hadisə jurnalı, `outputs/hadise.jsonl`). Eyni məlumat paneldə **Komanda Mərkəzi** pəncərəsindədir.
 
 ## Komanda
 
-24 personaj, 5 şöbə. Hər birinin bioqrafiyası, fikirləri və danışıq tərzi `public/team.js` faylındadır.
+24 personaj, 5 şöbə. Hər birinin bioqrafiyası, fikirləri və danışıq tərzi `public/team.js` faylındadır. Heyət kiçik başlayır (`START_STAFF`): Rəhbər işə götürür və çıxarır, vəziyyət `outputs/heyet.json`-dadır.
 
 | Şöbə | Personajlar |
 |---|---|
@@ -178,17 +254,19 @@ Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `ou
 │ 3D ofis, animasiya   │ ───────────▶ │ /api/chat  (söhbət)      │ ────────▶ │ claude -p        │
 │ personaj kartı, söhbət│ ◀─────────── │ /api/task  (tapşırıq)    │           │ alətsiz, izolə   │
 │ kampaniya xətti      │   axın       │ /api/campaign (13 addım) │           └─────────────────┘
-│ 📖 kitab             │              │ persona + dünya qaydası  │   spawn   ┌─────────────────┐
-└──────────────────────┘              │ yaddaş (memory.mjs)      │ ────────▶ │ ruflo memory     │
-                                      └──────────────────────────┘           │ (AgentDB)        │
+│ Komanda Mərkəzi      │              │ persona + dünya qaydası  │   spawn   ┌─────────────────┐
+│ Ofisin kitabı        │              │ yaddaş (memory.mjs)      │ ────────▶ │ ruflo memory     │
+└──────────────────────┘              └──────────────────────────┘           │ (AgentDB)        │
                                                                              └─────────────────┘
 ```
 
 1. Brauzer ofisi çəkir. Gündəlik həyat (iş, fasilə, söhbətlər, görüşlər) tamamilə brauzerdədir.
-2. Siz danışanda server personajın **sistem promptunu** qurur: personajın bioqrafiyası, fikirləri, danışıq tərzi, münasibətləri, agentliyin tarixçəsi, həmkarlar, indi nə etdiyi və Ruflo-dan gələn xatirələr.
+2. Siz danışanda server personajın **sistem promptunu** qurur: personajın bioqrafiyası, fikirləri, danışıq tərzi, münasibətləri, agentliyin tarixçəsi, həmkarlar, indi nə etdiyi, əhvalı, təcrübəsi və Ruflo-dan gələn xatirələr.
 3. Söhbətdə `claude -p` alətsiz işə salınır, cavab axınla (stream) brauzerə gəlir və nitq balonunda görünür. Tapşırıqda isə personaj öz kompüterində (sandbox qovluğu) fayl və terminalla işləyir; hər əmr və fayl monitor jurnalına düşür.
 4. Söhbətdən və ya işdən sonra qısa xatirə Ruflo-ya yazılır.
-5. Kampaniyada hər addımın nəticəsi növbəti agentin promptuna əlavə olunur; brauzer personajların bir-birinə işi "təhvil verməsini" animasiya edir.
+5. Kampaniyada hər addımın nəticəsi növbəti agentin promptuna əlavə olunur; brauzer personajların bir-birinə işi "təhvil verməsini" animasiya edir. Kampaniyanın vəziyyəti hər addımdan sonra diskə yazılır: server dayansa, kampaniya qaldığı addımdan davam etdirilə bilər.
+6. Claude prosesləri iki növbədən keçir: iş növbəsi (`MAX_PARALLEL`) və Ulduzgram növbəsi (1). Hər çağırışın qiyməti qeyd olunur, gündəlik limit dolanda yeni iş `429` alır.
+7. Tapşırıq, komanda, kampaniya, qiymət, heyət və söhbət hadisələri `outputs/hadise.jsonl` jurnalına yazılır (axın xətləri və uzun mətnlər yox). Komanda Mərkəzi bu jurnalı və `/api/center`-i oxuyur. Fayl 5 MB-dan böyükdürsə növbəti açılışda adı dəyişdirilir.
 
 Ətraflı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -196,38 +274,52 @@ Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `ou
 
 Personajların xatirələri [Ruflo](https://github.com/ruvnet/ruflo)-nun yaddaşında (AgentDB, vektor axtarışı) saxlanır:
 
-- Hər personajın öz namespace-i var: `ofis-<id>`.
+- Hər personajın öz namespace-i var: `ofis-<id>`. Ofisin ortaq yaddaşı `_ofis` adındadır.
 - Danışanda mövzuya uyğun xatirələr semantik axtarışla gəlir.
 - Ehtiyat üçün hər xatirə `yaddas/<id>.jsonl` faylına da yazılır. Ruflo işləməsə belə son xatirələr itmir.
 - Yaddaşı sıfırlamaq, yəni ofisi "ilk günə" qaytarmaq üçün `yaddas/` qovluğunu silin.
-- Model: Ruflo-nun standart modeli (`all-MiniLM-L6-v2`) yalnız ingiliscədir, ona görə çoxdilli `multilingual-e5-small` (8-bit, ~118 MB) qoşulur. Server ilk işə düşəndə modeli bir dəfə Hugging Face-dən `~/.cache/ruflo/models`-ə endirir, o vaxta qədər xatirələr yalnız JSONL-ə yazılır. Azərbaycan dilində test dəstində düzgün xatirə 4/11-dən 7/11-ə qalxdı, aidiyyəti olmayan sorğuda isə artıq heç nə qaytarılmır.
+- Model: Ruflo-nun standart modeli (`all-MiniLM-L6-v2`) yalnız ingiliscədir, ona görə çoxdilli `multilingual-e5-small` (8-bit, ~118 MB) qoşulur. Server ilk işə düşəndə modeli bir dəfə Hugging Face-dən `~/.cache/ruflo/models`-ə endirir, o vaxta qədər xatirələr yalnız JSONL-ə yazılır. Aidiyyəti olmayan sorğuda heç nə qaytarılmır.
 - Baza köhnə modellə qurulubsa, `kohne-…` adı ilə kənara qoyulur və bütün xatirələr JSONL-dən yeni modelə yenidən yazılır. `MEMORY_MODEL=minilm` köhnə modelə qaytarır.
-- Axtarış xatirənin tam mətnini qaytarır (əvvəllər ~50 simvolluq önizləmə gedirdi).
+- Axtarış xatirənin tam mətnini qaytarır.
 
 **Unudaraq öyrənmə** ([forget.mjs](forget.mjs)). Yaddaş insan yaddaşı kimi işləyir:
 
 | Xatirə | Nə olur |
 |---|---|
-| İş: tapşırıq, kampaniya, Rəhbərlə işdən söhbət | Heç vaxt solmur, tam qalır |
+| İş: tapşırıq, kampaniya, Rəhbərlə işdən söhbət, Rəhbərin iradı | Heç vaxt solmur, tam qalır |
 | Rəhbərlə şəxsi söhbət | ~6 günə solur |
 | Ulduzgram, chat və digər gündəlik şeylər | ~3 günə solur |
 | İşə götürülmə, kiminsə çıxarılması | ~45 günə solur |
 
 - Solma Ebbinghaus əyrisi ilə gedir: `R = e^(-t/S)`. Əvvəl aydın olur (tam mətn), sonra dumanlı (yalnız ümumi məzmun; rəqəm və sitatlar gedir), sonda unudulur və axtarışdan çıxır.
 - Yada düşən xatirə (axtarışda tapılan) möhkəmlənir, ona görə gec unudulur.
+- Xatirə güclü əhvalda (çox yaxşı və ya çox pis) yaranıbsa, daha gec solur.
 - JSONL arxivdir, heç nə silinmir. Rəhbər **Yaddaş** tabında hər xatirənin vəziyyətini və aslını görür, işçi isə yalnız yadında qalanı bilir.
 - `MEMORY_DAY_MS` bir "günün" uzunluğudur (test üçün), `MEMORY_RUFLO=0` isə yalnız yerli yaddaşı saxlayır.
 
-> ℹ️ Ruflo `CLAUDE_PROJECT_DIR` kimi Claude Code mühit dəyişənlərini oxuyur. Ofis serveri Claude Code-un içindən işə salınsa belə yaddaşın başqa layihəyə qarışmaması üçün Ruflo yalnız `yaddas/` qovluğunda, bu dəyişənlər olmadan işə salınır. Bu layihə Ruflo-nu yalnız yaddaş üçün işlədir, `ruflo init` lazım deyil.
+**Yazma qərarı.** Yeni xatirə yazılmazdan əvvəl eyni növdən son 40 xatirə ilə söz üst-üstə düşməsinə (Jaccard) görə müqayisə olunur. Çox oxşardırsa heç nə yazılmır, orta dərəcədə oxşardırsa köhnənin üstünə yazılır (möhkəmlik artır), fərqlidirsə yeni xatirə əlavə olunur. Rəhbərin iradları və kadr hadisələri yalnız demək olar ki, eyni mətndə təkrar sayılır, başqa halda üstünə yazılmır.
+
+**Əhəmiyyət (1-dən 10-a).** Hər xatirənin əhəmiyyəti yazılanda yerli qaydalarla hesablanır, model çağırılmır: növdən başlayır, mətndə rəqəm, pul, son tarix və ya güclü hiss varsa artır. Ulduzgram və ofis xəbərləri üçün yuxarı hədd var ki, gündəlik söhbət vacib sayılmasın.
+
+**Əks etdirmə.** Son əks etdirmədən bəri yazılan xatirələrin əhəmiyyət cəmi 40-a çatanda işçi özü haqqında 2-4 cümləlik şəxsi "düşüncə" yazır (`CHAT_MODEL`, canlı rejimdə, kvota icazə verəndə). Düşüncə daimi xatirə olur, sayğac `yaddas/<id>.meta.json`-da saxlanır.
+
+**Gündəlik yığım.** Gündə bir dəfə (server açılandan 10 dəqiqə sonra ilk dəfə) 14 gündən köhnə iş xatirələri, ən yeni 60-dan kənarda, 25-lik dəstələrlə qısa "bilik" qeydinə yığılır. Qeyd daimi xatirə olur, əsl xatirələr silinmir, `yaddas/<id>.arxiv.jsonl` faylına köçür.
+
+> Ruflo `CLAUDE_PROJECT_DIR` kimi Claude Code mühit dəyişənlərini oxuyur. Ofis serveri Claude Code-un içindən işə salınsa belə yaddaşın başqa layihəyə qarışmaması üçün Ruflo yalnız `yaddas/` qovluğunda, bu dəyişənlər olmadan işə salınır. Bu layihə Ruflo-nu yalnız yaddaş üçün işlədir, `ruflo init` lazım deyil.
 > Ətraflı: [docs/RUFLO.md](docs/RUFLO.md)
 
 ## Təhlükəsizlik
 
-- **Söhbət** alətsizdir (`claude -p --tools ""`).
+- **Söhbət, Ulduzgram və planlaşdırma** alətsizdir (`claude -p --tools ""`).
 - **Tapşırıq və kampaniya** personajın öz kompüterində gedir: `/Users/Shared/marketinq-ofisi/kompyuterler/<id>/` (macOS; dəyişmək üçün `PC_DIR`). Orada fayl yaradır, oxuyur və əmr işlədir. Claude sandbox-u (`--restricted` + `sandbox`) bunları bağlayır:
   - yazmaq yalnız öz qovluğunda;
   - bütün ev qovluğu (layihə faylları, `~/.ssh`, açarlar), qonşu personajların qovluqları və jurnal oxumağa bağlıdır;
   - Bash-dan şəbəkə bağlıdır; internetə yalnız agentin brauzeri (`WebSearch`, `WebFetch`) ilə çıxış var, `WEB=0` onu söndürür.
+- **Agentin mühiti icazə siyahısı ilə təmizlənir.** Agent prosesinə yalnız işləməsi üçün lazım olan dəyişənlər (`PATH`, `HOME`, `LANG`, proxy, `ANTHROPIC_*`, `CLAUDE_*` və s.) ötürülür. `SOCIAL_PASSWORD`, `GH_TOKEN`, `AWS_*` kimi dəyərlər agentin terminalına düşmür.
+- **Uzaq giriş qapısı.** Ofisin idarəsi yalnız bu kompüterdən işləyir. Sorğu loopback ünvanından, `Host: localhost` ilə və tunel başlıqları (`cf-connecting-ip`, `x-forwarded-for` və s.) olmadan gəlməlidir, yoxsa uzaq sayılır. Uzaq sorğu üçün `SOCIAL_PASSWORD` təyin olunmalıdır (`rehber` + şifrə, Basic auth), onda da yalnız Ulduzgram-a `GET` ilə baxmaq olar.
+- **Yanlış şifrə cəhdləri məhdudlaşdırılır.** Ünvan başına 5 uğursuz cəhddən sonra gözləmə 30 saniyədən başlayır, hər cəhddə ikiqat artır, 15 dəqiqədən çox olmur (`429`).
+- **CSRF qoruması.** Başqa saytdan gələn POST (`Origin`, `Sec-Fetch-Site`) rədd olunur (`403`).
+- Sorğu gövdəsi 64 KB ilə məhdudlaşır. `/api/output` yalnız `outputs/` içindəki `.md` faylları qaytarır. Cavablara `nosniff`, `X-Frame-Options: DENY` və HTML üçün Content-Security-Policy başlıqları əlavə olunur.
 - **Codex** personajları (`engine: 'codex'`) yalnız `CODEX=1` ilə Codex-də işləyir. Codex sandbox-u yazmağı qovluqla məhdudlaşdırır, amma **oxumağı yox**: ev qovluğunu görə bilər. Ona görə default olaraq onlar da Claude ilə işləyir.
 - İstifadəçi hook-ları, plugin-lər və MCP serverləri yüklənmir (`--setting-sources ""`, `--strict-mcp-config`).
 - Server yalnız `127.0.0.1` ünvanında dinləyir.
@@ -249,18 +341,31 @@ Təhlükəsizlik problemi tapsanız: [SECURITY.md](SECURITY.md)
 
 ```
 marketinq-ofisi/
-├── server.mjs          # körpü server: söhbət, tapşırıq, kampaniya, SSE, statik fayllar
-├── memory.mjs          # Ruflo yaddaşı + JSONL ehtiyat, izolə edilmiş mühitdə
+├── server.mjs          # körpü server: söhbət, tapşırıq, kampaniya, komanda işi, SSE, API, statik fayllar
+├── memory.mjs          # Ruflo yaddaşı + JSONL ehtiyat, yazma qərarı, əks etdirmə, yığım
+├── forget.mjs          # unutma əyrisi, əhəmiyyət, oxşarlıq
+├── cost.mjs            # xərc qeydi və gündəlik limitlər
+├── pc.mjs              # personajların kompüterləri və sandbox
+├── social.mjs          # Ulduzgram və Ulduz Chat
+├── docs.mjs            # ortaq qovluq (Drive + Canva), yalnız oxuma
+├── router.mjs          # "kimə verim" öyrənən marşrutlaşdırma
+├── skills.mjs          # rola uyğun skill-lərin tapılması
+├── proc.mjs            # uşaq proseslərin izlənməsi və bağlanması
 ├── company.md          # şirkət konteksti (siz doldurursunuz)
 ├── public/
 │   ├── index.html      # səhifənin skeleti
-│   ├── css/ofis.css    # interfeysin stili
+│   ├── sosial.html     # Ulduzgram səhifəsi
+│   ├── css/            # tokenlər və interfeysin stili
 │   ├── js/             # 3D ofis (kit, nav, office, agents, monitors), ssenarilər, interfeys
+│   ├── vendor/three/   # Three.js, yerli nüsxə
+│   ├── models/         # 3D modellər
 │   ├── team.js         # komanda, xarakterlər, dünya, kampaniya xətti
 │   ├── live.js         # server əlaqəsi, nəticə pəncərəsi
 │   └── book.js         # oyundaxili kitab
-├── docs/               # arxitektura, Ruflo, dünya qaydaları
-├── outputs/            # hazır işlər (git-ə düşmür)
+├── test/               # node:test testləri (Claude çağırılmır)
+├── docs/               # arxitektura, Ruflo, dünya qaydaları, problemlərin həlli, ekran görüntüləri
+├── .env.example        # mühit dəyişənlərinin siyahısı
+├── outputs/            # hazır işlər, xərc qeydi, hadisə jurnalı (git-ə düşmür)
 └── yaddas/             # personaj xatirələri (git-ə düşmür)
 ```
 
@@ -271,6 +376,7 @@ marketinq-ofisi/
 - Brauzer tabı gizlənəndə animasiya dayanır, server isə işləməyə davam edir.
 - `index.html` birbaşa fayl kimi (`file://`) açılmır; modullar server tələb edir.
 - Canlı rejim sizin Claude hesabınızdan istifadə edir. Bir kampaniya 13 çağırışdır.
+- Gündəlik xərc limiti yalnız bu serverin başlatdığı çağırışları sayır, Claude hesabınızdakı başqa istifadəni yox.
 
 ## Töhfə vermək
 

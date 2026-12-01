@@ -1,5 +1,5 @@
 // Ssenarilər: görüş, kampaniya, tapşırıq; divardakı lövhə və ekran.
-import { THREE, FONT } from './kit.js';
+import { FONT } from './kit.js';
 import { kanbanTex, dashTex, meetingSpots } from './office.js';
 import { AGENTS, byId, gsleep, sideSpot, DONE, BACKLOG } from './agents.js';
 const nextHired = i => { for (let k = i + 1; k < PIPE.length; k++) if (byId(PIPE[k].id).hired) return k; return -1; };

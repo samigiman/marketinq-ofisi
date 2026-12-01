@@ -6,7 +6,7 @@ import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMa
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, unblock, addCost } from './nav.js';
 import { PI, pick, seeded, hash } from './util.js';
-import { DEPTS, TEAM, WORLD } from '../team.js';
+import { TEAM, WORLD } from '../team.js';
 import { K, kenneyReady, footprint } from './kenney.js';
 await kenneyReady; // mebel modelləri (Kenney Furniture Kit) hazır olmalıdır
 // Kenney modellərinin "üzü" bizim oxlarla uyğun gəlsin deyə düzəliş (radian)
@@ -36,7 +36,7 @@ const CN = (...a) => geo('N' + a.join('|'), () => new THREE.ConeGeometry(...a));
 const TG = (...a) => geo('T' + a.join('|'), () => new THREE.TorusGeometry(...a));
 // uv-ni miqyaslayıb təkrarlanan səth: hər divar/döşəmə eyni materialı bölüşür (tekstura klonlanmır)
 const tiled = (g, ru, rv) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv); uv.needsUpdate = true; return g; };
-const leafM = M(C.leaf, { r: 0.9 }), leaf2M = M(C.leaf2, { r: 0.9 });
+const leafM = M(C.leaf, { r: 0.9 });
 
 /* ---------------- teksturlar ---------------- */
 const woodTex = canvasTex(1024, 1024, (g, w, h) => {

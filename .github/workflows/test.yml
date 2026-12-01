@@ -12,20 +12,70 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
+# Testlər demo rejimdə (MOCK=1) və PATH-dakı saxta `claude` skripti ilə işləyir: real Claude və Ruflo çağırılmır.
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        node: [20, 22]
+        os: [ubuntu-latest]
+        node: [20, 22, 24]
+        include:
+          - os: macos-latest
+            node: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      # Testlər demo rejimdədir (MOCK=1): Claude CLI və Ruflo çağırılmır
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --check server.mjs && node --check memory.mjs
+      - name: Bütün .mjs fayllarının sintaksisi
+        shell: bash
+        run: for f in *.mjs test/*.mjs eslint.config.mjs; do node --check "$f"; done
       - run: npm test
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ESLint (real xəta qaydaları, asılılıq əlavə etmir)
+        run: npx --yes eslint@9 .
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Örtük hesabatı
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test --experimental-test-coverage test/*.test.mjs 2>&1 | tee coverage.txt
+          { echo '### Test örtüyü'; echo '```'; sed -n '/start of coverage report/,/end of coverage report/p' coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Xəbərdarlıq rejimi: Ruflo-nun tranzitiv asılılığında məlum zəiflik (cross-spawn, yalnız Windows-da .bat işlədəndə) qırmızı
+      # status yaratmasın deyə. Nəticə addımın jurnalında görünür; Dependabot yeniləməni təklif edir.
+      - name: Asılılıq auditi (istehsal asılılıqları)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high

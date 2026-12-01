@@ -3,12 +3,12 @@
 // arası hamar "gecə" keçidi (≈40 san, hərəkət azaldılıbsa dərhal gecə kadrı) və applyTime (kit.js) işığı, səmanı, lampaları idarə edir.
 // Xaricə açılan: window.selectNextPerson(dir) (agents.js selectNext); sazlama üçün window.__setTime(dəq|null) saatı dondurur.
 import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
-import { screenMeshes, updateOffice, STAGE } from './office.js';
+import { screenMeshes, updateOffice } from './office.js';
 import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
-import { select, deselect, selected, log, refreshPanels, updateNear, stepCamera, openComputer, stopFollow, renderTeam } from './ui.js';
+import { select, deselect, selected, log, refreshPanels, updateNear, stepCamera, openComputer, renderTeam } from './ui.js';
 import { rand, pick, esc, clock } from './util.js';
 import { WORLD, START_STAFF } from '../team.js';
 import { live } from '../live.js';

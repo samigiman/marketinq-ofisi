@@ -1,36 +1,46 @@
-# ✦ Marketinq HQ: a 3D office where live agents work
+# Marketinq HQ: a 3D office where live agents work
 
 > **Ulduz Marketing**, a small ad agency in Baku. 24 people work here and you run the place.
 > Walk up to anyone and talk, hand out tasks. Each of them has a life, opinions and a way of speaking of their own.
 
-![Marketinq HQ](docs/screenshot.jpg)
+![Marketinq HQ, daytime](docs/screenshot-gunduz.jpg)
 
 **[Azərbaycan dilində →](README.md)**
 
 Marketinq HQ is a 3D office simulation that runs in the browser. Every character is a real language-model agent with its own personality, memory and profession: the copywriter writes slogans, the media buyer builds audiences, the analyst writes reports. Start a campaign and 13 of them pass the work along, one to the next.
 
-Built with Three.js, a small Node.js server, the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI, and [Ruflo](https://github.com/ruvnet/ruflo) for memory. No build step.
+It is built with Three.js, a small Node.js server, the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI, and [Ruflo](https://github.com/ruvnet/ruflo) for memory. There is no build step, and Three.js is vendored under `public/vendor/`, so the browser loads nothing from other sites.
 
 The in-game UI and characters speak **Azerbaijani**. Translations are welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## Contents
+
+[The story](#the-story) · [What you can do](#what-you-can-do) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [First-run checklist](#first-run-checklist) · [Environment variables](#environment-variables) · [Modes](#modes) · [Cost and limits](#cost-and-limits) · [The team](#the-team) · [How it works](#how-it-works) · [Memory and Ruflo](#memory-and-ruflo) · [Security](#security) · [Ulduzgram and tunnel](#ulduzgram-and-remote-viewing) · [Customize](#customize) · [Limitations](#limitations) · [Contributing](#contributing) · [License](#license)
 
 ## The story
 
 You (the **Boss**, "Rəhbər") opened Ulduz Marketing in 2018 in two rooms. Today the agency sits on the 3rd floor of an old building near Fountain Square, with 24 people.
 
-Each character has a history: Murad came from a newspaper that closed and is writing a novel, Nərmin just moved from Mingachevir and is formal with everyone, Zaur came from the statistics committee and doesn't trust a number without a source. They have opinions about the work and won't say yes to a weak idea. You'll see who is friends with whom and who argues with whom. Their work and your conversations stay in their memory.
-
-Rules: [docs/WORLD.md](docs/WORLD.md).
-
-The whole story and a guide are also inside the game: the **📖 Hekayə** (Story) button in the dock.
+Each character has a history: Murad came from a newspaper that closed and is writing a novel, Nərmin just moved from Mingachevir and is formal with everyone, Zaur came from the statistics committee and doesn't trust a number without a source. They have opinions about the work and won't say yes to a weak idea. Their work and your conversations stay in their memory. Rules of this world: [docs/WORLD.md](docs/WORLD.md). The story and a guide are also in the game, behind the book button at the top right.
 
 ## What you can do
 
-- **Watch:** orbit, zoom and pan around the office. Characters work, think, visit each other's desks, grab coffee and gather for meetings.
-- **Talk:** move close to someone and a **💬 Danış** (Talk) prompt appears (or press `Enter`). They turn to you, wave and answer in character.
-- **Assign tasks:** the **İş** (Work) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble, and a **📄** link appears when it's done.
+- **Watch:** orbit, zoom and pan around the office. Characters work, think, visit each other's desks, grab coffee and gather for meetings. The office clock runs from 09:00 to 19:00, then the scene fades to night and starts again in the morning.
+- **Talk:** move close to someone and a **Danış** (Talk) prompt appears (or press `Enter`). They turn to you, wave and answer in character.
+- **Assign tasks:** the **Tapşırıq** (Task) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble and a result link appears when it's done. Under each result you can **accept** it or send it back with a note (**Yenidən et**); the character remembers the verdict and redoes the work.
 - **Run a campaign:** type a name and 13 people work in sequence: brief, insight, concept, slogans, key visual, adaptations, animation, jingle, captions, content plan, Meta Ads, Google Ads, report.
-- **Memory:** each character remembers what happened in the office. What you discussed yesterday can come up today.
+- **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
+- **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows what is running, queue state, today's cost against the limits, recent errors and an event log.
+- **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
+
+## Screenshots
+
+![Office by day](docs/screenshot-gunduz.jpg)
+
+![Office at night](docs/screenshot-gece.jpg)
+
+![Command Center](docs/screenshot-merkez.jpg)
 
 ## Quick start
 
@@ -46,59 +56,144 @@ npm start           # http://localhost:5180
 
 Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Claude calls): `npm test`. Public edition (no digital marketing or ad-buying roles): `EDITION=public npm start`.
 
+### First-run checklist
+
+1. `node -v` shows 20 or newer.
+2. `npm install` (the only dependency is Ruflo).
+3. `claude` is on your `PATH` and `claude auth login` is done. If you are not logged in, the server still starts and switches to demo mode by itself.
+4. On the first start the server downloads a multilingual embedding model (`multilingual-e5-small`, 8-bit, about 118 MB) from Hugging Face into `~/.cache/ruflo/models`. The server does not wait for it. Until it arrives, memories are written to `yaddas/*.jsonl` only and semantic recall returns nothing. It is downloaded once. Set `MEMORY_RUFLO=0` to skip Ruflo entirely.
+5. Check the server: `curl -s http://localhost:5180/api/health` returns `mode` (`live` or `mock`), the models, `ruflo` (installed), `rufloReady` (model loaded) and `rufloError`. After logging in without restarting, `curl -s -X POST http://localhost:5180/api/recheck` re-checks the mode.
+
+Something wrong? See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (Azerbaijani, with an English line per section).
+
+## Environment variables
+
+The server does not read `.env` files; it only reads `process.env`. Copy [.env.example](.env.example), uncomment what you need and load it like this:
+
+```bash
+cp .env.example .env
+set -a; . ./.env; set +a; npm start
+```
+
+The most important ones (the full grouped list, with defaults, is in `.env.example`):
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `5180` | Server port |
-| `MODEL` | `sonnet` | Model for tasks and campaigns |
-| `CHAT_MODEL` | `haiku` | Model for chat (fast, cheap) |
+| `PORT` | `5180` | Server port (binds to `127.0.0.1` only) |
+| `MODEL` | `sonnet` | Model for tasks, campaigns and team work |
+| `CHAT_MODEL` | `haiku` | Model for chat, Ulduzgram, team planning and memory reflection |
 | `MAX_PARALLEL` | `3` | Concurrent Claude processes |
+| `COST_DAILY_USD` | `10` | Daily budget for work calls; `0` or `off` disables the limit |
+| `SOCIAL_BUDGET_USD` | `1` | Daily budget for Ulduzgram posts the characters write on their own |
+| `QUEUE_MAX` | `40` | Waiting calls allowed before new work gets `429` |
+| `MEMORY_DIR` / `OUT_DIR` | `./yaddas` / `./outputs` | Where memories and results live |
+| `MEMORY_RUFLO` | on | `0` = local JSONL memory only |
+| `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
+| `WEB` | on | `0` = no web search for agents |
+| `SOCIAL` | on | `0` = turn Ulduzgram off |
+| `SOCIAL_PASSWORD` | empty | Password for remote viewing of Ulduzgram; empty means remote access is closed |
+| `EDITION` | `private` | `public` removes digital marketing and ad-buying roles |
 | `MOCK` | | `1` = never call Claude |
 
-**Modes** (top-left badge): 🟢 Live Claude · 🟡 Demo (server up, no Claude) · ⚪ Simulation (no server).
-Animation, walking, idle chatter and meetings **never** call a model. Tokens are used only when you chat, assign a task or start a campaign.
+## Modes
+
+The badge at the top left shows one of three modes:
+
+- **Canlı (Live):** server running and the CLI is logged in. Chat and work use real agents.
+- **Demo:** server running without Claude (`MOCK=1` or no login). Answers are samples.
+- **Simulyasiya (Simulation):** no server; the page was opened from a plain static host. Animation only.
+
+Animation, walking, idle chatter and meetings **never** call a model. Tokens are used when you chat, assign a task or start a campaign. In live mode the server also makes small background calls with `CHAT_MODEL`: Ulduzgram posts (at most `SOCIAL_MAX_PER_HOUR`, default 40, per hour), memory reflection and the daily memory consolidation, and team planning.
+
+## Cost and limits
+
+Every `claude` call's price (the CLI's `total_cost_usd`) is appended to `outputs/xerc.jsonl`. There are two separate daily quotas: `COST_DAILY_USD` (default 10) for chat, tasks, campaigns, team work, shared-folder lookups and memory work, and `SOCIAL_BUDGET_USD` (default 1) for Ulduzgram.
+
+- When the work quota is used up, new tasks, chats and campaigns get `429` with a message naming the variable to raise. Running work finishes. Memory reflection and consolidation just skip.
+- When the social quota is used up, Ulduzgram switches to canned text. Real work is unaffected. Social calls use their own queue (1 at a time).
+- If the CLI reports no price, the call is counted as "unknown" and does not affect the limit.
+- The work queue runs `MAX_PARALLEL` calls at once and holds up to `QUEUE_MAX` waiting; beyond that, new work gets `429`.
+- Demo mode records nothing. The day is the server's calendar day.
+- Read it: `GET /api/cost` (today by source and character, 14 days), `GET /api/center` (running now, queue, recent errors), `GET /api/log` (event log, `outputs/hadise.jsonl`). The Command Center shows the same data.
+
+## The team
+
+24 characters in 5 departments (leadership and strategy, creative and design, content and social, performance and digital, sound studio). Biographies, opinions and speech styles are in `public/team.js`. The team starts small (`START_STAFF`); you hire and fire from the team panel. The CMO (Elvin) cannot be fired.
 
 ## How it works
 
 1. The browser renders the office. Everyday life (work, breaks, small talk, meetings) runs entirely client-side.
-2. When you talk, the server builds the character's system prompt: the character's biography, opinions, way of speaking, relationships, the agency's history, colleagues, current activity, and memories recalled from Ruflo.
+2. When you talk, the server builds the character's system prompt: biography, opinions, way of speaking, relationships, the agency's history, colleagues, current activity, mood, experience and the memories recalled from Ruflo.
 3. In chat, `claude -p` runs with **no tools** and the reply streams into the speech bubble. For tasks, the character works on their own computer (a sandboxed folder) with files and a terminal; every command and file shows up in the monitor log.
-4. After a chat or a task, a short memory is written to Ruflo.
-5. In a campaign, each step's output is added to the next agent's prompt; the browser animates the hand-off.
+4. After a chat or a task, a short memory is written.
+5. In a campaign, each step's output is added to the next agent's prompt. Campaign state is saved after every step, so a stopped server can resume where it left off.
+6. Calls go through two queues (work and Ulduzgram), each call's cost is recorded, and task, team, campaign, rating, staff and chat events go to `outputs/hadise.jsonl`.
+
+Learning from the Boss: the **Accept / Redo** verdict becomes a permanent memory for the character, changes their mood and teaches a small router (`router.mjs`, Q-learning) who is good at which kind of task. Your notes on a result become a standing rule in the office's shared memory.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Memory and Ruflo
 
-Memories live in [Ruflo](https://github.com/ruvnet/ruflo)'s AgentDB (vector search), one namespace per character (`ofis-<id>`), with a JSONL backup in `yaddas/`. Delete `yaddas/` to send the office back to "day one".
+Memories live in [Ruflo](https://github.com/ruvnet/ruflo)'s AgentDB (vector search), one namespace per character (`ofis-<id>`), with a JSONL backup in `yaddas/`. Delete `yaddas/` to send the office back to "day one". Ruflo's default model is English-only, so a multilingual e5 model is used instead; `MEMORY_MODEL=minilm` switches back.
 
-> ℹ️ Ruflo reads Claude Code environment variables such as `CLAUDE_PROJECT_DIR`. So that memory never mixes with another project even when the server is started from inside Claude Code, Ruflo runs only inside `yaddas/` with those variables stripped. This project uses Ruflo for memory only; `ruflo init` isn't needed. See [docs/RUFLO.md](docs/RUFLO.md).
+Memory works like human memory ([forget.mjs](forget.mjs)):
+
+- **Forgetting.** Work memories (tasks, campaigns, work chats, your notes) never fade. Personal chats with you fade over about 6 days, Ulduzgram and everyday chatter about 3, hiring and firing about 45. Fading follows an Ebbinghaus curve: clear (full text), then hazy (gist only, numbers and quotes dropped), then forgotten (no longer recalled). A memory that gets recalled becomes stronger, and one formed in a strong mood fades more slowly. The JSONL is an archive; nothing is deleted, and you can see every memory's state in the **Yaddaş** tab.
+- **Write decision.** Before storing, the new memory is compared with the last 40 of the same kind (word overlap). A near duplicate is skipped, a similar one replaces the old one, a different one is added.
+- **Importance (1 to 10).** Computed locally when written (no model call): it starts from the memory's kind and rises with numbers, money, deadlines and strong feelings.
+- **Reflection.** When the importance of new memories adds up to 40, the character writes a short first-person note about what they learned (`CHAT_MODEL`, live mode, within quota). It becomes a permanent memory; the counter is in `yaddas/<id>.meta.json`.
+- **Consolidation.** Once a day, work memories older than 14 days (beyond the newest 60) are summarized in batches of 25 into a "knowledge" note. The originals move to `yaddas/<id>.arxiv.jsonl`; they are not deleted.
+- **Shared memory.** The Boss's notes are permanent for everyone; news such as "who finished what" fades like everyday memory.
+
+Ruflo reads Claude Code environment variables such as `CLAUDE_PROJECT_DIR`. So that memory never mixes with another project, even when the server is started from inside Claude Code, Ruflo runs only inside `yaddas/` with those variables stripped. `ruflo init` is not needed. See [docs/RUFLO.md](docs/RUFLO.md).
 
 ## Security
 
-- **Chat** has no tools (`claude -p --tools ""`).
-- **Tasks and campaigns** run on the character's own computer: `/Users/Shared/marketinq-ofisi/kompyuterler/<id>/` (macOS; set `PC_DIR` to change). The Claude sandbox (`--restricted` + `sandbox`) allows writing only in that folder, blocks reading the whole home folder (project files, `~/.ssh`, keys), other characters' folders and the log, and blocks the network.
-- **Codex** characters (`engine: 'codex'`) use Codex only with `CODEX=1`. Codex's sandbox limits writes to the folder but **not reads**, so by default they run on Claude too.
-- No user hooks, plugins or MCP servers are loaded.
-- The server listens on `127.0.0.1` only.
-- `outputs/` and `yaddas/` are git-ignored.
+- **Chat, Ulduzgram and planning calls** have no tools (`claude -p --tools ""`).
+- **Tasks and campaigns** run on the character's own computer: `/Users/Shared/marketinq-ofisi/kompyuterler/<id>/` on macOS (`PC_DIR` changes it). The Claude sandbox (`--restricted` + `sandbox`) allows writing only in that folder, blocks reading the home folder (project files, `~/.ssh`, keys), other characters' folders and the log, and blocks the network from Bash. The agent's web search and fetch tools are the only way out (`WEB=0` turns them off).
+- **Agent environment allow-list.** Agent processes get only the variables they need (`PATH`, `HOME`, locale, proxy, `ANTHROPIC_*`, `CLAUDE_*` and a few more). `SOCIAL_PASSWORD`, `GH_TOKEN`, `AWS_*` and other secrets never reach an agent's terminal.
+- **Remote gate.** Office control works only from this computer: the request must come from loopback, with `Host: localhost` and without tunnel headers (`cf-connecting-ip`, `x-forwarded-for`, ...). Anything else is remote and needs `SOCIAL_PASSWORD` (Basic auth, user `rehber`), and even then only `GET` requests for Ulduzgram pages are allowed.
+- **Rate limiting.** After 5 wrong passwords from one address, the wait starts at 30 seconds, doubles with each further failure and stops at 15 minutes (`429`).
+- **CSRF protection.** A POST coming from another site (`Origin`, `Sec-Fetch-Site`) is rejected with `403`.
+- Request bodies are capped at 64 KB. `/api/output` returns only `.md` files under `outputs/`. Responses carry `nosniff`, `X-Frame-Options: DENY` and, for HTML, a Content-Security-Policy.
+- **Codex** characters (`engine: 'codex'`) run on Codex only with `CODEX=1`. Codex's sandbox limits writes but **not reads**, so by default they run on Claude too.
+- No user hooks, plugins or MCP servers are loaded. The server listens on `127.0.0.1` only. `outputs/` and `yaddas/` are git-ignored.
 
 Report vulnerabilities via [SECURITY.md](SECURITY.md).
+
+## Ulduzgram and remote viewing
+
+Ulduzgram is the team's own social network: a feed (posts, images, likes, comments), chats (office group, department groups, direct messages) and a report of who spends how much time there. Open it from the **Sosial** button in the dock or at `http://localhost:5180/sosial.html`. How active each character is depends on their personality, mood and workload; hires, firings and finished tasks also trigger posts. In live mode the text comes from `CHAT_MODEL`, within `SOCIAL_MAX_PER_HOUR` and `SOCIAL_BUDGET_USD`; otherwise canned text is used. `SOCIAL=0` turns it off.
+
+To view it from your phone or over the internet (Ulduzgram only; office control stays closed):
+
+```bash
+openssl rand -base64 33 > ~/.marketinq-sosial-sifre   # once; never paste the password into a file
+SOCIAL_PASSWORD="$(cat ~/.marketinq-sosial-sifre)" npm start
+cloudflared tunnel --url http://localhost:5180
+```
+
+Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
 
 ## Customize
 
 - `company.md`: your company, audience, tone and channels. The whole team will know it.
 - `public/team.js`: `TEAM` (roles, skills, looks), `PERSONAS` (personality), `PIPE` (campaign steps), `WORLD` (company, office, history).
 - `public/book.js`: the in-game story chapters.
+- Marketing skills installed on your machine (`~/.claude/plugins`, or `SKILLS_DIR`) are added to each role's prompt as working methods.
+- Shared folder: tick "Ortaq qovluqdan material götür" on a task and a read-only lookup pulls matching material from your Google Drive and Canva (through the `claude` CLI's claude.ai login) before the agent starts. `DOCS=0` turns it off.
 
 ## Limitations
 
 - Design, video and music characters don't produce files; they write briefs, scripts and structures.
 - Dashboard numbers on the wall are placeholders.
-- Live mode uses your Claude account. One campaign is 13 calls.
+- The page doesn't open from `file://`; modules need the server. When the browser tab is hidden the animation pauses and the server keeps working.
+- Live mode uses your Claude account. One campaign is 13 calls. The daily limit counts only calls started by this server.
 
 ## Contributing
 
-New characters, rooms, animations, real data integrations and translations are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+New characters, rooms, animations, real data integrations and translations are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Run `npm test` before you open a PR.
 
 ## License
 
