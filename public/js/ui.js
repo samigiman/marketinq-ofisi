@@ -6,6 +6,7 @@ import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
 import { DEPTS, PERSONAS, PIPE, TEAM, WORLD } from '../team.js';
+import { validateSetup } from '../naming.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 
@@ -58,8 +59,8 @@ $('dock').innerHTML = `
 const rowEls = {};
 $('left').innerHTML = `${gripHtml(true)}
   <div class="side-h"><h2>Komanda</h2><span class="small muted" id="teamCount"></span><button class="iconbtn" id="lX" aria-label="Bağla">${icon('x')}</button></div>
-  <div id="team"></div>`;
-const setLeft = open => { $('left').classList.toggle('open', open); if (open) setPeek($('left'), false); $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); if (open && mobile()) setRight(false); };
+  <div id="team"><div id="teamList"></div><section id="mktSec" class="mk" aria-labelledby="mkH" hidden></section></div>`;
+const setLeft = open => { $('left').classList.toggle('open', open); if (open) setPeek($('left'), false); $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); if (open && mobile()) setRight(false); marketWatch(); };
 const setRight = open => { $('right').classList.toggle('open', open); if (open) setPeek($('right'), false); $('dLog').classList.toggle('on', open && !selected); $('dLog').setAttribute('aria-pressed', open && !selected); if (open && mobile()) setLeft(false); };
 // Telefonda panel alt vərəqdir: tutacaq düyməsi (klik, Enter, yuxarı/aşağı sürüşdürmə) onu "peek" vəziyyətinə salır, səhnə görünür.
 function setPeek(p, peek) { p.classList.toggle('peek', peek); const g = p.querySelector('.grip'); if (g) { g.setAttribute('aria-expanded', !peek); g.setAttribute('aria-label', peek ? 'Paneli böyüt' : 'Paneli kiçilt'); } }
@@ -72,14 +73,18 @@ for (const p of [$('left'), $('right')]) {
 $('lX').onclick = () => setLeft(false);
 $('dTeam').onclick = () => setLeft(!$('left').classList.contains('open'));
 $('dLog').onclick = () => { if (selected) { select(null); setRight(true); } else setRight(!$('right').classList.contains('open')); };
-// Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə).
-let staffInfo = null;
+// Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə), sonda İş birjası (Birjadan).
+// staffSeq: əl ilə verilən vəziyyətdən (məs. çıxarmanın cavabı) əvvəl başlamış /api/staff sorğusu onu köhnə ilə əvəz etməsin.
+let staffInfo = null, staffSeq = 0, staffSet = 0;
 export async function renderTeam(st) {
-  if (st) staffInfo = st; else if (live.on) staffInfo = await live.staff().catch(() => staffInfo);
+  if (st) { staffInfo = st; staffSet = ++staffSeq; }
+  else if (live.on) { const seq = ++staffSeq; const s2 = await live.staff().catch(() => null); if (s2 && seq > staffSet) staffInfo = s2; }
   const hired = AGENTS.filter(a => a.hired);
   const cands = staffInfo ? staffInfo.candidates.map(byId).filter(Boolean) : AGENTS.filter(a => !a.hired);
+  const market = staffInfo?.market || {};
+  const gone = Object.keys(market).filter(id => market[id].claimed && !byId(id)?.hired).map(byId).filter(Boolean);
   for (const k of Object.keys(rowEls)) delete rowEls[k];
-  const box = $('team'); box.innerHTML = '';
+  const box = $('teamList'); box.innerHTML = '';
   for (const [k, dp] of Object.entries(DEPTS)) {
     const list = hired.filter(a => a.def.dept === k); if (!list.length) continue;
     const h = document.createElement('div'); h.className = 'dept'; h.textContent = dp.name; box.appendChild(h);
@@ -97,11 +102,19 @@ export async function renderTeam(st) {
     for (const a of cands) {
       const p = PERSONAS[a.id] || {};
       const r = document.createElement('div'); r.className = 'cand';
-      const past = staffInfo?.past?.includes(a.id), ex = staffInfo?.exp?.[a.id];
+      const past = staffInfo?.past?.includes(a.id), ex = staffInfo?.exp?.[a.id], onMarket = market[a.id] && !market[a.id].claimed;
       r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small></span>
-        ${past ? `<span class="tagx">əvvəl burada işləyib${ex?.n ? ` · ${ex.n} iş görüb` : ''}</span>` : ''}
+        ${past || onMarket ? `<span class="tags">${past ? `<span class="tagx">əvvəl burada işləyib${ex?.n ? ` · ${ex.n} iş görüb` : ''}</span>` : ''}${onMarket ? '<span class="tagx mk-on" title="İş birjasındadır: başqa şirkət onu işə götürə bilər. Geri götürsəniz birjadan çəkilir.">birjada</span>' : ''}</span>` : ''}
         <span class="small muted">${p.age}, ${esc(p.from || '')}. ${esc(p.bio || '')}</span></span><button class="btn sm" type="button">${past ? 'Geri götür' : 'İşə götür'}</button>`;
       r.querySelector('button').onclick = () => hire(a);
+      box.appendChild(r);
+    }
+  }
+  if (gone.length) {
+    const h = document.createElement('div'); h.className = 'dept'; h.textContent = 'Başqa şirkətə keçənlər'; box.appendChild(h);
+    for (const a of gone) {
+      const r = document.createElement('div'); r.className = 'gone';
+      r.innerHTML = `<span class="n">${esc(a.def.name)}</span><span class="small muted">başqa şirkətdə işləyir</span>`;
       box.appendChild(r);
     }
   }
@@ -112,11 +125,220 @@ async function hire(a) {
   if (!live.on) { toast('İşə götürmək üçün server lazımdır'); return; }
   try { await live.hire(a.id); } catch (e) { toast(e.message); }
 }
+
+/* ---------------- işdən çıxarma (İş birjası qoşulubsa: birjaya göndərmək seçimi ilə) ----------------
+   Çıxarma geri qaytarılmır, ona görə tövsiyə birjanın qəbul etmədiyi mətnə görə əvvəlcədən burada yoxlanılır
+   (birja/worker.mjs clean() ilə eyni qaydalar). */
+const MK_BAD = /\b(fuck|shit|bitch|nigg|siktir|gotver|göt|qəhbə|qehbe|orospu|amcıq|amciq|dalbayob|dəlbəyob)\w*/i;
+const MK_LINK = /(https?:\/\/|www\.|\b[\w.+-]+@[\w-]+\.[\w.]+)/i;
+const MK_PHONE = /\+?\d[\d\s-]{6,}\d/;
+function refProblem(s) {
+  if (s.length > 400) return 'Tövsiyə ən çox 400 simvol ola bilər.';
+  if (/[<>{}`]/.test(s)) return 'Tövsiyədə < > { } ` işarələri olmaz.';
+  if (MK_LINK.test(s)) return 'Tövsiyədə link və ya e-poçt olmaz: birja bunu qəbul etmir.';
+  if (MK_PHONE.test(s)) return 'Tövsiyədə telefon nömrəsinə oxşayan rəqəmlər var (məs. «2019-2023» də belə görünür). Rəqəmləri ayırın və ya sözlə yazın.';
+  if (MK_BAD.test(s)) return 'Tövsiyədə kobud söz var: birja bunu qəbul etmir.';
+  return '';
+}
+// Birjanın rədd səbəbi ("reference:əlaqə") → sadə cümlə
+const MK_FIELD = { reference: 'tövsiyənizdə', knowledge: 'öyrəndiklərinin xülasəsində', prevCompany: 'şirkətin adında', name: 'adında', role: 'vəzifəsində', skills: 'bacarıqlarında' };
+const MK_WHY = { 'əlaqə': 'link, e-poçt və ya telefon nömrəsinə oxşayan rəqəmlər var', 'söz': 'kobud söz var', simvol: '< > { } ` işarələri var', uzun: 'mətn çox uzundur', 'boş': 'məlumat boşdur', ad: 'ad yalnız hərflərdən ibarət olmalıdır' };
+function marketWhy(mr) {
+  const parts = [...new Set((mr.fields || []).map(f => {
+    const [k, why] = String(f).split(':');
+    return `${k.startsWith('persona.') ? 'xasiyyət təsvirində' : MK_FIELD[k] || 'CV-də'} ${MK_WHY[why] || 'qəbul olunmayan mətn var'}`;
+  }))];
+  return parts.length ? parts.join('; ') : !mr.error || /fetch failed|ECONN|ENOTFOUND|network/i.test(mr.error) ? 'birja cavab vermədi' : mr.error;
+}
+document.body.insertAdjacentHTML('beforeend', `
+  <dialog class="dlg" id="fireDlg" aria-labelledby="fireH" aria-describedby="fireT"><div class="hd"><h3 id="fireH"></h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+    <form class="bd fire-f" id="fireForm" novalidate>
+      <p id="fireT">Komandada hamı bunu biləcək. Birjaya göndərməsəniz, sonra geri götürə bilərsiniz.</p>
+      <fieldset class="fire-mk"><legend class="sr">İş birjası</legend>
+        <label class="check"><input type="checkbox" id="fireMk" checked aria-describedby="fireMkOff"> Birjaya göndər: başqa şirkətlər onu işə götürə bilsin</label>
+        <p class="hint" id="fireMkOff" hidden>Birja indi cavab vermir: göndərmək olmur.</p>
+        <div id="fireOpts">
+          <div class="fl"><label for="fireRef">Tövsiyəniz (istəyə görə)</label><span class="small muted" id="fireRefN" aria-hidden="true">0 / 400</span></div>
+          <textarea id="fireRef" rows="3" maxlength="400" placeholder="məs: səliqəli işləyir, tapşırığı vaxtında təhvil verir" aria-describedby="fireRefErr"></textarea>
+          <p class="mk-err" id="fireRefErr" hidden></p>
+          <label class="check"><input type="checkbox" id="fireCo" checked> <span id="fireCoL">Şirkətin adını göstər</span></label>
+          <p class="hint" id="fireNote">Birjaya gedən: ad, vəzifə, bacarıqlar, xasiyyət, gördüyü tapşırıqların sayı, tövsiyəniz və öyrəndiklərinin qısa xülasəsi (şirkət, müştəri və insan adları çıxarılır). Yaddaşı, tapşırıqları və söhbətləri burada qalır. Başqa şirkət götürəndən sonra onu geri götürmək olmur.</p>
+        </div>
+      </fieldset>
+      <p class="mk-err" id="fireErr" role="alert" hidden></p>
+      <p class="acts"><button type="button" class="btn" data-close autofocus>Ləğv et</button><button class="btn danger fill" type="submit" id="fireOk">İşdən çıxar</button></p>
+    </form></dialog>
+  <dialog class="dlg" id="mkNameDlg" aria-labelledby="mkNameH" aria-describedby="mkNameP"><div class="hd"><h3 id="mkNameH">Başqa ad verin</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+    <form class="bd" id="mkNameForm" novalidate>
+      <p id="mkNameP"></p>
+      <div class="fl"><label for="mkNameIn">Ofisdəki adı</label></div>
+      <input type="text" id="mkNameIn" maxlength="24" autocomplete="off" spellcheck="false" aria-describedby="mkNameHint mkNameErr">
+      <p class="hint" id="mkNameHint">Ofisdə bu adda işçi var. Yalnız hərflər, boşluq və defis, ən çox 24 simvol.</p>
+      <p class="mk-err" id="mkNameErr" role="alert" hidden></p>
+      <p class="acts"><button type="button" class="btn" data-close>Ləğv et</button><button class="btn primary" type="submit" id="mkNameOk">İşə götür</button></p>
+    </form></dialog>`);
+initDialog($('fireDlg')); initDialog($('mkNameDlg'));
+let fireFor = null, fireBusy = false;
+const showErr = (id, msg) => { const el = $(id); el.textContent = msg; el.hidden = !msg; };
+function paintFireOpts() {
+  const on = $('fireMk').checked && !$('fireMk').disabled;
+  $('fireOpts').hidden = !on;
+  $('fireT').textContent = on ? 'Komandada hamı bunu biləcək.' : 'Komandada hamı bunu biləcək. İstəsəniz sonra geri götürə bilərsiniz.';
+}
+$('fireMk').onchange = paintFireOpts;
+$('fireRef').oninput = e => { $('fireRefN').textContent = `${e.target.value.length} / 400`; if (!$('fireRefErr').hidden) showErr('fireRefErr', refProblem(e.target.value.replace(/\s+/g, ' ').trim())); };
 async function fire(a) {
   if (!live.on) { toast('Bunun üçün server lazımdır'); return; }
-  if (!await confirmDialog({ title: `${a.def.name} işdən çıxarılsın?`, text: 'Komandada hamı bunu biləcək. İstəsəniz sonra geri götürə bilərsiniz.', ok: 'İşdən çıxar', danger: true })) return;
-  try { await live.fire(a.id); } catch (e) { toast(e.message); }
+  if (!setupInfo?.birja?.enabled) {
+    if (!await confirmDialog({ title: `${a.def.name} işdən çıxarılsın?`, text: 'Komandada hamı bunu biləcək. İstəsəniz sonra geri götürə bilərsiniz.', ok: 'İşdən çıxar', danger: true })) return;
+    try { await live.fire(a.id); } catch (e) { toast(e.message); }
+    return;
+  }
+  if (fireBusy) return;
+  fireFor = a;
+  $('fireH').textContent = `${a.def.name} işdən çıxarılsın?`;
+  const down = !!mkt.error;
+  $('fireMk').checked = !down; $('fireMk').disabled = down; $('fireMkOff').hidden = !down;
+  $('fireRef').value = ''; $('fireRefN').textContent = '0 / 400'; $('fireCo').checked = true;
+  $('fireCoL').textContent = `Şirkətin adını göstər (${WORLD.company})`;
+  showErr('fireRefErr', ''); showErr('fireErr', '');
+  $('fireOk').disabled = false; $('fireOk').textContent = 'İşdən çıxar';
+  paintFireOpts();
+  openDialog($('fireDlg'), document.activeElement);
 }
+$('fireForm').onsubmit = async e => {
+  e.preventDefault();
+  const a = fireFor; if (!a || fireBusy) return;
+  const toMarket = $('fireMk').checked && !$('fireMk').disabled;
+  const ref = $('fireRef').value.replace(/\s+/g, ' ').trim();
+  if (toMarket) { const bad = refProblem(ref); if (bad) { showErr('fireRefErr', bad); $('fireRef').setAttribute('aria-invalid', 'true'); $('fireRef').focus(); return; } }
+  $('fireRef').removeAttribute('aria-invalid'); showErr('fireErr', '');
+  fireBusy = true; $('fireOk').disabled = true; $('fireOk').textContent = toMarket ? 'Göndərilir…' : 'Çıxarılır…';
+  let r;
+  try { r = await live.fire(a.id, toMarket ? { market: true, reference: ref, showCompany: $('fireCo').checked } : {}); }
+  catch (err) { fireBusy = false; $('fireOk').disabled = false; $('fireOk').textContent = 'İşdən çıxar'; showErr('fireErr', err.message); return; }
+  fireBusy = false;
+  if ($('fireDlg').open) $('fireDlg').close();
+  const { marketResult, ...sv } = r;
+  renderTeam(sv);
+  const msg = !marketResult ? `${a.def.name} işdən çıxarıldı`
+    : marketResult.ok ? `${a.def.name} işdən çıxarıldı və birjaya göndərildi`
+      : `${a.def.name} işdən çıxarıldı, amma birjaya göndərilmədi: ${marketWhy(marketResult)}`;
+  toast(msg); announce(msg);
+  if (marketResult && !marketResult.ok) log(a, `birjaya göndərilmədi: ${esc(marketWhy(marketResult))}`);
+};
+
+/* ---------------- İş birjası: başqa ofislərin çıxardığı işçilər (Komanda panelində «Birjadan») ----------------
+   Siyahı panel açılanda və açıq qaldıqca hər 60 san yenilənir. Götürülən işçiyə masa lazımdır: uğurdan sonra səhifə yenilənir. */
+const mkt = { enabled: false, list: [], room: 0, error: '', loaded: false, seq: 0, busy: new Set(), open: new Set() };
+let mkPoll = null, mkReload = false;
+async function loadMarket() {
+  if (!live.on) return;
+  const seq = ++mkt.seq;
+  let r;
+  try { r = await live.market(); } catch { r = { enabled: mkt.enabled, error: 'Server cavab vermədi', candidates: mkt.list, room: mkt.room }; }
+  if (seq !== mkt.seq) return;
+  Object.assign(mkt, { enabled: !!r.enabled, list: r.candidates || [], room: +r.room || 0, error: r.error || '', loaded: true });
+  paintMarket();
+}
+function marketWatch() {
+  const on = live.on && $('left').classList.contains('open') && document.visibilityState === 'visible';
+  if (on && !mkPoll) { loadMarket(); mkPoll = setInterval(loadMarket, 60000); }
+  else if (!on && mkPoll) { clearInterval(mkPoll); mkPoll = null; }
+}
+document.addEventListener('visibilitychange', marketWatch);
+const GENDER = { f: 'qadın', m: 'kişi' };
+function mkCard(c) {
+  const v = c.cv || {}, p = v.persona || {}, s = v.stats || {}, id = esc(c.id), busy = mkt.busy.has(c.id);
+  const tasks = +s.tasks || 0, acc = Math.round((+s.accepted || 0) * 100);
+  const work = tasks ? `${tasks} tapşırıq görüb${acc ? `, ${acc}%-i qəbul olunub` : ''}` : 'Hələ tapşırıq görməyib';
+  return `<article class="mk-c" data-mk="${id}" aria-labelledby="mkn-${id}">
+    <div class="mk-h"><span class="av" style="--c:var(--ink-2)">${esc(initials(v.name || '?'))}</span><span class="mk-t"><b id="mkn-${id}">${esc(v.name)}</b><span class="small muted">${esc(v.role)}</span></span></div>
+    <div class="tags"><span class="chip">${GENDER[v.gender] || GENDER.f}</span>${p.age ? `<span class="chip">${esc(p.age)} yaş</span>` : ''}${v.prevCompany ? `<span class="chip">əvvəl ${esc(v.prevCompany)}</span>` : ''}</div>
+    <p class="small muted">${work}</p>
+    ${p.vibe ? `<p class="small">${esc(p.vibe)}</p>` : ''}
+    ${v.reference ? `<figure class="mk-ref"><blockquote>“${esc(v.reference)}”</blockquote><figcaption class="small muted">Əvvəlki rəhbərin tövsiyəsi</figcaption></figure>` : ''}
+    ${v.knowledge ? `<details class="mk-k" data-mkk="${id}"${mkt.open.has(c.id) ? ' open' : ''}><summary>Nə öyrənib</summary><p class="small">${esc(v.knowledge)}</p></details>` : ''}
+    <button class="btn sm" type="button" data-mkh="${id}" aria-label="İşə götür: ${esc(v.name)}"${!mkt.room || busy ? ' disabled' : ''}>${busy ? 'Götürülür…' : !mkt.room ? 'Ofisdə boş masa yoxdur' : 'İşə götür'}</button>
+  </article>`;
+}
+function paintMarket() {
+  const el = $('mktSec'); if (!el) return;
+  el.hidden = !mkt.enabled;
+  if (!mkt.enabled) { el.innerHTML = ''; return; }
+  // siyahı yenilənəndə klaviatura fokusu itməsin
+  const ae = document.activeElement, keep = ae && el.contains(ae) ? { id: ae.closest('[data-mk]')?.dataset.mk, sum: ae.tagName === 'SUMMARY', retry: ae.matches('[data-mkr]') } : null;
+  const body = !mkt.loaded ? '<p class="empty">Yüklənir…</p>'
+    : mkt.error ? `<p class="mk-err">Birja indi cavab vermir. Panel açıq qaldıqca hər dəqiqə yenidən yoxlanılır.</p>${/fetch failed|ECONN|ENOTFOUND/i.test(mkt.error) ? '' : `<p class="small muted mk-p">Səbəb: ${esc(mkt.error)}</p>`}<button class="btn sm mk-retry" type="button" data-mkr>${icon('refresh', 16)}Yenidən yoxla</button>`
+      : !mkt.list.length ? '<p class="empty">Hələ birjada namizəd yoxdur. Başqa ofislər işçi çıxaranda burada görünəcək.</p>'
+        : mkt.list.map(mkCard).join('');
+  el.innerHTML = `<h3 class="dept" id="mkH" tabindex="-1">Birjadan</h3>
+    <p class="hint mk-p">Başqa ofislərin çıxardığı işçilər. ${mkt.loaded && !mkt.room ? 'Götürmək üçün ofisdə boş masa lazımdır.' : 'Götürdüyünüz işçi boş masaya oturur.'}</p>${body}`;
+  if (keep?.retry) { (el.querySelector('[data-mkr]') || $('mkH'))?.focus({ preventScroll: true }); return; }
+  if (!keep?.id) return;
+  const card = el.querySelector(`[data-mk="${CSS.escape(keep.id)}"]`);
+  const t = card && (keep.sum ? card.querySelector('summary') : card.querySelector('[data-mkh]:not([disabled])'));
+  (t || $('mkH'))?.focus?.({ preventScroll: true });
+}
+$('mktSec').addEventListener('toggle', e => { const d = e.target.closest?.('[data-mkk]'); if (d) { if (d.open) mkt.open.add(d.dataset.mkk); else mkt.open.delete(d.dataset.mkk); } }, true);
+$('mktSec').addEventListener('click', e => {
+  if (e.target.closest('[data-mkr]')) { loadMarket(); return; }
+  const b = e.target.closest('[data-mkh]'); if (!b) return;
+  const c = mkt.list.find(x => x.id === b.dataset.mkh); if (c) marketHire(c);
+});
+const takenName = n => TEAM.some(t => String(t.name).toLocaleLowerCase('az') === n.toLocaleLowerCase('az'));
+const nameOk = n => !validateSetup({ extra: [{ name: n, role: 'İşçi' }] }, []).errors.some(k => k.startsWith('extra.0.name'));
+async function marketHire(c, name = null) {
+  if (!live.on || mkt.busy.has(c.id)) return { busy: true };
+  mkt.busy.add(c.id); paintMarket();
+  mkReload = true; // ayarlar dəyişir (setup hadisəsi cavabdan əvvəl gəlir): "səhifəni yenilə" bildirişi göstərilmir, özümüz yeniləyirik
+  try {
+    const r = await live.marketHire(c.id, name);
+    const msg = `${r.name} komandaya qoşuldu`;
+    toast(msg); announce(`${msg}. Səhifə yenilənir.`);
+    if ($('mkNameDlg').open) $('mkNameDlg').close();
+    setTimeout(() => location.reload(), 1600);
+    return { ok: true };
+  } catch (e) {
+    mkReload = false; mkt.busy.delete(c.id); paintMarket();
+    if (e.status === 409 && e.data?.needName) {
+      if (!name) askName(c);
+      return { needName: true, error: e.message };
+    }
+    if ($('mkNameDlg').open) $('mkNameDlg').close();
+    toast(e.message); loadMarket();
+    return { error: e.message };
+  }
+}
+let nameFor = null;
+function askName(c) {
+  nameFor = c;
+  const n = c.cv?.name || '';
+  $('mkNameP').innerHTML = `<b>${esc(n)}</b> sizdə başqa adla işləyəcək. Ad söhbətlərdə və tapşırıqlarda belə görünəcək.`;
+  $('mkNameIn').value = n; $('mkNameIn').removeAttribute('aria-invalid'); showErr('mkNameErr', '');
+  $('mkNameOk').disabled = false;
+  openDialog($('mkNameDlg'), document.querySelector(`[data-mkh="${CSS.escape(c.id)}"]`) || document.activeElement);
+  $('mkNameIn').focus(); $('mkNameIn').select();
+}
+$('mkNameForm').onsubmit = async e => {
+  e.preventDefault();
+  const c = nameFor; if (!c) return;
+  const n = $('mkNameIn').value.replace(/\s+/g, ' ').trim();
+  const bad = !n ? 'Ad yazın.' : !nameOk(n) ? 'Yalnız hərflər, boşluq, defis və apostrof; ən çox 24 simvol.' : takenName(n) ? `Ofisdə artıq ${n} adlı işçi var. Başqa ad yazın.` : '';
+  if (bad) { showErr('mkNameErr', bad); $('mkNameIn').setAttribute('aria-invalid', 'true'); $('mkNameIn').focus(); return; }
+  $('mkNameIn').removeAttribute('aria-invalid'); showErr('mkNameErr', '');
+  $('mkNameOk').disabled = true;
+  const r = await marketHire(c, n);
+  if ($('mkNameDlg').open) $('mkNameOk').disabled = false;
+  if (r.needName) { showErr('mkNameErr', r.error || 'Bu ad tutulub. Başqa ad yazın.'); $('mkNameIn').setAttribute('aria-invalid', 'true'); $('mkNameIn').focus(); }
+};
+$('mkNameDlg').addEventListener('dlgclose', () => { nameFor = null; });
+// Birjaya göndərdiyiniz işçini başqa ofis götürəndə (server sinxronlaşanda gəlir)
+live.sub('staff', ev => {
+  if (ev.phase !== 'market') return;
+  if (ev.text) { toast(ev.text); log(null, esc(ev.text)); }
+  renderTeam(); loadMarket();
+});
 
 /* ---------------- sağ panel ---------------- */
 const right = $('right');
@@ -539,7 +761,7 @@ function evPhrase(e) {
     job: { start: 'tapşırığa başladı', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
     team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: e.again ? 'yekunu yenidən birləşdirir' : 'hissələri birləşdirir', done: e.again ? 'yekunu yenilədi' : 'işi hazırdır', error: 'işi alınmadı' },
     campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', error: 'dayandı' },
-    staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı' },
+    staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi' },
   };
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
   if (e.type === 'chat') return 'sizdən mesaj aldı';
@@ -771,7 +993,7 @@ live.sub('idea', ev => {
   loadIdeas();
 });
 // Serverə qoşulanda (və yenidən qoşulanda) ofis panelinin server bölmələri təzələnir.
-live.sub('hello', () => { loadIdeas(); loadSetupInfo(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
+live.sub('hello', () => { loadIdeas(); loadSetupInfo(); loadMarket(); marketWatch(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
 live.sub('team', ev => {
   if (ev.phase === 'done') trailSoon();
   const t = teamsView.get(ev.teamId) || { id: ev.teamId, text: ev.text, lead: ev.lead, status: 'planning', parts: [], at: Date.now() };
@@ -827,7 +1049,7 @@ document.body.insertAdjacentHTML('beforeend', `<div id="setupNote" role="status"
   <button class="btn sm primary" type="button" id="setupReload">${icon('refresh', 16)}Yenilə</button><button class="iconbtn" type="button" id="setupNoteX" aria-label="Bağla">${icon('x')}</button></div>`);
 $('setupReload').onclick = () => location.reload();
 $('setupNoteX').onclick = () => { $('setupNote').hidden = true; };
-live.sub('setup', () => { loadSetupInfo(); $('setupNote').hidden = false; });
+live.sub('setup', () => { loadSetupInfo(); if (mkReload) return; $('setupNote').hidden = false; loadMarket(); });
 
 // Ofis daxili söhbət: jurnalda qısa sətir ("Söhbət · Leyla və Murad: çay və qəhvə"). Ada klik → həmin işçi seçilir, kamera ona keçir.
 const nameNow = id => byId(id)?.def.name || TEAM.find(x => x.id === id)?.name || '';

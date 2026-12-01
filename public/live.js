@@ -27,7 +27,7 @@ function paintBadge() {
 async function post(url, data) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `Xəta ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || `Xəta ${r.status}`), { status: r.status, data: j });
   return j;
 }
 
@@ -43,7 +43,11 @@ live.route = async (text) => fetch('/api/route?text=' + encodeURIComponent(text)
 live.resume = async (campaignId) => post('/api/campaign/resume', { campaignId });
 live.staff = async () => fetch('/api/staff', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null));
 live.hire = async id => post('/api/staff/hire', { id });
-live.fire = async id => post('/api/staff/fire', { id });
+// opts: { market, reference, showCompany } — işçini iş birjasına da göndər (cavabda marketResult olur)
+live.fire = async (id, opts = {}) => post('/api/staff/fire', { id, ...opts });
+// İş birjası: başqa ofislərdən çıxarılan işçilər. Ad toqquşmasında 409 + data.needName gəlir, yeni adla təkrar göndərilir.
+live.market = async () => fetch('/api/market', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
+live.marketHire = async (id, name) => post('/api/market/hire', name ? { id, name } : { id });
 live.ideas = async (status = 'new') => fetch('/api/ideas?status=' + encodeURIComponent(status), { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
 live.resolveIdea = (id, verdict) => post('/api/ideas/resolve', { id, verdict });
 live.campaigns = async () => fetch('/api/campaigns', { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));

@@ -1,0 +1,11 @@
+# İş birjası: Cloudflare Worker + D1. Yerləşdirmə: .github/workflows/birja.yml (və ya əl ilə: npx wrangler deploy -c birja/wrangler.toml)
+name = "marketinq-birja"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "birja"
+# `npx wrangler d1 create birja` əmrinin verdiyi id bura yazılır (GitHub Actions-da BIRJA_D1_ID secret-indən gəlir)
+database_id = "BIRJA_D1_ID"

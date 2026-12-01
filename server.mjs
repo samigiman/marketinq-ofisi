@@ -23,6 +23,7 @@ import { createInitiative } from './initiative.mjs';
 import { createProviders, PROVIDERS, INFO, FICTION } from './providers.mjs';
 import { applySetup, validateSetup, az, SEAT_CAPACITY } from './public/naming.js';
 import { createConnect } from './connect.mjs';
+import { createBirja, scrub } from './birja.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -168,7 +169,7 @@ const STAFF_FILE = path.join(OUT, 'heyet.json');
 // left: son çıxarılanlar; mood: əhval {v, at, why}; exp: görülən iş sayı; past: əvvəl işləyib-çıxanlar {id: {fired}}
 const staff = { hired: [], left: [], mood: {}, exp: {}, past: {} };
 try { Object.assign(staff, JSON.parse(await readFile(STAFF_FILE, 'utf8'))); } catch { staff.hired = [...START_STAFF]; }
-for (const k of ['mood', 'exp', 'past']) staff[k] ||= {};
+for (const k of ['mood', 'exp', 'past', 'market']) staff[k] ||= {}; // market: birjaya göndərilənlər {id: {cand, at, claimed}}
 
 /* ---------------- əhval ---------------- */
 // Əhval 0..1. Hadisədən sonra zamanla 0.7-yə qayıdır (MOOD_TAU dəqiqə; ofisdə bir gün ~10 real dəqiqədir).
@@ -233,7 +234,8 @@ const saveStaff = () => (staffWrite = staffWrite.then(async () => {
 }).catch(() => {}));
 const staffView = () => ({
   edition: EDITION, hired: staff.hired,
-  candidates: TEAM.filter(t => !isHired(t.id) && !EXCLUDED.has(t.id)).map(t => t.id),
+  candidates: TEAM.filter(t => !isHired(t.id) && !EXCLUDED.has(t.id) && !staff.market[t.id]?.claimed).map(t => t.id),
+  market: Object.fromEntries(Object.entries(staff.market).map(([id, m]) => [id, { claimed: !!m.claimed, at: m.at }])),
   left: staff.left.slice(-5), mood: moodView(),
   exp: Object.fromEntries(TEAM.map(t => [t.id, { n: staff.exp[t.id] || 0, level: levelOf(t.id) }])),
   past: Object.keys(staff.past).filter(id => staff.past[id].fired), book: book.length,
@@ -870,7 +872,7 @@ async function setupView() {
   return {
     needsSetup: !setup?.done, config: setup, mode: claudeState.mode, lang: setup?.lang || 'az',
     depts: Object.entries(DEPTS).map(([id, d]) => ({ id, name: d.name })), room: Math.max(0, SEAT_CAPACITY - TEAM.filter(t => !t.extra).length),
-    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], hasLogo: !!(await logoFile()), connect: connect.view(),
+    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: process.env.BIRJA_URL ? null : setup?.birja?.url || '', fromEnv: !!process.env.BIRJA_URL }, hasLogo: !!(await logoFile()), connect: connect.view(),
     company: WORLD.company, boss: WORLD.boss, defaults: { company: WORLD.__orig?.company || WORLD.company, boss: WORLD.__orig?.boss || WORLD.boss },
     providers: PROVIDERS.map(id => ({ id, ...INFO[id], ...det[id], disabled: off.has(id), available: prov.available(id) && !off.has(id),
       mode: id === 'claude' ? 'computer' : 'text', model: setup?.providers?.models?.[id] || null })),
@@ -955,6 +957,49 @@ if (TALK_MS) {
   setInterval(() => officeTalk().catch(() => {}), TALK_MS).unref();
   setTimeout(() => officeTalk().catch(() => {}), 90 * 1000).unref();
 }
+
+// İş birjası (Cloudflare Worker): BIRJA_URL və ya sehrbazdakı ünvan. Yoxdursa funksiya gizlidir.
+const birja = createBirja({ url: () => process.env.BIRJA_URL || setup?.birja?.url || '', file: path.join(OUT, 'birja.json') });
+// CV: ad, vəzifə, bacarıqlar, xasiyyət, iş sayı, Rəhbərin tövsiyəsi, ümumiləşdirilmiş bilik (şirkət, müştəri, adlar çıxarılır).
+async function marketCv(id, { reference = '', showCompany = true } = {}) {
+  const t = byId[id], p = PERSONAS[id] || {};
+  const rs = ratingsOf(id), okN = rs.filter(r => r.verdict === 'ok').length;
+  let knowledge = '';
+  if (claudeState.mode === 'live') {
+    const items = (await memory.list(id)).filter(x => x.cls === 'is' && x.kind !== 'heyet').slice(-25).map(x => `- ${x.text}`).join('\n').slice(0, 5000);
+    if (items) {
+      try {
+        knowledge = await runClaude({ model: CHAT_MODEL, timeoutMs: 60000, source: 'memory', agentId: id,
+          system: 'Sən iş xatirələrindən qısa peşəkar bilik xülasəsi yazırsan (CV üçün). Şirkət, müştəri, brend və insan adlarını, rəqəmləri, ünvanları, linkləri yazma. Yalnız ümumi bacarıq və təcrübə: nə edə bilir, hansı işlərdə güclüdür. Azərbaycan dilində, ən çox 500 simvol. Yalnız mətni yaz.',
+          prompt: items });
+      } catch {}
+    }
+  }
+  const names = [WORLD.company, WORLD.__orig?.company, WORLD.boss, ...String(WORLD.profile?.clients || '').split(/[,;]/), ...TEAM.map(x => x.name)].filter(n => n && n !== t.name);
+  knowledge = scrub(knowledge, names).slice(0, 700);
+  const clip = (v, n) => scrub(String(v || ''), names).slice(0, n);
+  return {
+    name: t.name, role: t.role, gender: t.gender || (/(long|bun)/.test(t.look?.style || '') ? 'f' : 'm'), dept: t.dept, skills: (t.skills || []).slice(0, 6),
+    persona: { age: p.age, from: clip(p.from, 40), bio: clip(p.bio, 400), view: clip(p.view, 200), voice: clip(p.voice, 120), vibe: clip(p.vibe, 120), quirk: clip(p.quirk, 120), likes: clip(p.likes, 120), goal: clip(p.goal, 160), fear: clip(p.fear, 200) },
+    stats: { tasks: staff.exp[id] || 0, accepted: rs.length ? +(okN / rs.length).toFixed(2) : 0 },
+    prevCompany: showCompany ? WORLD.company : '', reference: clip(reference, 400), knowledge,
+  };
+}
+// Birjaya göndərilənlərdən kim başqa ofisə keçib: onlar artıq burada namizəd deyil.
+async function syncMarket() {
+  if (!birja.enabled() || !Object.keys(staff.market).length) return;
+  try {
+    const mine = await birja.mine(); let changed = false;
+    for (const [id, m] of Object.entries(staff.market)) {
+      const r = mine.find(x => x.id === m.cand);
+      if (r?.claimed && !m.claimed) { m.claimed = true; m.claimedAt = r.claimedAt; changed = true;
+        emit({ type: 'staff', phase: 'market', agentId: id, text: `${byId[id]?.name || id} başqa şirkətdə işə düzəldi` }); }
+    }
+    if (changed) await saveStaff();
+  } catch {}
+}
+setInterval(() => syncMarket(), Number(process.env.BIRJA_SYNC_MS) || 10 * 60 * 1000).unref();
+setTimeout(() => syncMarket(), 30 * 1000).unref();
 
 /* ---------------- HTTP ---------------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream' };
@@ -1051,10 +1096,58 @@ const server = http.createServer(async (req, res) => {
       const ev = await officeTalk({ force: true });
       return ev ? json(res, 200, ev) : json(res, 204, {});
     }
+    // iş birjası: başqa ofislərdən çıxarılan işçilər
+    if (url.pathname === '/api/market' && req.method === 'GET') {
+      const room = Math.max(0, SEAT_CAPACITY - TEAM.length);
+      if (!birja.enabled()) return json(res, 200, { enabled: false, candidates: [], room });
+      try { return json(res, 200, { enabled: true, candidates: await birja.list(), room }); }
+      catch (e) { return json(res, 200, { enabled: true, error: e.message, candidates: [], room }); }
+    }
+    if (url.pathname === '/api/market/hire' && req.method === 'POST') {
+      const { id, name } = await body(req);
+      if (!/^[a-f0-9]{24}$/.test(String(id || ''))) return json(res, 400, { error: 'Yanlış namizəd' });
+      if (TEAM.length >= SEAT_CAPACITY) return json(res, 409, { error: 'Ofisdə boş masa yoxdur' });
+      // ad toqquşması: əvvəl yoxla, sonra götür (götürmək geri qaytarılmır)
+      const list = await birja.list().catch(() => []);
+      const c0 = list.find(c => c.id === id);
+      const want = String(name || c0?.cv?.name || '').trim();
+      if (c0 && TEAM.some(t => t.name.toLocaleLowerCase('az') === want.toLocaleLowerCase('az'))) return json(res, 409, { error: `Ofisdə artıq ${want} adlı işçi var: başqa ad verin`, needName: true });
+      // götürmək geri qaytarılmır: ad və yer əvvəlcədən yoxlanılır ki, səhv ad namizədi hər iki ofis üçün itirməsin
+      if (c0) {
+        const probe = validateSetup({ ...(setup || {}), extra: [...(setup?.extra || []), { name: want, role: c0.cv.role, gender: c0.cv.gender }] },
+          TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
+        const bad = probe.errors.filter(f => f.startsWith('extra.'));
+        if (bad.length) return json(res, 409, { error: bad.some(f => f.endsWith('.name') || f.endsWith('.name.dup')) ? 'Bu ad olmaz: yalnız hərf, ən çox 24 simvol, ofisdə təkrar olmamalıdır' : 'Namizədi əlavə etmək olmur', needName: bad.some(f => f.includes('.name')), fields: bad });
+      }
+      let c;
+      try { c = await birja.claim(id); } catch (e) { return json(res, e.code === 409 ? 409 : 502, { error: e.message }); }
+      const cv = c.cv, used = new Set((setup?.extra || []).map(x => x.id));
+      let xid = null; for (let k = 1; k <= 9; k++) if (!used.has(`x${k}`)) { xid = `x${k}`; break; }
+      const extra = { id: xid, name: want || cv.name, role: cv.role, gender: cv.gender, dept: DEPTS[cv.dept] ? cv.dept : 'lead', bio: (cv.persona?.bio || '').slice(0, 300),
+        skills: (cv.skills || []).join(', ').slice(0, 120), from: 'birja', prev: cv.prevCompany || '', persona: cv.persona || {} };
+      const next = { ...(setup || { version: 1, done: true }), extra: [...(setup?.extra || []), extra] };
+      const v = validateSetup(next, TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
+      if (!v.ok) return json(res, 409, { error: 'Namizədi ofisə əlavə etmək alınmadı', fields: v.errors, needName: v.errors.some(f => f.endsWith('.name.dup')) });
+      await saveSetup(v.config); setup = v.config;
+      applySetup(setup, { TEAM, WORLD, PERSONAS }); for (const t of TEAM) byId[t.id] = t;
+      // işə götürülür, yaddaşı əvvəlki iş yeri və öyrəndikləri ilə başlayır
+      staff.hired.push(xid); staff.mood[xid] = { v: 0.6, at: Date.now(), why: 'yeni yerdəsən, əvvəlki işdən çıxarılmısan, özünü sübut etmək istəyirsən' }; await saveStaff();
+      memory.remember(xid, `${cv.prevCompany ? `Əvvəl ${cv.prevCompany} şirkətində ${cv.role} işləyirdim, oradan çıxarıldım.` : 'Əvvəlki işimdən çıxarıldım.'} İndi ${WORLD.company} şirkətindəyəm, burada özümü sübut etməliyəm.`, 'heyet').catch(() => {});
+      if (cv.knowledge) memory.remember(xid, `Əvvəlki işdən öyrəndiklərim: ${cv.knowledge}`, 'bilik').catch(() => {});
+      if (cv.reference) memory.remember(xid, `Əvvəlki rəhbərim haqqımda belə yazıb: "${cv.reference}"`, 'is').catch(() => {});
+      for (const o of staff.hired) if (o !== xid) memory.remember(o, `Komandaya yeni işçi gəldi: ${extra.name} (${cv.role}), əvvəl başqa şirkətdə işləyib.`, 'heyet').catch(() => {});
+      emit({ type: 'setup', company: WORLD.company });
+      emit({ type: 'staff', phase: 'hire', agentId: xid, back: false, mood: moodView() });
+      return json(res, 200, { id: xid, name: extra.name, staff: staffView() });
+    }
     if (url.pathname === '/api/setup' && req.method === 'GET') return json(res, 200, await setupView());
     if (url.pathname === '/api/setup/recheck' && req.method === 'POST') { await checkClaude(); return json(res, 200, await setupView()); }
     if (url.pathname === '/api/setup' && req.method === 'POST') {
-      const v = validateSetup(await body(req), TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
+      const input = await body(req);
+      // sehrbaz bütün ayarları göndərir, amma birjadan gələn işçinin personasını və birja ünvanını bilmir: köhnədən saxlanılır
+      if (setup?.birja && !input.birja) input.birja = setup.birja;
+      if (Array.isArray(input.extra)) input.extra = input.extra.map(x => { const o = setup?.extra?.find(e => e.id === x?.id); return o?.from === 'birja' ? { ...x, from: 'birja', prev: o.prev, persona: o.persona } : x; });
+      const v = validateSetup(input, TEAM.filter(t => !t.extra).map(t => ({ id: t.id, name: t.__orig?.name || t.name })), DEPTS);
       if (!v.ok) return json(res, 400, { error: 'Ayarlarda səhv var', fields: v.errors });
       await saveSetup(v.config); setup = v.config;
       applySetup(setup, { TEAM, WORLD, PERSONAS });
@@ -1157,11 +1250,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/experience') return json(res, 200, book.slice(-60).reverse().map(e => ({ ...e, name: nameOf(e.agentId) })));
     const sAct = url.pathname.match(/^\/api\/staff\/(hire|fire)$/)?.[1];
     if (sAct && req.method === 'POST') {
-      const { id } = await body(req); const agent = byId[id];
+      const { id, market = false, reference = '', showCompany = true } = await body(req); const agent = byId[id];
       if (!agent) return json(res, 404, { error: 'Belə adam yoxdur' });
       if (sAct === 'hire') {
         if (EXCLUDED.has(id)) return json(res, 403, { error: 'Bu versiyada bu vəzifəyə işçi götürülmür' });
         if (isHired(id)) return json(res, 409, { error: `${agent.name} artıq bizdə işləyir` });
+        if (staff.market[id]?.claimed) return json(res, 409, { error: `${agent.name} artıq başqa şirkətdə işləyir` });
+        if (staff.market[id]?.cand) { birja.withdraw(staff.market[id].cand).catch(() => {}); delete staff.market[id]; } // geri götürüldü: birjadan çəkilir
         const back = !!staff.past[id]?.fired;
         for (const o of staff.hired) shiftMood(o, 0.06, `${agent.name} komandaya qoşuldu`);
         staff.mood[id] = { v: back ? 0.55 : 0.8, at: Date.now(), why: back ? 'geri qayıtdın, hələ özünü tam rahat hiss etmirsən' : 'yeni işdəsən, həyəcanlısan' };
@@ -1181,6 +1276,14 @@ const server = http.createServer(async (req, res) => {
         for (const other of staff.hired) memory.remember(other, `${agent.name} (${agent.role}) işdən çıxarıldı. Ofisdə hamı narahatdır, növbəti kim olacaq?`, 'heyet');
         emit({ type: 'staff', phase: 'fire', agentId: id, mood: moodView() });
         social.onFire(id).catch(() => {});
+        if (market && birja.enabled()) {
+          try {
+            const cv = await marketCv(id, { reference: String(reference).slice(0, 400), showCompany: showCompany !== false });
+            const r = await birja.publish(cv);
+            staff.market[id] = { cand: r.id, at: Date.now(), claimed: false }; await saveStaff();
+            return json(res, 200, { ...staffView(), marketResult: { ok: true } });
+          } catch (e) { return json(res, 200, { ...staffView(), marketResult: { ok: false, error: e.message, fields: e.fields } }); }
+        }
       }
       return json(res, 200, staffView());
     }

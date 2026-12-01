@@ -626,3 +626,33 @@ select:focus{border-color:var(--acc)}
 .feed-h .lab{margin:0}
 .su-cst:has(.su-bad){padding:var(--s1) 0 var(--s1) var(--s3);border-left:3px solid var(--wait);max-width:64ch}
 .su-cst .su-bad{color:var(--ink)}
+
+/* iş birjası: çıxarma pəncərəsi, Komanda panelində «Birjadan», başqa şirkətə keçənlər */
+.cand .tags,.mk-c .tags{display:flex;flex-wrap:wrap;gap:var(--s1)}
+.tagx.mk-on{background:var(--acc-soft);color:var(--acc)}
+.gone{display:flex;flex-direction:column;padding:6px var(--s2)}
+.gone .n{font-weight:500;color:var(--ink-2)}
+.mk{margin-top:var(--s2);border-top:1px solid var(--line)}
+.mk-p{margin:0 var(--s2) var(--s2)}
+.mk .empty{padding:0 var(--s2)}
+.mk-c{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) var(--s2);border-bottom:1px solid var(--line)}
+.mk-c:last-child{border-bottom:0}
+.mk-c p{margin:0;overflow-wrap:anywhere}
+.mk-h{display:flex;gap:var(--s3);align-items:center}
+.mk-t{display:flex;flex-direction:column;min-width:0}
+.mk-t b{font-weight:500}
+.mk-ref{margin:0;padding:var(--s1) 0 var(--s1) var(--s3);border-left:2px solid var(--line-strong)}
+.mk-ref blockquote{margin:0;font-size:var(--fs-2);overflow-wrap:anywhere}
+.mk-k summary{display:flex;align-items:center;min-height:var(--hit);font-size:var(--fs-2);font-weight:500;cursor:pointer}
+.mk-k p{margin:0 0 var(--s2)}
+.mk-c .btn{align-self:flex-start}
+.mk-err{margin:var(--s2) 0 0;font-size:var(--fs-1);color:var(--err);overflow-wrap:anywhere}
+.mk .mk-err{margin:0 var(--s2)}
+.fire-mk{margin:var(--s3) 0 0;padding:0;border:0;min-width:0}
+.fire-f .fl,.dlg .fl{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);margin:var(--s3) 0 var(--s1)}
+.dlg .fl label{font-weight:500;font-size:var(--fs-2)}
+#fireNote{margin:var(--s2) 0 0}
+#fireRef[aria-invalid=true],#mkNameIn[aria-invalid=true]{border-color:var(--err)}
+.dlg .bd .mk-err{margin-top:var(--s2)}
+.dlg .bd .hint{margin-top:var(--s1)}
+.mk-retry{margin:var(--s2) var(--s2) 0}

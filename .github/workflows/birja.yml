@@ -1,0 +1,47 @@
+name: Birja (Cloudflare)
+
+# İş birjasını Cloudflare-ə yerləşdirir. Yalnız birja/ dəyişəndə main-də və ya əl ilə.
+# Lazım olan GitHub secret-ləri (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  — Cloudflare-də "Edit Cloudflare Workers" + "D1 Edit" icazəli token
+#   CLOUDFLARE_ACCOUNT_ID — Cloudflare hesab id-si
+#   BIRJA_D1_ID           — `npx wrangler d1 create birja` əmrinin verdiyi database_id
+on:
+  push:
+    branches: [main]
+    paths: ['birja/**', '.github/workflows/birja.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: birja-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret-lər yoxlanılır
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "${{ secrets.BIRJA_D1_ID }}" ]; then
+            echo "::notice::Cloudflare secret-ləri təyin edilməyib, birja yerləşdirilmir."; echo "skip=1" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-node@v4
+        if: env.skip != '1'
+        with:
+          node-version: 22
+      - name: D1 id
+        if: env.skip != '1'
+        run: sed -i "s/BIRJA_D1_ID/${{ secrets.BIRJA_D1_ID }}/" birja/wrangler.toml
+      - name: Sxem (təkrar işlədilə bilər)
+        if: env.skip != '1'
+        run: npx --yes wrangler@4 d1 execute birja --remote --file=birja/schema.sql -c birja/wrangler.toml
+      - name: Yerləşdirmə
+        if: env.skip != '1'
+        run: npx --yes wrangler@4 deploy -c birja/wrangler.toml
