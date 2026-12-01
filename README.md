@@ -76,7 +76,9 @@ Gündüz görünüşü, gecə keçidindən sonrakı görünüş və Komanda Mər
 
 ## Tez başlanğıc
 
-Tələblər: **Node.js 20+** və ən azı bir abunəliyin CLI-si (canlı rejim üçün): **Claude** (Claude Code), **ChatGPT** (Codex CLI) və ya **Gemini** (Gemini CLI).
+**Ən asan yol:** repo-nu öz AI köməkçinizə (Codex, Claude Code, Gemini CLI) verin və deyin: *"Bu ofisi mənim üçün quraşdır"*. Köməkçi [AGENTS.md](AGENTS.md)-dəki təlimatla hər şeyi özü edir, sizə yalnız abunəliyə giriş etmək qalır.
+
+Əl ilə: tələblər **Node.js 20+** və ən azı bir abunəliyin CLI-si (canlı rejim üçün): **Claude** (Claude Code), **ChatGPT** (Codex CLI) və ya **Gemini** (Gemini CLI).
 
 ```bash
 git clone https://github.com/samigiman/marketinq-ofisi.git
@@ -92,11 +94,13 @@ npm install -g @openai/codex && codex login                      # ChatGPT
 npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign in with Google"
 ```
 
-Serveri başladın və `http://localhost:5180` ünvanını açın:
+Serveri başladın, brauzer özü açılır (`npm start` isə brauzeri açmadan başladır):
 
 ```bash
-npm start
+npm run app
 ```
+
+**Proqram kimi:** Chrome və ya Edge-də ünvan sətrindəki "Quraşdır" ikonu (və ya menyu → "Install app"), Safari-də (macOS) File → Add to Dock. Ofis şirkətinizin adı ilə ayrıca pəncərədə açılır.
 
 İlk açılışda **quraşdırma sehrbazı** açılır (Azərbaycan və ingilis dilində): qoşulan abunəlikləri yoxlayır, ofisə və sizə ad verirsiniz, işçilərin adını, cinsini və vəzifəsini dəyişirsiniz, kimin hansı abunəlikdə işləyəcəyini seçirsiniz (və ya avtomatik). Sonra ayarlar yuxarı sağdakı "Ayarlar"dan və ya `http://localhost:5180/setup.html` ünvanından dəyişdirilir. Ətraflı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 

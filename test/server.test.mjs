@@ -586,3 +586,21 @@ test('təşəbbüs: təklif yaranır, limitlər işləyir, qəbul iş başladır
     assert.deepEqual(all.map(x => x.status).sort(), ['accepted', 'dismissed', 'new']);
   } finally { await s2.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('proqram: manifest ofisin adı ilə, ikonlar mövcud; kökdə CLAUDE.md/GEMINI.md yoxdur (işçilərin promptuna düşərdi)', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const f of ['CLAUDE.md', 'GEMINI.md', '.claude/CLAUDE.md']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, f);
+  for (const f of ['icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-180.png', 'favicon-32.png']) assert.ok(existsSync(new URL(`../public/icons/${f}`, import.meta.url)), f);
+});
+
+test('proqram: manifest serverdən ofisin adı ilə gəlir', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    await post(s.base, '/api/setup', { done: true, company: 'Microsoft' });
+    const r = await fetch(s.base + '/manifest.webmanifest');
+    assert.match(r.headers.get('content-type'), /manifest\+json/);
+    const m = await r.json();
+    assert.equal(m.name, 'Microsoft: ofis'); assert.equal(m.display, 'standalone');
+    for (const i of m.icons) assert.equal((await fetch(s.base + i.src)).status, 200, i.src);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

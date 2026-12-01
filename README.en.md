@@ -45,7 +45,9 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 
 ## Quick start
 
-Requirements: **Node.js 20+** and the CLI of at least one subscription for live mode: **Claude** (Claude Code), **ChatGPT** (Codex CLI) or **Gemini** (Gemini CLI).
+**Easiest:** give the repo to your AI assistant (Codex, Claude Code, Gemini CLI) and say *"set up this office for me"*. It follows [AGENTS.md](AGENTS.md); you only sign in to your subscription.
+
+By hand: requirements: **Node.js 20+** and the CLI of at least one subscription for live mode: **Claude** (Claude Code), **ChatGPT** (Codex CLI) or **Gemini** (Gemini CLI).
 
 ```bash
 git clone https://github.com/samigiman/marketinq-ofisi.git
@@ -54,10 +56,12 @@ npm install
 npm install -g @anthropic-ai/claude-code && claude auth login   # Claude, and/or
 npm install -g @openai/codex && codex login                      # ChatGPT, and/or
 npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign in with Google"
-npm start                                                        # http://localhost:5180
+npm run app                                                      # starts and opens http://localhost:5180
 ```
 
 On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks which subscriptions are connected, lets you name the office and how staff address you, rename each person (name, gender, job title) and pick which subscription runs whom (or leave it automatic). Change it later from "Settings" at the top right or `http://localhost:5180/setup.html`.
+
+**As an app:** in Chrome or Edge use the install icon in the address bar (or menu → "Install app"); in Safari on macOS, File → Add to Dock. The office opens in its own window under your company's name.
 
 ### Subscriptions
 

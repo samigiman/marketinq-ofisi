@@ -5,6 +5,7 @@
 //   MOCK=1 node server.mjs       → demo rejim (Claude çağırılmır, test üçün)
 //   PORT=5180 MODEL=sonnet ...   → port və model seçimi
 
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { readFile, writeFile, mkdir, readdir, stat, rename, appendFile, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -828,7 +829,7 @@ const FORWARD_HEADERS = ['cf-connecting-ip', 'cf-ray', 'cf-visitor', 'x-forwarde
 const isLoopbackPeer = req => /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
 const isForwarded = req => FORWARD_HEADERS.some(h => req.headers[h] !== undefined);
 const isLocalRequest = req => isLocalHost(req) && isLoopbackPeer(req) && !isForwarded(req);
-const PUBLIC_OK = p => p === '/' || p === '/sosial.html' || p === '/sosial.js' || p === '/team.js' || p.startsWith('/api/social/');
+const PUBLIC_OK = p => p === '/' || p === '/sosial.html' || p === '/sosial.js' || p === '/team.js' || p.startsWith('/api/social/') || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 
 // Başqa sayt brauzerdə localhost API-yə POST göndərməsin (CSRF): Origin / Sec-Fetch-Site yoxlanır.
 function crossSite(req) {
@@ -1029,6 +1030,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign', '/api/chat'].includes(url.pathname)) {
       const blocked = admission('task');
       if (blocked) return json(res, 429, { error: blocked.message });
+    }
+    // Proqram kimi quraşdırma (PWA): ad ofisin adıdır, telefonda və kompüterdə ayrıca pəncərədə açılır
+    if (url.pathname === '/manifest.webmanifest') {
+      res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-cache' });
+      return res.end(JSON.stringify({ name: `${WORLD.company}: ofis`, short_name: WORLD.company.slice(0, 12), start_url: '/', scope: '/', display: 'standalone',
+        background_color: '#f3f1ec', theme_color: '#1f5f4a', lang: setup?.lang || 'az',
+        icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
     }
     if (url.pathname === '/api/log') {
       const since = +url.searchParams.get('since') || 0, limit = Math.min(500, +url.searchParams.get('limit') || 200), type = url.searchParams.get('type');
@@ -1379,6 +1388,12 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`   Nəticələr: ${OUT}`);
   console.log(`   Kompüterlər: ${pc.root}`);
   console.log(`   Yaddaş: ${memory.ruflo.available ? 'Ruflo (AgentDB)' : 'yalnız yerli JSONL'} → ${memory.dir}`);
+  // npm run app: brauzeri özü açır (ilk dəfədirsə ayarlar səhifəsi)
+  if (process.env.OPEN === '1' || process.argv.includes('--open')) {
+    const u = `http://localhost:${server.address().port}/${setup?.done ? '' : 'setup.html'}`;
+    const [cmd, args] = process.platform === 'darwin' ? ['open', [u]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : ['xdg-open', [u]];
+    try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch {}
+  }
 });
 
 // Əks etdirmə və gecə yığımı: ucuz model (CHAT_MODEL), xərc iş kvotasından "memory" mənbəyi ilə qeyd olunur.

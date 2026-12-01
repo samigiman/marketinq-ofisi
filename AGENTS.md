@@ -1,0 +1,35 @@
+# Installing this office for someone (guide for AI assistants)
+
+You are an AI assistant (Codex, Claude Code, Gemini CLI or similar). Someone gave you this repository and asked you to set it up, usually with words like "install this" or "set up the office". The person is often not technical. Talk to them in their language (the project is Azerbaijani-first, English is also supported) and keep each step short.
+
+This file is only an install guide. Do not change the project's code unless they ask you to.
+
+## What it is
+
+A 3D office in the browser. Each staff member is an AI agent that runs on the person's own Claude, ChatGPT or Gemini subscription. The office runs locally on their computer: a small Node server plus a web page. It needs no cloud account and no API key.
+
+## Steps
+
+1. **Node.js 20 or newer.** Run `node -v`.
+   - If it is missing or older, install the LTS version. On macOS with Homebrew: `brew install node`. Otherwise, from https://nodejs.org.
+   - Ask before installing anything system-wide.
+2. **Dependencies.** In the repo folder, run `npm ci`. This takes about a minute.
+   - The memory engine (Ruflo) downloads a small embedding model (~118 MB) the first time it is used. That is expected.
+3. **Start.** Run `npm run app`. It starts the server on http://localhost:5180 and opens the browser.
+   - On the first run it opens the setup wizard (`/setup.html`). Keep this process running: closing it closes the office.
+   - Prefer a terminal tab the person can see, or a background process they can stop.
+4. **The wizard does the rest.** Tell the person to follow its four steps: company, subscriptions, look, team.
+   - On the subscriptions step each service has one button: Install, then Sign in. The sign-in opens the service's own page in the browser.
+   - **Never ask for, type or store their passwords, tokens or API keys.** They sign in themselves.
+5. **Install as an app (optional).** In Chrome or Edge: menu → "Install app" (or the install icon in the address bar). In Safari on macOS: File → Add to Dock. After that it opens in its own window with the company's name.
+6. **Phone (optional).** See "Telefondan" in README.md. Remote access is off by default and needs a password the person creates.
+
+If something fails, read `docs/TROUBLESHOOTING.md` first.
+
+## Rules for you while installing
+
+- **Use only `npm ci` / `npm start` / `npm run app`.** Do not run the server with `sudo` and do not change file permissions outside the repo.
+- **Do not add `CLAUDE.md` or `GEMINI.md` files to this repository.** Staff agents run in a folder inside the repo. Claude and Gemini would load those files into every staff member's prompt and break their characters. Put notes in this file or under `docs/` instead.
+- **Do not publish or tunnel the office to the internet unless the person asks for it.** If they ask, follow README's "Telefondan" section, which requires a password.
+- **Port 5180 is the default.** If it is busy, start with `PORT=5181 npm run app`.
+- **To check that it works:** run `curl -s localhost:5180/api/health`. It should return JSON with a `mode` field (`live`, `mock` or `sim`). The tests are `npm test`.
