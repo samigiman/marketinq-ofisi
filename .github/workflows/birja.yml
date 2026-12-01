@@ -32,7 +32,7 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "${{ secrets.BIRJA_D1_ID }}" ]; then
             echo "::notice::Cloudflare secret-ləri təyin edilməyib, birja yerləşdirilmir."; echo "skip=1" >> "$GITHUB_ENV"
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.skip != '1'
         with:
           node-version: 22
