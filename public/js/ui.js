@@ -132,7 +132,7 @@ export const followState = () => follow;
 export const stopFollow = () => { follow = false; };
 
 function renderOffice() {
-  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
+  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><a class="btn sm" id="rSetup" href="/setup.html" title="Abunəliklər, ofisin və işçilərin adları">Ayarlar</a><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Ofis jurnalı</h3><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
@@ -195,6 +195,7 @@ function renderPerson(a) {
       <button class="iconbtn" id="pX" aria-label="Bağla">${icon('x')}</button></div>
     <div class="p-now"><i class="sdot" id="nowDot"></i><span class="t" id="nowT"></span></div>
     <div class="p-meta" id="pMeta"></div>
+    <p class="p-runs" id="pRuns"></p>
     <div class="bar" style="margin:0 16px"><i id="nowP"></i></div>
     <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['pc', 'Kompüter'], ['mem', 'Yaddaş']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="pane" data-pane="chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat">
@@ -226,7 +227,20 @@ function renderPerson(a) {
   $('chatForm').onsubmit = e => { e.preventDefault(); const i = $('chatIn'); const v = i.value.trim(); if (v) { i.value = ''; sendChat(a, v); } };
   $('fireBtn') && ($('fireBtn').onclick = () => fire(a));
   $('taskForm').onsubmit = e => { e.preventDefault(); const i = $('taskIn'); const v = i.value.trim() || i.placeholder.replace(/^məs: /, ''); i.value = ''; assignTask(a, v, { docs: $('taskDocs').checked }); };
-  renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a);
+  renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a); paintRuns(a);
+}
+// Bu işçini hansı abunəlik işlədir (GET /api/setup team[].runsOn). Keş qoşulanda və ayarlar dəyişəndə yenilənir.
+let setupInfo = null;
+const RUN_MODE = { computer: 'tam kompüter', text: 'mətn rejimi' };
+function paintRuns(a) {
+  const el = $('pRuns'); if (!el || !setupInfo) return;
+  const m = setupInfo.team?.find(x => x.id === a.id), p = m?.runsOn && setupInfo.providers?.find(x => x.id === m.runsOn);
+  el.textContent = p ? `Abunəlik: ${p.label} · ${RUN_MODE[p.mode] || p.mode}` : 'Abunəlik qoşulmayıb · demo rejim';
+}
+async function loadSetupInfo() {
+  if (!live.on) return;
+  setupInfo = await fetch('/api/setup', { cache: 'no-store' }).then(r => (r.ok ? r.json() : setupInfo)).catch(() => setupInfo);
+  if (selected) paintRuns(selected);
 }
 // əhval və təcrübə səviyyəsi
 const MOOD_TXT = { yaxşı: 'Əhvalı yaxşıdır', normal: 'Əhvalı normaldır', narahat: 'Narahatdır', pis: 'Əhvalı pisdir' };
@@ -471,7 +485,7 @@ const closeDlg = closeAllDialogs;
 const cmode = () => document.querySelector('input[name=cmode]:checked')?.value || 'team';
 function campHint() {
   $('campHint').textContent = cmode() === 'team'
-    ? 'Elvin işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir. Kimin uyğun olduğu sizin qiymətlərinizdən öyrənilir.'
+    ? `${byId('cmo')?.def.name || 'Direktor'} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir. Kimin uyğun olduğu sizin qiymətlərinizdən öyrənilir.`
     : `${PIPE.length} nəfər işi bir-birinə təhvil verir: brifdən hesabata qədər. Ad yazın, məs: Novruz 2027.`;
   $('campRoute').innerHTML = ''; if (cmode() === 'team') routePreview();
 }
@@ -755,7 +769,7 @@ live.sub('idea', ev => {
   loadIdeas();
 });
 // Serverə qoşulanda (və yenidən qoşulanda) ofis panelinin server bölmələri təzələnir.
-live.sub('hello', () => { loadIdeas(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
+live.sub('hello', () => { loadIdeas(); loadSetupInfo(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
 live.sub('team', ev => {
   if (ev.phase === 'done') trailSoon();
   const t = teamsView.get(ev.teamId) || { id: ev.teamId, text: ev.text, lead: ev.lead, status: 'planning', parts: [], at: Date.now() };
@@ -805,3 +819,10 @@ async function loadBook() {
   const ld = document.getElementById('loading');
   if (ld) { const mo = new MutationObserver(() => { if (!ld.isConnected) { mo.disconnect(); announce('Ofis hazırdır.'); } }); mo.observe(document.body, { childList: true }); }
 }
+
+// Ayarlar başqa pəncərədə dəyişəndə: adlar səhifə yenilənəndə tətbiq olunur (səhnə adları yüklənəndə götürür). Düyməli bildiriş, özü itmir.
+document.body.insertAdjacentHTML('beforeend', `<div id="setupNote" role="status" hidden><span>Ofisin ayarları dəyişdi. Yeni adlar səhifəni yeniləyəndə görünəcək.</span>
+  <button class="btn sm primary" type="button" id="setupReload">${icon('refresh', 16)}Yenilə</button><button class="iconbtn" type="button" id="setupNoteX" aria-label="Bağla">${icon('x')}</button></div>`);
+$('setupReload').onclick = () => location.reload();
+$('setupNoteX').onclick = () => { $('setupNote').hidden = true; };
+live.sub('setup', () => { loadSetupInfo(); $('setupNote').hidden = false; });

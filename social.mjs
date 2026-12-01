@@ -51,7 +51,7 @@ export function createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired, moodNo
     llmCalls.push(Date.now());
     try {
       const sys = `${worldRules(byId[agentId])}\nİndi telefonunda ofis işçilərinin öz sosial şəbəkəsindəsən (Ulduzgram və Ulduz Chat). Öz danışıq tərzində, qısa və canlı yaz. Emoji az işlət. Yalnız mətni ver, izahat yox.`;
-      const t = (await llm(sys, task)).trim().replace(/^["«]|["»]$/g, '');
+      const t = (await llm(sys, task, agentId)).trim().replace(/^["«]|["»]$/g, '');
       return t.slice(0, 300) || fallback;
     } catch { return fallback; }
   }

@@ -25,6 +25,8 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `memory.mjs` | Ruflo yaddaşı (store, search) + JSONL ehtiyat, yazma qərarı, əks etdirmə, yığım |
 | `forget.mjs` | Unutma əyrisi, xatirənin sinfi və əhəmiyyəti, oxşarlıq (Jaccard) |
 | `cost.mjs` | Hər Claude çağırışının qiymətini `xerc.jsonl`-a yazır, gündəlik limiti yoxlayır |
+| `providers.mjs` | Abunəlik CLI-ləri (Claude, Codex, Gemini): giriş yoxlaması, mətn çağırışı, xəta növü (limit, giriş), müvəqqəti kənara qoyma. Bax: [PROVIDERS.md](PROVIDERS.md) |
+| `public/naming.js` | Ofis, Rəhbər və işçi adları: ahəng qanunu ilə şəkilçi, mətndə əvəzləmə, ayarların yoxlanması (server və brauzer) |
 | `initiative.mjs` | İşçinin Rəhbərə yazdığı təkliflər: saxlama, gündəlik və işçi başına limit, cavabsız təklif tavanı (`outputs/teklifler.jsonl`) |
 | `proc.mjs` | Uşaq proseslər (`claude`, `ruflo`) izlənir; söndürmədə `SIGTERM`, 5 saniyədən sonra `SIGKILL` |
 | `pc.mjs` | Personajların kompüterləri və sandbox (aşağıda) |
@@ -51,6 +53,9 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `/api/cost` | GET | bu gün və son 14 gün üzrə xərc (mənbə, işçi), limitlər, növbə |
 | `/api/center` | GET | Komanda Mərkəzi: gedən işlər və komanda işləri, son xətalar, xərc, növbələr, heyət |
 | `/api/log?since=&limit=&type=` | GET | hadisə jurnalı (yaddaşdakı son 1000 hadisə, `limit` ≤ 500) |
+| `/api/setup` | GET | ayarlar, provayderlərin vəziyyəti (versiya, giriş, quraşdırma/giriş əmri, limit), kimin hansı abunəlikdə işlədiyi |
+| `/api/setup` | POST | ayarları yoxlayıb yazır (`outputs/ofis.json`) və dərhal tətbiq edir; `400 {fields}` səhvlərdə |
+| `/api/setup/recheck` | POST | CLI girişlərini yenidən yoxlayır |
 | `/api/ideas?status=` | GET | işçilərin yazdığı təkliflər (`new`, `accepted`, `dismissed`), yeniləri əvvəldə |
 | `/api/ideas/resolve` | POST | `{id, verdict: accept\|dismiss}`: qəbulda həmin işçiyə tapşırıq verilir (`409` artıq cavab verilibdirsə, `429` limit) |
 | `/api/ideas/generate` | POST | sınaq üçün: dərhal bir təklif yazdırır (demo rejimdə şablon, canlıda model); `204` limit və ya təklif yoxdursa |

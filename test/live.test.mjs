@@ -38,7 +38,7 @@ async function setup(extraEnv = {}) {
   const calls = async () => (await readFile(path.join(bin, 'calls.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(JSON.parse);
   const skills = path.join(dir, 'skills'); await mkdir(skills);
   const env = { ...process.env, MOCK: '', PORT: '0', PATH: bin + path.delimiter + process.env.PATH, OUT_DIR: path.join(dir, 'out'), MEMORY_DIR: path.join(dir, 'mem'),
-    PC_DIR: path.join(dir, 'pc'), MEMORY_RUFLO: '0', SOCIAL: '0', SKILLS_DIR: skills,
+    PC_DIR: path.join(dir, 'pc'), MEMORY_RUFLO: '0', SOCIAL: '0', SKILLS_DIR: skills, AI_PROVIDERS: 'claude',
     // gizli dəyərlər: agentin mühitinə düşməməlidir
     SOCIAL_PASSWORD: 'cox-gizli', GH_TOKEN: 'ghp_test', AWS_SECRET_ACCESS_KEY: 'aws_test', OPENAI_API_KEY: 'sk-test', ...extraEnv };
   const p = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });

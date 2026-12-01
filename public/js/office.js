@@ -7,6 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, unblock, addCost } from './nav.js';
 import { PI, pick, seeded, hash } from './util.js';
 import { TEAM, WORLD } from '../team.js';
+import { az } from '../naming.js';
+const cmoName = () => TEAM.find(t => t.id === 'cmo')?.name || 'Elvin'; // ad ayarlardan gələ bilər
 import { K, kenneyReady, footprint } from './kenney.js';
 await kenneyReady; // mebel modelləri (Kenney Furniture Kit) hazır olmalıdır
 // Kenney modellərinin "üzü" bizim oxlarla uyğun gəlsin deyə düzəliş (radian)
@@ -419,8 +421,8 @@ steelGlass(-9.5, -2, -9.5, 2.0); steelGlass(-9.5, 3.5, -5.6, 3.5);
   B(-7.9, 0.1, -5.6, 1.1, 0.12);
   chair(-7.4, 2.2, PI, '#6b5a48'); chair(-6.1, 2.2, PI, '#6b5a48');
   shelf(-8.9, 1.8, PI / 2, 2.4, 7, 1.8); B(-9.3, 0.6, -8.7, 3.0, 0.05);
-  poi({ id: 'cmo1', x: -7.4, z: 2.2, rot: PI, drop: -0.25, text: 'Elvinlə müzakirə', anim: 'talk', status: 'chat' });
-  poi({ id: 'cmo2', x: -6.1, z: 2.2, rot: PI, drop: -0.25, text: 'Elvinə iş göstərir', anim: 'talk', status: 'chat' });
+  poi({ id: 'cmo1', x: -7.4, z: 2.2, rot: PI, drop: -0.25, text: `${az(cmoName(), 'com')} müzakirə`, anim: 'talk', status: 'chat' });
+  poi({ id: 'cmo2', x: -6.1, z: 2.2, rot: PI, drop: -0.25, text: `${az(cmoName(), 'dat')} iş göstərir`, anim: 'talk', status: 'chat' });
 }
 // birinci masa
 table(-14.5, 3.2, 3, 1);

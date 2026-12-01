@@ -45,15 +45,29 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 
 ## Quick start
 
-Requirements: **Node.js 20+** and the **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)** (for live mode).
+Requirements: **Node.js 20+** and the CLI of at least one subscription for live mode: **Claude** (Claude Code), **ChatGPT** (Codex CLI) or **Gemini** (Gemini CLI).
 
 ```bash
 git clone https://github.com/samigiman/marketinq-ofisi.git
 cd marketinq-ofisi
 npm install
-claude auth login   # once; Claude subscription or API key
-npm start           # http://localhost:5180
+npm install -g @anthropic-ai/claude-code && claude auth login   # Claude, and/or
+npm install -g @openai/codex && codex login                      # ChatGPT, and/or
+npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign in with Google"
+npm start                                                        # http://localhost:5180
 ```
+
+On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks which subscriptions are connected, lets you name the office and how staff address you, rename each person (name, gender, job title) and pick which subscription runs whom (or leave it automatic). Change it later from "Settings" at the top right or `http://localhost:5180/setup.html`.
+
+### Subscriptions
+
+| Provider | What a character can do |
+|---|---|
+| Claude (Pro/Max or API key) | Full computer: files, terminal, web search, Drive/Canva archive, inside a sandbox |
+| ChatGPT (Codex CLI) | Text mode: chat and tasks as text, no tools |
+| Gemini (Gemini CLI) | Text mode |
+
+With several subscriptions connected, the staff are spread across them automatically; when one hits its limit, work continues on the next one. The server stores no keys or passwords: you sign in with each vendor's own CLI. Codex and Gemini get no tools because their sandboxes are looser than Claude Code's; if the model tries to use one, the process is stopped. Details: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Claude calls): `npm test`. Public edition (no digital marketing or ad-buying roles): `EDITION=public npm start`.
 
@@ -61,7 +75,7 @@ Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Cla
 
 1. `node -v` shows 20 or newer.
 2. `npm install` (the only dependency is Ruflo).
-3. `claude` is on your `PATH` and `claude auth login` is done. If you are not logged in, the server still starts and switches to demo mode by itself.
+3. At least one subscription CLI is signed in (`claude auth login`, `codex login`, or `gemini` → "Sign in with Google"). If none is, the server still starts and switches to demo mode by itself.
 4. On the first start the server downloads a multilingual embedding model (`multilingual-e5-small`, 8-bit, about 118 MB) from Hugging Face into `~/.cache/ruflo/models`. The server does not wait for it. Until it arrives, memories are written to `yaddas/*.jsonl` only and semantic recall returns nothing. It is downloaded once. Set `MEMORY_RUFLO=0` to skip Ruflo entirely.
 5. Check the server: `curl -s http://localhost:5180/api/health` returns `mode` (`live` or `mock`), the models, `ruflo` (installed), `rufloReady` (model loaded) and `rufloError`. After logging in without restarting, `curl -s -X POST http://localhost:5180/api/recheck` re-checks the mode.
 

@@ -68,7 +68,11 @@ function bake(group) {
 }
 
 export function buildCute(def, top) {
-  const L = def.look, id = def.id, h = hash(id), fem = FEMALE.has(id);
+  // Cins: ayarlarda seçilibsə (def.gender: 'f' | 'm') o, yoxsa rola görə standart görünüş.
+  // Cins standartın əksinə dəyişibsə saqqal, ətək və uzun saç ona uyğunlaşır (kişidə uzun saç/topuz → qısa).
+  const id = def.id, h = hash(id), fem = def.gender ? def.gender === 'f' : FEMALE.has(id);
+  const L = !fem && (def.look.style === 'long' || def.look.style === 'bun') ? { ...def.look, style: 'short' } : def.look;
+  const beard = BEARD.has(id) && !fem, skirt = SKIRT.has(id) && fem;
   const B = BUILD[id] || {}, sh = B.sh ?? 1, bl = B.bl ?? 0, hd = B.hd ?? 1;
   const F = FACES[hash(id + 'face') % FACES.length];
   const root = new THREE.Group();
@@ -89,7 +93,7 @@ export function buildCute(def, top) {
   // bədən
   add(root, capsule(0.205, 0.28), shirt, 0, hipY + 0.3, 0, sh, 1, 0.85);
   if (bl) add(root, sphere(0.2), shirt, 0, hipY + 0.2, 0.05, 1 + bl * 0.12, 0.95, 0.85 + bl * 0.25);
-  if (SKIRT.has(id)) add(root, CylG(0.21, 0.31, 0.36, 20), pants, 0, hipY - 0.02, 0);
+  if (skirt) add(root, CylG(0.21, 0.31, 0.36, 20), pants, 0, hipY - 0.02, 0);
   else add(root, capsule(0.19, 0.04), pants, 0, hipY + 0.02, 0, 1.03 * sh, 1, 0.86); // kəmər/omba
   if (L.acc === 'tie') { add(root, BoxG(0.06, 0.26, 0.02), toon('#5a2a26'), 0, hipY + 0.42, 0.172); add(root, BoxG(0.16, 0.05, 0.02), toon('#f1ede6'), 0, hipY + 0.58, 0.165); }
   else add(root, TorG(0.09, 0.022), shirt, 0, hipY + 0.6, 0.02).rotation.x = Math.PI / 2; // yaxalıq
@@ -128,7 +132,7 @@ export function buildCute(def, top) {
   if (h % 6 === 0) for (const [fx, fy] of [[-0.14, -0.025], [-0.115, -0.045], [0.115, -0.045], [0.14, -0.025], [-0.09, -0.05], [0.09, -0.05]]) add(head, sphere(0.007), toon('#8a5a3a'), fx, C + fy, 0.232); // sommuqlar
   const [mr, ma] = F.mouth;
   const mouth = new THREE.Mesh(geo(`mouth${mr}|${ma}|${F.smirk}`, () => { const g = new THREE.TorusGeometry(mr, 0.008, 6, 12, ma); if (!F.smirk) g.rotateZ((Math.PI - ma) / 2); return g; }), toon('#7a3e3a'));
-  mouth.position.set(0, C - 0.1, BEARD.has(id) ? 0.255 : 0.236); mouth.rotation.z = Math.PI; mouth.userData.keep = true; head.add(mouth);
+  mouth.position.set(0, C - 0.1, beard ? 0.255 : 0.236); mouth.rotation.z = Math.PI; mouth.userData.keep = true; head.add(mouth);
 
   // saç
   const cap = (r = 0.275, tilt = -0.32) => { const m = add(head, mk(THREE.SphereGeometry, r, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, C, -0.005); m.rotation.x = tilt; return m; };
@@ -149,7 +153,7 @@ export function buildCute(def, top) {
     if (style === 'curly') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(head, sphere(0.075), hair, Math.sin(a) * 0.2, C + 0.17 + Math.cos(a * 2) * 0.03, Math.cos(a) * 0.18 - 0.03); }
     if (fem && style === 'short') add(head, capsule(0.18, 0.08), hair, 0, C - 0.05, -0.12, 1.3, 1, 0.6); // qısa qadın saçı: arxadan bob
   }
-  if (BEARD.has(id)) add(head, sphere(0.17), hair, 0, C - 0.13, 0.1, 1.15, 0.62, 0.72);
+  if (beard) add(head, sphere(0.17), hair, 0, C - 0.13, 0.1, 1.15, 0.62, 0.72);
   else if (!fem && h % 5 === 0) add(head, capsule(0.012, 0.07), hair, 0, C - 0.07, 0.245).rotation.z = Math.PI / 2; // bığ
 
   // üz/baş aksesuarları
