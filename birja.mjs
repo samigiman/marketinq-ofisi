@@ -1,6 +1,6 @@
 // İş birjasının müştərisi (ofis serveri tərəfi). Birjanın ünvanı BIRJA_URL və ya sehrbazdakı ayardan gəlir.
 // İlk göndərmədə ofis anonim qeydiyyatdan keçir; açar outputs/birja.json-da saxlanılır (repoya düşmür, outputs/ gitignore-dadır).
-// Birjaya yalnız CV gedir: ad, vəzifə, bacarıqlar, xasiyyət, iş sayı, Rəhbərin tövsiyəsi, ümumiləşdirilmiş bilik
+// Birjaya xarakter yox, bacarıq bazası gedir: ad, vəzifə, bacarıqlar, peşəkar baxış, iş sayı, Rəhbərin tövsiyəsi, ümumiləşdirilmiş bilik
 // və istəyə görə əvvəlki şirkətin adı. Yaddaş faylları, tapşırıqlar və söhbətlər getmir.
 import { readFile, writeFile, rename } from 'node:fs/promises';
 

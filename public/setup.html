@@ -7,17 +7,27 @@
 <title>Ofisin ayarları</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/ofis.css">
+<link rel="stylesheet" href="css/setup.css">
 </head>
 <body class="su">
+<a class="su-skiplink" href="#suMain" id="suSkipLink">Əsas hissəyə keç</a>
 <header class="su-top">
-  <b class="su-brand" id="suBrand">Ofisin ayarları</b>
-  <div class="su-lang" role="group" aria-label="Dil / Language">
-    <button type="button" class="btn sm" data-lang="az" aria-pressed="true" lang="az">AZ</button>
-    <button type="button" class="btn sm" data-lang="en" aria-pressed="false" lang="en">EN</button>
+  <div class="su-top-in">
+    <b class="su-brand" id="suBrand">Ofisin ayarları</b>
+    <nav class="su-steps" id="suStepsNav" aria-label="Addımlar"><ol id="suSteps"></ol></nav>
+    <div class="su-top-r">
+      <a class="btn sm su-back" id="suToOffice" href="/" hidden>Ofisə qayıt</a>
+      <div class="su-lang" role="group" aria-label="Dil / Language">
+        <button type="button" class="btn sm" data-lang="az" aria-pressed="true" lang="az">AZ</button>
+        <button type="button" class="btn sm" data-lang="en" aria-pressed="false" lang="en">EN</button>
+      </div>
+    </div>
   </div>
 </header>
-<nav class="su-steps" aria-label="Addımlar"><ol id="suSteps"></ol></nav>
-<main class="su-main" id="suMain"><p class="empty" role="status">Yüklənir…</p></main>
+<div class="su-wrap">
+  <main class="su-main" id="suMain" tabindex="-1"><p class="su-empty" role="status">Yüklənir…</p></main>
+  <aside class="su-side" id="suSide" aria-labelledby="pvH" hidden></aside>
+</div>
 <div id="sr" class="sr" role="status" aria-live="polite"></div>
 <script type="module" src="setup.js"></script>
 </body>

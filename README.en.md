@@ -7,7 +7,7 @@
 
 **[Azərbaycan dilində →](README.md)**
 
-Marketinq HQ is a 3D office simulation that runs in the browser. Every character is a real language-model agent with its own personality, memory and profession: the copywriter writes slogans, the media buyer builds audiences, the analyst writes reports. Start a campaign and 13 of them pass the work along, one to the next.
+Marketinq HQ is a 3D office simulation that runs in the browser. Every character is a real language-model agent with its own personality, memory and profession: the copywriter writes slogans, the SEO specialist picks keywords, the analyst writes reports. Start a campaign and 11 of them pass the work along, one to the next.
 
 It is built with Three.js, a small Node.js server, the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI, and [Ruflo](https://github.com/ruvnet/ruflo) for memory. There is no build step, and Three.js is vendored under `public/vendor/`, so the browser loads nothing from other sites.
 

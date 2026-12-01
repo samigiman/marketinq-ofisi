@@ -441,7 +441,8 @@ function shelf(x, z, rotY, w, seed, h = 2.0) {
 export const SEATS = {};
 const defOf = id => TEAM.find(t => t.id === id);
 const TABLES = [], SLOTS = [];
-const DESK_TINT = [null, '#8f6c4c', '#e4dccb', '#b7c8bd'];
+// Masa çaları: ayarlarda mebel seçilibsə (təbii, tünd, ağ) hamısı o tonlarda, yoxsa qarışıq 4 variant.
+const DESK_TINT = { tebii: [null, '#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20', '#5a4030'], ag: ['#ece6da', '#e4dccb', '#f3efe6'] }[WORLD.look?.furniture] || [null, '#8f6c4c', '#e4dccb', '#b7c8bd'];
 function table(cx, z, n, stage) {
   const L = n * 1.5 + 0.1;
   const tg = new THREE.Group(); tg.visible = false; tg.userData.dyn = true; P.add(tg);

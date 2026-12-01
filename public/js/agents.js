@@ -100,7 +100,7 @@ export class Agent {
   }
   build() {
     const g = this.group = new THREE.Group(); scene.add(g);
-    const parts = buildCute(this.def, this.color);
+    const parts = buildCute(this.def, this.def.look?.top || this.color); // geyim rəngi ayarlardan, yoxsa şöbənin rəngi
     g.add(parts.root);
     Object.assign(this, { legL: parts.legL, legR: parts.legR, kneeL: parts.kneeL, kneeR: parts.kneeR, armL: parts.armL, armR: parts.armR, head: parts.head, eyes: parts.eyes, mouth: parts.mouth });
     this.body = parts.root;

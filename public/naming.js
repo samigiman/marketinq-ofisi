@@ -69,6 +69,40 @@ export const PROVIDERS = ['claude', 'codex', 'gemini'];
 // Şəxsiləşdirmə. Ofisdə 25 iş yeri var (direktorun otağı + 4 masa × 6): standart heyətdən boş qalan yerlərə yeni işçi qoyulur.
 export const SEAT_CAPACITY = 25;
 export const WALLS = ['isti', 'ag', 'kerpic', 'beton'];
+export const FURNITURE = ['tebii', 'tund', 'ag']; // masa və stul çaları
+// İşçinin görünüşü: yalnız bu siyahılardan (3D personaj bunları tanıyır).
+export const APPEARANCE = {
+  skin: ['#ffdbac', '#f1c27d', '#e0ac69', '#d9a066', '#c68642', '#8d5524'],
+  hair: ['#1a1a1a', '#2b1d14', '#4a2c1a', '#9b5b34', '#c9a063', '#8a8f8a'],
+  style: ['short', 'long', 'bun', 'curly', 'cap'],
+  acc: ['', 'glasses', 'headphones', 'beret', 'tie'],
+  top: ['#1f5f4a', '#36546b', '#7a3e33', '#b8862f', '#5b4b8a', '#2b2e33', '#c0392b', '#e9e2d4'],
+};
+// Xasiyyət: hər işçiyə 3-ə qədər. Promptda personajın xasiyyəti və danışığı bundan qurulur.
+export const TRAITS = {
+  sakit: { az: 'sakit', en: 'calm', voice: 'yavaş, ölçülü danışır' },
+  enerjili: { az: 'enerjili', en: 'energetic', voice: 'cəld, həvəslə danışır' },
+  zarafatcil: { az: 'zarafatcıl', en: 'witty', voice: 'zarafat qatır, amma işi ciddi tutur' },
+  telebkar: { az: 'tələbkar', en: 'demanding', voice: 'birbaşa, qısa danışır' },
+  yaradici: { az: 'yaradıcı', en: 'creative', voice: 'obrazlı, ideyalarla danışır' },
+  analitik: { az: 'analitik', en: 'analytical', voice: 'faktlara və rəqəmlərə söykənir' },
+  sosial: { az: 'ünsiyyətcil', en: 'sociable', voice: 'səmimi, söhbətcil' },
+  diqqetli: { az: 'diqqətli', en: 'meticulous', voice: 'detallara fikir verir, dəqiq danışır' },
+  iddiali: { az: 'iddialı', en: 'ambitious', voice: 'özünə inamlı, hədəfdən danışır' },
+  mehriban: { az: 'mehriban', en: 'kind', voice: 'yumşaq, qayğıkeş danışır' },
+  sebirli: { az: 'səbirli', en: 'patient', voice: 'izah etməyi sevir, tələsmir' },
+  cesaretli: { az: 'cəsarətli', en: 'bold', voice: 'açıq fikir deyir, risk etməkdən çəkinmir' },
+};
+function checkLook(lk) {
+  const out = {};
+  for (const k of Object.keys(APPEARANCE)) if (lk?.[k] !== undefined && lk[k] !== null) { if (!APPEARANCE[k].includes(lk[k])) return null; if (lk[k] !== '' || k === 'acc') out[k] = lk[k]; }
+  return out;
+}
+function checkTraits(t) {
+  if (!Array.isArray(t)) return [];
+  const u = [...new Set(t)];
+  return u.length <= 3 && u.every(x => TRAITS[x]) ? u : null;
+}
 export const FLOORS = ['palid', 'qoz', 'beton', 'kafel'];
 export const PROFILE_FIELDS = { kind: 40, about: 800, city: 40, place: 140, story: 1200, clients: 400, brand: 400 };
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -95,6 +129,8 @@ export function validateSetup(input, team, depts = null) {
     if (role) { if (role.length < 2 || role.length > 60 || /[<>{}`]/.test(role)) errors.push(`staff.${id}.role`); else e.role = role; }
     if (s?.gender === 'f' || s?.gender === 'm') e.gender = s.gender;
     if (s?.dept) { if (deptOk(s.dept)) e.dept = s.dept; else errors.push(`staff.${id}.dept`); }
+    if (s?.look) { const l = checkLook(s.look); if (!l) errors.push(`staff.${id}.look`); else if (Object.keys(l).length) e.look = l; }
+    if (s?.traits) { const tr = checkTraits(s.traits); if (!tr) errors.push(`staff.${id}.traits`); else if (tr.length) e.traits = tr; }
     if (Object.keys(e).length) out.staff[id] = e;
   }
   // yeni işçilər: boş iş yerləri qədər (x1, x2, ...), ad, cins, vəzifə, şöbə, qısa tərcümeyi-hal və bacarıqlar
@@ -117,6 +153,8 @@ export function validateSetup(input, team, depts = null) {
     e.dept = x?.dept && deptOk(x.dept) ? x.dept : (depts ? Object.keys(depts)[0] : 'lead');
     if (bio.length > 300 || !SAFE(bio)) errors.push(`extra.${i}.bio`); else if (bio) e.bio = bio;
     if (skills.length > 120 || !SAFE(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
+    if (x?.look) { const l = checkLook(x.look); if (!l) errors.push(`extra.${i}.look`); else if (Object.keys(l).length) e.look = l; }
+    if (x?.traits) { const tr = checkTraits(x.traits); if (!tr) errors.push(`extra.${i}.traits`); else if (tr.length) e.traits = tr; }
     // birjadan gələn işçi: personası və əvvəlki iş yeri saxlanılır
     if (x?.from === 'birja') {
       e.from = 'birja';
@@ -143,6 +181,7 @@ export function validateSetup(input, team, depts = null) {
   if (lk.wall) { if (WALLS.includes(lk.wall)) out.look.wall = lk.wall; else errors.push('look.wall'); }
   if (lk.floor) { if (FLOORS.includes(lk.floor)) out.look.floor = lk.floor; else errors.push('look.floor'); }
   if (lk.logo === true) out.look.logo = true;
+  if (lk.furniture) { if (FURNITURE.includes(lk.furniture)) out.look.furniture = lk.furniture; else errors.push('look.furniture'); }
   const p = input?.providers || {};
   out.providers = { assign: {}, models: {}, order: [] };
   for (const [id, a] of Object.entries(p.assign || {})) if (ids.has(id) && ASSIGN.includes(a) && a !== 'auto') out.providers.assign[id] = a;
@@ -164,7 +203,7 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
   WORLD.__orig ||= { company: WORLD.company, boss: WORLD.boss, story: [...WORLD.story], place: WORLD.place };
   // əvvəlki tətbiqdən qalan yeni işçiləri çıxar
   for (let i = TEAM.length - 1; i >= 0; i--) if (TEAM[i].extra) { delete PERSONAS[TEAM[i].id]; TEAM.splice(i, 1); }
-  for (const t of TEAM) t.__orig ||= { name: t.name, role: t.role, gender: t.gender || null, dept: t.dept };
+  for (const t of TEAM) t.__orig ||= { name: t.name, role: t.role, gender: t.gender || null, dept: t.dept, look: t.look ? { ...t.look } : null };
   const P0 = PERSONAS.__orig ||= JSON.parse(JSON.stringify(PERSONAS));
   // əvvəl hər şeyi əslinə qaytar, sonra yeni ayarları tətbiq et
   WORLD.company = WORLD.__orig.company; WORLD.boss = WORLD.__orig.boss; WORLD.story = [...WORLD.__orig.story]; WORLD.place = WORLD.__orig.place;
@@ -172,7 +211,7 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
   WORLD.look = cfg.look && Object.keys(cfg.look).length ? { ...cfg.look } : null;
   if (WORLD.profile?.place) WORLD.place = WORLD.profile.place;
   if (WORLD.profile?.story) WORLD.story = WORLD.profile.story.split(/(?<=[.!?])\s+/).filter(Boolean);
-  for (const t of TEAM) { t.name = t.__orig.name; t.role = t.__orig.role; t.gender = t.__orig.gender; t.dept = t.__orig.dept; }
+  for (const t of TEAM) { t.name = t.__orig.name; t.role = t.__orig.role; t.gender = t.__orig.gender; t.dept = t.__orig.dept; if (t.__orig.look) t.look = { ...t.__orig.look }; }
   for (const id of Object.keys(P0)) PERSONAS[id] = JSON.parse(JSON.stringify(P0[id]));
 
   const swaps = []; // [köhnə, yeni]
@@ -187,6 +226,8 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
     if (s.role) t.role = s.role;
     if (s.gender) t.gender = s.gender;
     if (s.dept) t.dept = s.dept;
+    if (s.look) t.look = { ...t.look, ...s.look };
+    if (s.traits?.length) applyTraits(PERSONAS, t.id, s.traits);
   }
   // yeni işçilər: komandaya əlavə olunur (işə götürülməyiblər, Rəhbər istəsə götürür)
   for (const x of cfg.extra || []) {
@@ -202,6 +243,8 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
       fear: 'Yeni yerdə səhv edib pis təəssürat yaratmaqdan qorxur.',
     };
     if (x.persona) Object.assign(PERSONAS[x.id], x.persona);
+    if (x.look) TEAM.at(-1).look = { ...TEAM.at(-1).look, ...x.look };
+    if (x.traits?.length) applyTraits(PERSONAS, x.id, x.traits);
     if (x.from === 'birja') { TEAM.at(-1).market = true; if (x.prev) PERSONAS[x.id].bio = `${PERSONAS[x.id].bio} Əvvəl ${x.prev} şirkətində işləyib, oradan çıxarılıb.`.trim(); }
   }
   if (!swaps.length) return;
@@ -243,4 +286,12 @@ export function lookFor(id, gender) {
   const look = { skin: skins[h % skins.length], hair: hairs[(h >> 3) % hairs.length], style: st };
   const acc = accs[(h >> 5) % accs.length]; if (acc) look.acc = acc;
   return look;
+}
+
+// Seçilmiş xasiyyətlər personanın "xasiyyət" və "danışıq" sətirlərini əvəz edir (həyat hekayəsi qalır).
+function applyTraits(PERSONAS, id, traits) {
+  const p = PERSONAS[id]; if (!p) return;
+  p.vibe = traits.map(k => TRAITS[k].az).join(', ');
+  p.voice = traits.map(k => TRAITS[k].voice).join('; ');
+  p.traits = [...traits];
 }

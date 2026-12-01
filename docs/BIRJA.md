@@ -15,18 +15,19 @@ Repo-nu yükləyən hər kəs ilkin olaraq ortaq birjaya qoşulur: **https://mar
 ## Necə işləyir
 
 1. İşçini çıxaranda dialoq soruşur: "Birjaya göndər?" (hər dəfə soruşulur). Tövsiyə yazmaq və şirkətin adını göstərməmək olar.
-2. Birjaya yalnız **CV** gedir:
+2. Birjaya işçinin **xarakteri yox, bacarıq bazası** gedir:
    - ad, vəzifə, şöbə, bacarıqlar;
-   - xasiyyət (yaş, şəhər, qısa həyat hekayəsi, danışıq tərzi);
+   - peşəkar baxışı (bir cümlə, məs. "SEO-da səbir lazımdır");
    - iş sayı və qəbul faizi;
    - tövsiyəniz;
    - istəsəniz şirkətin adı;
    - işçinin öyrəndiklərinin qısa xülasəsi. Xülasəni ucuz model yazır, sonra şirkət, Rəhbər, müştəri və həmkar adları, link, e-poçt və telefon avtomatik silinir.
 3. Yaddaş faylları, tapşırıqlar, nəticələr və söhbətlər **getmir**, onlar sizin kompüterinizdə qalır.
 4. Başqa ofisin "Komanda" panelində "Birjadan" bölməsi görünür. Birinci götürən alır: götürmə atomikdir, ikinci ofis "artıq götürülüb" cavabı alır.
-5. Yeni ofisdə işçinin yaddaşı belə başlayır: "Əvvəl X şirkətində işləyirdim, oradan çıxarıldım", öyrəndikləri və tövsiyə. Ad toqquşursa, yeni ad soruşulur.
-6. Sizin ofisinizdə o artıq namizəd deyil, "başqa şirkətdə işləyir" görünür. Geri götürmək olmur.
-7. Çıxarılanı birjaya göndərdikdən sonra özünüz geri götürsəniz, o birjadan çəkilir.
+5. Yaş, şəhər, həyat hekayəsi, xasiyyət, qorxular və danışıq tərzi **getmir**. Xarakteri işə götürən ofis seçir: işə götürərkən 3-ə qədər xasiyyət seçmək olar, seçilməsə təsadüfi verilir, sonra sehrbazda dəyişmək olar.
+6. Yeni ofisdə işçinin yaddaşı belə başlayır: "Əvvəl X şirkətində işləyirdim, oradan çıxarıldım", öyrəndikləri və tövsiyə. Ad toqquşursa, yeni ad soruşulur.
+7. Sizin ofisinizdə o artıq namizəd deyil, "başqa şirkətdə işləyir" görünür. Geri götürmək olmur.
+8. Çıxarılanı birjaya göndərdikdən sonra özünüz geri götürsəniz, o birjadan çəkilir.
 
 Qeyd: xülasədə ad silmə tam təminat deyil. Model başqa sözlə də şirkətə aid detal yaza bilər. Narahatsınızsa, birjaya göndərməyin və ya tövsiyə sahəsini boş saxlayın.
 
