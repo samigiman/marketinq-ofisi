@@ -484,3 +484,63 @@ select:focus{border-color:var(--acc)}
 
 /* Telefondan (uzaqdan) idarə: ayarlar yalnız ofisin kompüterindən */
 .remote #rSetup { display: none; }
+
+/* şəkillər (js/images.js): personaj panelində «Şəkil hazırla», «İşlər» pəncərəsində qalereya, böyük baxış */
+.imgf-sec{margin-top:20px}
+.imgf{display:flex;flex-direction:column;gap:var(--s2)}
+.imgf textarea{min-height:64px}
+.imgf-opts{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.imgf .switch{margin:0}
+.imgf .switch label{min-height:var(--hit)}
+.imgf .switch label:has(input:disabled){opacity:.55;cursor:default}
+.imgf-r{font-family:var(--mono);font-size:var(--fs-1)}
+.imgf .hint,.imgf .mk-err{margin:0}
+.imgf .btn{align-self:flex-start}
+.imgf-list{list-style:none;margin:var(--s2) 0 0;padding:0}
+.imgf-i{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:var(--hit);padding:var(--s2) 0;border-bottom:1px solid var(--line);text-align:left;font-size:var(--fs-2)}
+button.imgf-i:hover b{text-decoration:underline}
+.imgf-th{flex:none;display:block;width:56px;height:56px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-sunk);overflow:hidden}
+.imgf-th img{display:block;width:100%;height:100%;object-fit:contain}
+.imgf-th.run{animation:imgWait 1.1s ease-in-out infinite alternate}
+@keyframes imgWait{from{background:var(--bg-sunk)}to{background:var(--acc-soft)}}
+.imgf-tx{display:flex;flex-direction:column;min-width:0}
+.imgf-tx b{font-weight:600}
+.imgf-b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imgf-bad{color:var(--err)}
+dialog#outDlg{width:min(760px,calc(100% - 32px));height:min(680px,calc(100% - 48px))}
+#outDlg .tabs{flex:none}
+#outDlg .bd{flex:1;min-height:0}
+#outDlg .bd[hidden]{display:none}
+.gal{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s5) var(--s3)}
+.gal>li{min-width:0}
+.gal-c{display:flex;flex-direction:column;gap:var(--s1);width:100%;min-width:0;text-align:left;font-size:var(--fs-2);border-radius:var(--r)}
+.gal-t{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1/1;margin-bottom:var(--s1);border:1px solid var(--line);border-radius:var(--r);background:var(--bg-sunk);overflow:hidden}
+.gal-t img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+button.gal-c:hover .gal-t{border-color:var(--ink-3)}
+button.gal-c:hover .gal-b{text-decoration:underline}
+.gal-wait{color:var(--ink-2)}
+.gal-wait.bad{color:var(--err)}
+.gal-b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
+.gal-tags{display:flex;flex-wrap:wrap;gap:var(--s1)}
+.gal-err{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+dialog#imgDlg{width:min(920px,calc(100% - 32px))}
+.imgv{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:var(--s4);align-items:start}
+.imgv-pic{position:relative;height:min(62vh,560px);border:1px solid var(--line);border-radius:var(--r);background:var(--bg-sunk);overflow:hidden}
+.imgv-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.imgv-side{display:flex;flex-direction:column;gap:var(--s3);min-width:0}
+.imgv-brief{font-size:var(--fs-3);font-weight:500;overflow-wrap:anywhere}
+.imgv-meta{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--s1) var(--s3);margin:0;font-size:var(--fs-2)}
+.imgv-meta dt{color:var(--ink-2)}
+.imgv-meta dd{margin:0;overflow-wrap:anywhere}
+.imgv-acts{display:flex;flex-direction:column;gap:var(--s2)}
+.imgv-st{display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-2);color:var(--ink-2);overflow-wrap:anywhere}
+.imgv-st:empty{display:none}
+.imgv-st.bad{color:var(--err)}
+.imgv-st a{display:inline-flex;align-items:center;gap:var(--s1);min-height:var(--hit);color:var(--acc)}
+@media (max-width:760px){
+  .imgv{grid-template-columns:minmax(0,1fr)}
+  .imgv-pic{height:min(44vh,360px)}
+  .imgv-acts{flex-direction:row;flex-wrap:wrap}
+  .imgv-acts .btn{flex:1}
+  dialog#outDlg{height:calc(100% - 24px)}
+}

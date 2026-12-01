@@ -9,6 +9,7 @@ import { DEPTS, PERSONAS, PIPE, TEAM, WORLD } from '../team.js';
 import { validateSetup } from '../naming.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
+import { imageBlock, wireImageBlock, showGallery } from './images.js';
 
 const $ = id => document.getElementById(id);
 const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
@@ -431,6 +432,7 @@ function renderPerson(a) {
       <form class="inline" id="taskForm"><input type="text" id="taskIn" aria-label="Tapşırığın mətni" maxlength="300" placeholder="məs: ${esc(pick(d.tasks))}" autocomplete="off"><button class="btn primary" type="submit">Tapşırığı ver</button></form>
       <label class="check"><input type="checkbox" id="taskDocs"> Ortaq qovluqdan material götür (Drive, Canva)</label>
       <p class="hint">${modeHint} Material götürüləndə yalnız oxunur, heç nə dəyişdirilmir; bu tapşırıqda internet bağlı olur.</p>
+      ${imageBlock(a)}
       <h3 class="lab" style="margin-top:20px">Bacarıqlar</h3><div class="skills">${d.skills.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div>
       <h3 class="lab" style="margin-top:20px">Bu gün görülən işlər</h3><div class="hist" id="dH"></div>
       <h3 class="lab" style="margin-top:20px">Qorxusu</h3><p class="small muted" style="margin:0">${esc(p.fear || '')}</p>
@@ -449,6 +451,7 @@ function renderPerson(a) {
   $('chatForm').onsubmit = e => { e.preventDefault(); const i = $('chatIn'); const v = i.value.trim(); if (v) { i.value = ''; sendChat(a, v); } };
   $('fireBtn') && ($('fireBtn').onclick = () => fire(a));
   $('taskForm').onsubmit = e => { e.preventDefault(); const i = $('taskIn'); const v = i.value.trim() || i.placeholder.replace(/^məs: /, ''); i.value = ''; assignTask(a, v, { docs: $('taskDocs').checked }); };
+  wireImageBlock(a);
   renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a); paintRuns(a);
 }
 // Bu işçini hansı abunəlik işlədir (GET /api/setup team[].runsOn). Keş qoşulanda və ayarlar dəyişəndə yenilənir.
@@ -687,7 +690,8 @@ document.body.insertAdjacentHTML('beforeend', `
       <label class="sr" for="campName">İşin mətni</label><input type="text" id="campName" placeholder="məs: Yay endirimi üçün Instagram postu və slogan" autocomplete="off" maxlength="300" autofocus>
       <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div>
       <p class="acts"><button type="button" class="btn" data-close>Ləğv et</button><button class="btn primary" type="submit">Başlat</button></p></form></dialog>
-  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Hazır işlər</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="bd outs" id="outItems"></div></dialog>
+  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Hazır işlər</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="Hazır işlər"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">Sənədlər</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">Şəkillər</button></div>
+    <div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1"></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
   <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">Komanda Mərkəzi</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="Yenilə" title="Yenilə">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <div class="bd cc">
       <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">Hazırda</h3><div id="ccNow"><div class="empty">Yüklənir…</div></div></section>
@@ -734,8 +738,22 @@ $('campForm').onsubmit = async e => {
   i.value = ''; closeDlg(); select(null); setRight(true);
 };
 $('btnMeet').onclick = () => callMeeting();
+// Hazır işlər: iki bölmə (sənədlər və şəkillər). Bölmə seçimi pəncərə bağlananda da yadda qalır.
+let outTab = 'docs';
+function setOutTab(t) {
+  outTab = t;
+  $('outDlg').querySelectorAll('[data-otab]').forEach(b => { const on = b.dataset.otab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  $('outItems').hidden = t !== 'docs'; $('outImgs').hidden = t !== 'imgs';
+  if (t === 'imgs') showGallery($('outImgs'));
+}
+$('outDlg').querySelectorAll('[data-otab]').forEach(b => (b.onclick = () => setOutTab(b.dataset.otab)));
+$('outTabDocs').parentElement.onkeydown = e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const n = outTab === 'docs' ? 'imgs' : 'docs'; e.preventDefault(); setOutTab(n); $(n === 'docs' ? 'outTabDocs' : 'outTabImgs').focus();
+};
 $('btnOut').onclick = async e => {
   openDialog($('outDlg'), e.currentTarget);
+  setOutTab(outTab);
   const box = $('outItems');
   if (!live.on) { box.innerHTML = '<div class="empty">Server qoşulu deyil.</div>'; return; }
   box.innerHTML = '<div class="empty">Yüklənir…</div>';

@@ -50,6 +50,10 @@ live.market = async () => fetch('/api/market', { cache: 'no-store' }).then(r => 
 live.marketHire = async (id, name) => post('/api/market/hire', name ? { id, name } : { id });
 live.ideas = async (status = 'new') => fetch('/api/ideas?status=' + encodeURIComponent(status), { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
 live.resolveIdea = (id, verdict) => post('/api/ideas/resolve', { id, verdict });
+// Şəkillər: işçidən vektor dizayn və ya foto istəmək, hazır şəkli Drive-a göndərmək (siyahı və görünüş: js/images.js)
+live.images = async () => fetch('/api/images', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
+live.imageRequest = (agentId, brief, kind, format) => post('/api/image', { agentId, brief, kind, format });
+live.imageDrive = id => post('/api/image/drive', { id });
 live.campaigns = async () => fetch('/api/campaigns', { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
 
 // Kampaniya vəziyyətini (snapshot və ya davam) brauzerdə qurur: bitmiş addımlar "done" sayılır.
@@ -126,7 +130,7 @@ live.init = async () => {
       fire('hello', ev);
       return;
     }
-    if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup' || ev.type === 'talk' || ev.type === 'drive') { fire(ev.type, ev); return; }
+    if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup' || ev.type === 'talk' || ev.type === 'drive' || ev.type === 'image') { fire(ev.type, ev); return; }
     if (ev.type === 'job') {
       let j = live.jobs.get(ev.jobId);
       if (!j) live.jobs.set(ev.jobId, (j = { agentId: ev.agentId, text: ev.text, chars: 0, tail: '', done: false }));

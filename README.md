@@ -178,6 +178,9 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
 | `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `IMAGE_DAILY` | `20` | Gündə ən çox neçə foto yaradılsın (`0` limiti söndürür) |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY` | boş | Foto üçün ödənişli açar (istəyə görə); işçilərin mühitinə verilmir |
+| `IMAGE_MODEL_OPENAI`, `IMAGE_MODEL_GEMINI` | `gpt-image-1`, `gemini-2.5-flash-image` | Açarla işləyəndə şəkil modeli |
 | `REMOTE_CONTROL` | boş | `1` olanda telefondan idarə açılır (yalnız `OFFICE_PASSWORD` ilə birlikdə) |
 | `OFFICE_PASSWORD` | boş | Telefondan idarə üçün ofis şifrəsi, ən azı 12 simvol |
 | `SOCIAL_PASSWORD` | boş | İnternetdən Ulduzgram-a baxmaq üçün şifrə (istifadəçi `rehber`). Boşdursa uzaq giriş bağlıdır |
@@ -208,6 +211,17 @@ cloudflared tunnel --url http://localhost:5180
 Bəzi şəbəkələr cloudflared-in ilkin QUIC (UDP) protokolunu bloklayır və link `530` qaytarır. Bu halda `cloudflared tunnel --protocol http2 --url http://localhost:5180` işlədin (bax: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
 
 Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
+
+### Şəkil: vektor dizayn və foto
+
+İşçinin panelində **Tapşırıq → Şəkil hazırla**. İki növ var:
+
+- **Vektor dizayn** (poster, banner, post maketi): işçi dizaynı SVG kimi özü çəkir, ofis onu PNG-yə çevirir. Qoşulu istənilən abunəliklə işləyir.
+- **Foto**: işçi təsviri yazır, şəkli xidmət yaradır. Mənbələr bu sıra ilə sınanır:
+  1. **API açarı** (ödənişli, daha keyfiyyətli): OpenAI və ya Gemini. Açarı Ayarlar → Abunəlik → "Şəkil üçün açar" bölməsində yazırsınız, ya da `OPENAI_API_KEY` / `GEMINI_API_KEY` ilə başladırsınız. Sehrbazda yazılan açar yalnız bu kompüterdə, `outputs/sekil-acar.json` faylında saxlanır; brauzerə, işçilərə və jurnala verilmir.
+  2. **ChatGPT abunəliyi**: Codex CLI-nin daxili şəkil aləti, açar lazım deyil.
+
+Fayllar `outputs/sekiller/` qovluğundadır. **İşlər → Şəkillər**-də baxmaq, yükləmək və **Drive-a göndərmək** olur: şəkil «Şirkət ofisi / Şöbənin adı» qovluğuna yeni fayl kimi düşür (Claude abunəliyi ilə). Gündəlik foto limiti `IMAGE_DAILY`-dir (ilkin 20).
 
 ### Telefondan idarə
 
@@ -429,7 +443,7 @@ marketinq-ofisi/
 
 ## Hüdudlar
 
-- Dizayn, video və musiqi personajları real fayl yaratmır; texniki tapşırıq, ssenari və struktur yazırlar.
+- Dizaynerlər vektor dizayn və foto hazırlayır (bax: "Şəkil"). Video və musiqi personajları hələ real fayl yaratmır: ssenari və struktur yazırlar.
 - Divardakı dashboard rəqəmləri hələlik nümunədir.
 - Brauzer tabı gizlənəndə animasiya dayanır, server isə işləməyə davam edir.
 - `index.html` birbaşa fayl kimi (`file://`) açılmır; modullar server tələb edir.
