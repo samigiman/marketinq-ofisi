@@ -167,7 +167,7 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `INITIATIVE_MS` | `14400000` | Təklif cəhdləri arasında vaxt, ms (4 saat) |
 | `INITIATIVE_MAX_PER_DAY` | `3` | Gündə ən çox təklif (bir işçidən ən çox bir) |
 | `TALKS` | açıq | `0`: ofis daxili söhbətlər söndürülür |
-| `BIRJA_URL` | boş | İş birjasının ünvanı ([docs/BIRJA.md](docs/BIRJA.md)) |
+| `BIRJA_URL` | ortaq birja | İş birjasının ünvanı, `off` söndürür ([docs/BIRJA.md](docs/BIRJA.md)) |
 | `TALK_MS` | `360000` | Söhbətlər arasında vaxt, ms (6 dəq) |
 | `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
 | `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |

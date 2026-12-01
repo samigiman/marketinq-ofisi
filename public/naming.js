@@ -152,6 +152,7 @@ export function validateSetup(input, team, depts = null) {
   out.providers.disabled = (Array.isArray(p.disabled) ? p.disabled : []).filter(x => PROVIDERS.includes(x));
   out.providers.strategy = p.strategy === 'spread' ? 'spread' : 'priority';
   const bu = clean(input?.birja?.url);
+  if (input?.birja && !bu) out.birja = { url: '' }; // boş: birja söndürülüb (ilkin ünvana qayıtmır)
   if (bu) { if (/^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(bu) && bu.length <= 200) out.birja = { url: bu }; else errors.push('birja.url'); }
   out.done = input?.done !== false;
   return { ok: !errors.length, errors, config: out };

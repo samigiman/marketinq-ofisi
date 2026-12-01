@@ -872,7 +872,7 @@ async function setupView() {
   return {
     needsSetup: !setup?.done, config: setup, mode: claudeState.mode, lang: setup?.lang || 'az',
     depts: Object.entries(DEPTS).map(([id, d]) => ({ id, name: d.name })), room: Math.max(0, SEAT_CAPACITY - TEAM.filter(t => !t.extra).length),
-    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: process.env.BIRJA_URL ? null : setup?.birja?.url || '', fromEnv: !!process.env.BIRJA_URL }, hasLogo: !!(await logoFile()), connect: connect.view(),
+    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: birjaFromEnv() ? null : birjaUrl(), fromEnv: birjaFromEnv(), default: BIRJA_DEFAULT }, hasLogo: !!(await logoFile()), connect: connect.view(),
     company: WORLD.company, boss: WORLD.boss, defaults: { company: WORLD.__orig?.company || WORLD.company, boss: WORLD.__orig?.boss || WORLD.boss },
     providers: PROVIDERS.map(id => ({ id, ...INFO[id], ...det[id], disabled: off.has(id), available: prov.available(id) && !off.has(id),
       mode: id === 'claude' ? 'computer' : 'text', model: setup?.providers?.models?.[id] || null })),
@@ -958,8 +958,11 @@ if (TALK_MS) {
   setTimeout(() => officeTalk().catch(() => {}), 90 * 1000).unref();
 }
 
-// İş birjası (Cloudflare Worker): BIRJA_URL və ya sehrbazdakı ünvan. Yoxdursa funksiya gizlidir.
-const birja = createBirja({ url: () => process.env.BIRJA_URL || setup?.birja?.url || '', file: path.join(OUT, 'birja.json') });
+// İş birjası (Cloudflare Worker). Ünvan: BIRJA_URL (boş və ya "off" söndürür) → sehrbazdakı ünvan (boş = söndürülüb) → ortaq ilkin ünvan.
+const BIRJA_DEFAULT = 'https://marketinq-birja.marketinq-ofisi.workers.dev';
+const birjaFromEnv = () => process.env.BIRJA_URL !== undefined;
+const birjaUrl = () => (birjaFromEnv() ? (/^(off|0)?$/i.test(process.env.BIRJA_URL) ? '' : process.env.BIRJA_URL) : setup?.birja ? setup.birja.url : BIRJA_DEFAULT);
+const birja = createBirja({ url: birjaUrl, file: path.join(OUT, 'birja.json') });
 // CV: ad, vəzifə, bacarıqlar, xasiyyət, iş sayı, Rəhbərin tövsiyəsi, ümumiləşdirilmiş bilik (şirkət, müştəri, adlar çıxarılır).
 async function marketCv(id, { reference = '', showCompany = true } = {}) {
   const t = byId[id], p = PERSONAS[id] || {};
