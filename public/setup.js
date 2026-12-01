@@ -57,6 +57,10 @@ const T = {
     copy: 'Kopyala', copied: 'Kopyalandı', selected: 'Seçildi, Ctrl+C basın', version: 'versiya',
     officeH: 'Ofis', company: 'Ofisin adı', companyHint: 'Divardakı lövhədə, başlıqda və kitabda görünür.',
     boss: 'Sizin adınız', bossHint: 'İşçilər sizə belə müraciət edəcək.', sign: 'Lövhə',
+    birjaH: 'İş birjası', birja: 'Birjanın ünvanı', birjaPh: 'https://…',
+    birjaHint: 'Birja ayrı-ayrı adamların ofisləri arasında ortaq siyahıdır: işdən çıxardığınız işçini oraya göndərə, başqa ofisin çıxardığını işə götürə bilərsiniz. Hər dəfə çıxaranda soruşulur. Boş qoysanız, ofis birjaya qoşulmur.',
+    birjaEnv: 'İş birjası server ayarından qoşulub (BIRJA_URL).', eBirja: 'Ünvan https:// ilə başlamalıdır və boşluqsuz yazılmalıdır.',
+    sumBirja: 'İş birjası', sumBirjaOff: 'Qoşulmayıb', sumBirjaEnv: 'Server ayarından qoşulub',
     profH: 'Şirkət', profP: 'Şirkətiniz haqqında bir neçə söz yazın. İşçilər danışanda və iş görəndə buna əsaslanacaq: kimə satırsınız, necə danışırsınız, nəyə önəm verirsiniz. Hamısı istəyə görədir: boş qalsa, ofis öz hekayəsi ilə işləyir.',
     p_kind: 'Sahə', p_kindPh: 'məs. onlayn mağaza, klinika, restoran',
     p_about: 'Nə edirsiniz', p_aboutPh: 'məs. Bakıda elektronika satırıq, çatdırılma bir gündə',
@@ -141,6 +145,10 @@ const T = {
     copy: 'Copy', copied: 'Copied', selected: 'Selected, press Ctrl+C', version: 'version',
     officeH: 'Office', company: 'Office name', companyHint: 'Shown on the wall sign, in the header and in the book.',
     boss: 'Your name', bossHint: 'This is how the staff will address you.', sign: 'Sign',
+    birjaH: 'Job market', birja: 'Market address', birjaPh: 'https://…',
+    birjaHint: 'The job market is a shared list between offices run by different people: you can send staff you let go there and hire people other offices let go. You are asked every time you let someone go. Leave it empty to stay offline.',
+    birjaEnv: 'The job market is connected in the server settings (BIRJA_URL).', eBirja: 'The address must start with https:// and have no spaces.',
+    sumBirja: 'Job market', sumBirjaOff: 'Not connected', sumBirjaEnv: 'Connected in the server settings',
     profH: 'Company', profP: 'Write a few words about the business. The staff will talk and work according to it: who you sell to, how you speak, what matters to you. Everything is optional: if left empty, the office uses its own story.',
     p_kind: 'Field', p_kindPh: 'e.g. online shop, clinic, restaurant',
     p_about: 'What you do', p_aboutPh: 'e.g. we sell electronics in Baku with next-day delivery',
@@ -200,7 +208,7 @@ const PKEYS = Object.keys(PROFILE_FIELDS);
 const LONG = new Set(['about', 'story', 'clients', 'brand', 'place']); // çoxsətirli sahələr (sayğacla)
 let view = null, initial = null, exSeq = 0;
 const st = {
-  step: 0, company: '', boss: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
+  step: 0, company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
   profile: {}, look: { accent: '', wall: '', floor: '' }, hasLogo: false, logoTs: 0, logoMsg: '', logoBusy: false,
   extra: [], jobs: {}, connMsg: {},
 };
@@ -217,7 +225,7 @@ const deptsObj = () => Object.fromEntries(view.depts.map(d => [d.id, d]));
 function fromView(v) {
   view = v;
   const cfg = v.config || {};
-  st.company = cfg.company || ''; st.boss = cfg.boss || '';
+  st.company = cfg.company || ''; st.boss = cfg.boss || ''; st.birja = v.birja?.url || '';
   st.staff = {};
   for (const m of base()) {
     const s = cfg.staff?.[m.id] || {};
@@ -263,6 +271,8 @@ function payload() {
   return {
     lang: L, ...(company && company !== view.defaults.company ? { company } : {}), ...(boss && boss !== view.defaults.boss ? { boss } : {}),
     staff, profile, look, extra,
+    // birja ünvanı server mühitindən gəlmirsə həmişə göndərilir: boş ünvan birjanı söndürür
+    ...(view.birja?.fromEnv ? {} : { birja: { url: clean(st.birja) } }),
     providers: { assign, order: [...st.order], disabled: [...st.off], strategy: st.strategy, models: { ...(view.config?.providers?.models || {}) } }, done: true,
   };
 }
@@ -277,6 +287,7 @@ function mapServer(keys) {
     let m;
     if (k === 'company') out.company = t('eCompany');
     else if (k === 'boss') out.boss = t('eName');
+    else if (k === 'birja.url') out[k] = t('eBirja');
     else if (k === 'extra.count') out['extra.count'] = t('eCount', view.room);
     else if ((m = k.match(/^profile\.(\w+)$/))) out[k] = t('eText', PROFILE_FIELDS[m[1]] || 0);
     else if ((m = k.match(/^look\.(\w+)$/))) out[k] = m[1] === 'accent' ? t('eAccent') : t('eLook');
@@ -304,7 +315,7 @@ function validate() {
   return errs;
 }
 function stepOfKey(k) {
-  if (k === 'company' || k === 'boss') return SI('office');
+  if (k === 'company' || k === 'boss' || k === 'birja.url') return SI('office');
   if (k.startsWith('profile.')) return SI('company');
   if (k.startsWith('look.')) return SI('look');
   return SI('team');
@@ -440,7 +451,12 @@ function office() {
       <div class="su-f"><label for="fBoss">${t('boss')}</label><input type="text" id="fBoss" data-f="boss" maxlength="24" autocomplete="given-name" placeholder="${esc(def.boss)}" value="${esc(st.boss)}" aria-describedby="hBoss ${errId('boss')}">
         <p class="hint" id="hBoss">${t('bossHint')}</p>${errP('boss')}</div>
       <figure class="su-sign"><figcaption class="lab">${t('sign')}</figcaption><div class="su-plaque" id="suPlaque" aria-live="polite"></div></figure>
-    </div>${nav()}`;
+    </div>
+    <h2 class="su-h2">${t('birjaH')}</h2>
+    ${view.birja?.fromEnv ? `<p class="su-lead">${t('birjaEnv')}</p>` : `<div class="su-form">
+      <div class="su-f wide"><label for="fBirja">${t('birja')}</label><input type="text" id="fBirja" data-f="birja" inputmode="url" maxlength="200" autocomplete="url" spellcheck="false" placeholder="${esc(t('birjaPh'))}" value="${esc(st.birja)}" aria-describedby="hBirja ${errId('birja.url')}">
+        <p class="hint" id="hBirja">${t('birjaHint')}</p>${errP('birja.url')}</div></div>`}
+    ${nav()}`;
 }
 const plaque = () => { const el = $('suPlaque'); if (el) el.textContent = (st.company.trim() || view.defaults.company).toUpperCase(); }; // office.js lövhəsi ilə eyni
 
@@ -604,6 +620,7 @@ function finish() {
       <dt>${t('sumExtra')}</dt><dd>${ex ? `<ul>${ex}</ul><p class="small muted">${t('sumExtraNote')}</p>` : t('sumExtraNone')}</dd>
       <dt>${t('sumPlan')}</dt><dd><ul><li><b>${t('sumStrat')}:</b> ${st.strategy === 'spread' ? t('stratSpr') : t('stratPri')}</li><li><b>${t('sumOrder')}:</b> ${order || t('sumNone')}</li></ul></dd>
       <dt>${t('sumRuns')}</dt><dd>${any ? `<ul>${Object.entries(runs).map(([id, names]) => `<li><b>${esc(label(id))}</b> (${P(id).mode === 'computer' ? t('capFull').replace(':', '') : t('capText').replace(':', '')}): ${names.length ? names.map(esc).join(', ') : t('sumNone')}</li>`).join('')}</ul><p class="small muted">${t('sumHiredOnly')}</p>` : `<p class="su-note warn">${t('demoWarn')}</p>`}</dd>
+      <dt>${t('sumBirja')}</dt><dd>${view.birja?.fromEnv ? t('sumBirjaEnv') : clean(st.birja) ? esc(clean(st.birja)) : t('sumBirjaOff')}</dd>
       <dt>${t('sumChanges')}</dt><dd>${changes ? `<ul>${changes}</ul>` : t('sumNoChanges')}</dd>
     </dl>
     <div class="su-nav"><button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button><button type="button" class="btn primary" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('open')}</button></div>

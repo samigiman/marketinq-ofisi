@@ -117,6 +117,15 @@ export function validateSetup(input, team, depts = null) {
     e.dept = x?.dept && deptOk(x.dept) ? x.dept : (depts ? Object.keys(depts)[0] : 'lead');
     if (bio.length > 300 || !SAFE(bio)) errors.push(`extra.${i}.bio`); else if (bio) e.bio = bio;
     if (skills.length > 120 || !SAFE(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
+    // birjadan gələn işçi: personası və əvvəlki iş yeri saxlanılır
+    if (x?.from === 'birja') {
+      e.from = 'birja';
+      const prev = clean(x?.prev); if (prev && prev.length <= 40 && SAFE(prev)) e.prev = prev;
+      const P = {}; const LIM = { from: 40, bio: 400, view: 200, voice: 120, vibe: 120, quirk: 120, likes: 120, goal: 160, fear: 200 };
+      for (const [k, max] of Object.entries(LIM)) { const v = clean(x?.persona?.[k]); if (v && v.length <= max && SAFE(v)) P[k] = v; }
+      if (Number.isInteger(x?.persona?.age) && x.persona.age >= 18 && x.persona.age <= 75) P.age = x.persona.age;
+      if (Object.keys(P).length) e.persona = P;
+    }
     out.extra.push(e);
   });
   // eyni ad iki nəfərdə olmasın (adla yazışmalar qarışar)
@@ -142,6 +151,8 @@ export function validateSetup(input, team, depts = null) {
   for (const pr of PROVIDERS) if (!out.providers.order.includes(pr)) out.providers.order.push(pr);
   out.providers.disabled = (Array.isArray(p.disabled) ? p.disabled : []).filter(x => PROVIDERS.includes(x));
   out.providers.strategy = p.strategy === 'spread' ? 'spread' : 'priority';
+  const bu = clean(input?.birja?.url);
+  if (bu) { if (/^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(bu) && bu.length <= 200) out.birja = { url: bu }; else errors.push('birja.url'); }
   out.done = input?.done !== false;
   return { ok: !errors.length, errors, config: out };
 }
@@ -189,6 +200,8 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
       likes: 'aydın tapşırıq, yaxşı qəhvə', ties: 'Komandada yenidir, hamı ilə tanış olmağa çalışır.', goal: 'Komandada öz yerini tutmaq.',
       fear: 'Yeni yerdə səhv edib pis təəssürat yaratmaqdan qorxur.',
     };
+    if (x.persona) Object.assign(PERSONAS[x.id], x.persona);
+    if (x.from === 'birja') { TEAM.at(-1).market = true; if (x.prev) PERSONAS[x.id].bio = `${PERSONAS[x.id].bio} Əvvəl ${x.prev} şirkətində işləyib, oradan çıxarılıb.`.trim(); }
   }
   if (!swaps.length) return;
   // Uzun adlar əvvəl (məs. "Ulduz Marketinq" "Ulduz"-dan əvvəl). Ad dəyişimi zəncirvari olmasın deyə müvəqqəti işarələrdən keçir.

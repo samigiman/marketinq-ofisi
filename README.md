@@ -57,6 +57,7 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 | **Komanda işi** | Böyük tapşırığı Elvin (CMO) hissələrə bölür, bir neçə nəfər eyni vaxtda işləyir, sonra Elvin birləşdirir. |
 | **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. Kartdakı **Yaddaş** tabında xatirələr görünür. |
 | **Şəxsiləşdirmə** | Sehrbazda şirkətin sahəsi, hekayəsi, müştəriləri və brendi; ofisin rəngi, divar və döşəmə, divarda loqo; işçilərin adı, cinsi, vəzifəsi, şöbəsi; boş masalara 4-ə qədər yeni işçi. İşçilər sizin şirkətinizə uyğun danışır və işləyir. |
+| **İş birjası** | Çıxardığınız işçini (razı olsanız) başqa ofislər işə götürə bilir, siz də onların çıxardıqlarını. Yalnız CV gedir, yaddaş və şirkət məlumatı sizdə qalır. Cloudflare-də pulsuz qurulur: [docs/BIRJA.md](docs/BIRJA.md). |
 | **Ofis daxili söhbət** | İşçilər arada bir-biri ilə qısa danışır: iş, ofis xəbərləri, gündəlik mövzular. Söhbət ekranda balonlarla görünür və hər ikisinin yaddaşına düşür. |
 | **Google Drive** | Nəticəni bir düymə ilə Drive-da yeni Doc və ya Sheet kimi yaradın (şirkətin ofis qovluğunda). Mövcud fayllarınız dəyişmir. Claude abunəliyi ilə. |
 | **Təkliflər** | İşçilər bəzən özləri Rəhbərə qısa təklif yazır (son işlərinə əsaslanaraq). Ofis panelindəki "Təkliflər" bölməsində qəbul edirsiniz (həmin işçiyə tapşırıq verilir) və ya saxlayırsınız. Gündə ən çox 3, yalnız gündəlik iş limitinin yarısı aşılmayıbsa. `INITIATIVE=0` söndürür. |
@@ -166,6 +167,7 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `INITIATIVE_MS` | `14400000` | Təklif cəhdləri arasında vaxt, ms (4 saat) |
 | `INITIATIVE_MAX_PER_DAY` | `3` | Gündə ən çox təklif (bir işçidən ən çox bir) |
 | `TALKS` | açıq | `0`: ofis daxili söhbətlər söndürülür |
+| `BIRJA_URL` | boş | İş birjasının ünvanı ([docs/BIRJA.md](docs/BIRJA.md)) |
 | `TALK_MS` | `360000` | Söhbətlər arasında vaxt, ms (6 dəq) |
 | `COST_DAILY_USD` | `10` | İşlərin gündəlik xərc kvotası |
 | `MAX_PARALLEL` | `3` | Eyni anda işləyən Claude prosesi |
