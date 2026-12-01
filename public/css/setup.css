@@ -157,6 +157,17 @@ body.su{min-height:100vh;background:var(--bg)}
 .su-strat>span{display:grid;gap:2px}
 .su-strat:has(input:checked){border-color:var(--acc)}
 .su-strat:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+/* şəkil üçün API açarları: vəziyyət, gizli sahə, Saxla / Sil */
+.su-keys{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised);max-width:640px}
+.su-key{padding:var(--s3)}
+.su-key+.su-key{border-top:1px solid var(--line)}
+.su-key-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:28px}
+.su-key-f{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2)}
+.su-key-f input{flex:1 1 220px;min-width:0;height:44px;padding:0 var(--s3);border:1px solid var(--line-strong);border-radius:var(--r);background:#fff;font-family:var(--mono);transition:border-color .15s}
+.su-key-f input:focus{border-color:var(--acc)}
+.su-key-f .btn{height:44px}
+.su-key-m{margin:var(--s2) 0 0;overflow-wrap:anywhere}
+.su-key-m:empty{display:none}
 .su-order{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised)}
 .su-order li{display:flex;align-items:center;gap:var(--s2);padding:var(--s1) var(--s2) var(--s1) var(--s3);min-height:52px}
 .su-order li+li{border-top:1px solid var(--line)}
@@ -368,4 +379,6 @@ body.su{min-height:100vh;background:var(--bg)}
   .su-nav-r{width:100%;flex-direction:column-reverse;align-items:stretch}
   .su-nav-r .btn{width:100%}
   .su-nav-l{width:100%}
+  .su-key-f input{flex-basis:100%}
+  .su-key-f .btn{flex:1}
 }

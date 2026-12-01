@@ -17,6 +17,7 @@ import { createComputers } from './pc.mjs';
 import { skillBlock, skillsFound } from './skills.mjs';
 import { createSocial } from './social.mjs';
 import { createDocs } from './docs.mjs';
+import { createImages, sanitizeSvg, isPng } from './images.mjs';
 import { createRouter } from './router.mjs';
 import { stopAll } from './proc.mjs';
 import { createCost } from './cost.mjs';
@@ -84,6 +85,74 @@ const DOCS = process.env.DOCS !== '0';
 const SHARED = '_ofis';
 const router = createRouter({ file: path.join(OUT, 'marsrut.json'), team: TEAM });
 const docs = createDocs({ root: pc.root, model: process.env.DOCS_MODEL || 'sonnet', mock: () => claudeState.mode !== 'live' });
+// Şəkil: açarla (OpenAI, Gemini) və ya ChatGPT abunəliyi ilə (Codex). Açarlar agentin mühitinə verilmir (cleanEnv icazə siyahısıdır).
+const images = createImages({ env: () => cleanEnv(), keyFile: path.join(OUT, 'sekil-acar.json'), mock: () => claudeState.mode !== 'live', codexAvailable: () => prov.available('codex') && !offSet().has('codex') });
+const IMG_DIR = path.join(OUT, 'sekiller'), IMG_INDEX = path.join(IMG_DIR, 'sekiller.jsonl');
+const IMAGE_DAILY = process.env.IMAGE_DAILY != null ? +process.env.IMAGE_DAILY : 20; // gündə ən çox neçə AI şəkli (0 limiti söndürür)
+const IMG_FORMATS = { post: [1080, 1080], story: [1080, 1920], banner: [1920, 1080] };
+let imageList = [];
+try { imageList = readFileSync(IMG_INDEX, 'utf8').split('\n').flatMap(l => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }).filter(e => e.status !== 'running'); } catch {}
+let imgSave = Promise.resolve();
+const saveImages = () => (imgSave = imgSave.then(async () => {
+  await mkdir(IMG_DIR, { recursive: true });
+  const tmp = `${IMG_INDEX}.${process.pid}.tmp`;
+  await writeFile(tmp, imageList.slice(-500).map(e => JSON.stringify(e)).join('\n') + '\n'); await rename(tmp, IMG_INDEX);
+}).catch(() => {}));
+const imageView = e => ({ id: e.id, agentId: e.agentId, dept: e.dept, kind: e.kind, format: e.format, brief: e.brief, status: e.status, at: e.at, via: e.via || null, demo: !!e.demo, svg: !!e.svg, png: !!e.png, drive: e.drive || null, error: e.error || null });
+const escXml = v => String(v).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+function mockSvg(brief, [w, h]) {
+  const acc = WORLD.look?.accent || '#1f5f4a', words = String(brief).split(/\s+/), lines = [];
+  for (const wd of words) { if (lines.length && (lines.at(-1) + ' ' + wd).length <= 22) lines[lines.length - 1] += ' ' + wd; else if (lines.length < 4) lines.push(wd); }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#f4f2ed"/><rect x="80" y="80" width="${w - 160}" height="${h - 160}" fill="${acc}"/>` +
+    `<circle cx="${w - 240}" cy="240" r="90" fill="#d4a04a"/>` +
+    lines.map((l, i) => `<text x="150" y="${Math.round(h / 2) - 60 + i * 96}" font-family="Helvetica, Arial, sans-serif" font-size="80" font-weight="700" fill="#f4f2ed">${escXml(l)}</text>`).join('') +
+    `<text x="150" y="${h - 170}" font-family="Helvetica, Arial, sans-serif" font-size="40" fill="#f4f2ed">${escXml(WORLD.company)} · nümunə</text></svg>`;
+}
+async function startImage(agentId, brief, kind, format) {
+  const agent = byId[agentId]; if (!agent) throw Object.assign(new Error('Belə işçi yoxdur'), { code: 400 });
+  if (!isHired(agentId)) throw Object.assign(new Error(`${agent.name} bizdə işləmir`), { code: 409 });
+  brief = String(brief || '').trim(); if (!brief || brief.length > 400) throw Object.assign(new Error('Tapşırıq mətni 1–400 simvol olmalıdır'), { code: 400 });
+  if (!['vector', 'ai'].includes(kind)) throw Object.assign(new Error('Növ: vector və ya ai'), { code: 400 });
+  format = IMG_FORMATS[format] ? format : 'post';
+  const live = claudeState.mode === 'live';
+  if (kind === 'ai' && live) {
+    if (!images.view().any) throw Object.assign(new Error('Foto üçün ChatGPT abunəliyini qoşun və ya Ayarlarda şəkil açarı yazın'), { code: 409 });
+    const day = new Date().toDateString(), today = imageList.filter(e => e.kind === 'ai' && !e.demo && new Date(e.at).toDateString() === day).length;
+    if (IMAGE_DAILY > 0 && today >= IMAGE_DAILY) throw Object.assign(new Error(`Bu gün üçün şəkil limiti dolub (${IMAGE_DAILY})`), { code: 429 });
+  }
+  if ([...imageList].filter(e => e.status === 'running').length >= 3) throw Object.assign(new Error('Üç şəkil hazırlanır, biri bitsin'), { code: 429 });
+  const blocked = admission('task'); if (blocked) throw blocked;
+  const e = { id: uid() + uid(), agentId, dept: agent.dept, kind, format, brief, status: 'running', at: Date.now() };
+  imageList.push(e);
+  emit({ type: 'image', phase: 'start', image: imageView(e) });
+  (async () => {
+    try {
+      await mkdir(IMG_DIR, { recursive: true });
+      const size = IMG_FORMATS[format], acc = WORLD.look?.accent || '#1f5f4a';
+      if (!live) { await writeFile(path.join(IMG_DIR, `${e.id}.svg`), mockSvg(brief, size)); e.svg = true; e.demo = true; await new Promise(r => setTimeout(r, MOCK_DELAY * 10)); }
+      else if (kind === 'vector') {
+        const rules = `\n\nİndi dizayn faylını özün çəkirsən. Cavabın YALNIZ bir SVG olsun: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size[0]} ${size[1]}"> ilə başlasın, </svg> ilə bitsin; izah, kod bloku və başqa heç nə yazma.\nQaydalar: kənar şəkil, şrift faylı, link, skript və animasiya olmaz. Şrift: font-family="Helvetica, Arial, sans-serif". Mətn qısa, Azərbaycan dilində, kənarlardan ən azı 80 vahid içəridə olsun və daşmasın. Ən çox dörd rəng, əsas rəng ${acc}. Sadə fiqurlarla (rect, circle, path, polygon) güclü, səliqəli kompozisiya qur.`;
+        const text = await runClaude({ model: MODEL, system: systemPrompt(agent, await companyContext(), '', '', false, { computer: false }) + rules, prompt: `Dizayn tapşırığı: ${brief}`, timeoutMs: 5 * 60 * 1000, source: 'task', agentId });
+        await writeFile(path.join(IMG_DIR, `${e.id}.svg`), sanitizeSvg(text)); e.svg = true;
+      } else {
+        const p = await runClaude({ model: CHAT_MODEL, timeoutMs: 90000, source: 'task', agentId,
+          system: 'You write one prompt for an image generator. Output only the prompt, in English, max 90 words: subject, composition, style, lighting, colours. No text or letters inside the image unless the brief demands it; if text is needed, it must be in Azerbaijani, short, quoted exactly in the prompt, and never translated to English. No real people, brands or logos.',
+          prompt: `Brief (may be in Azerbaijani): ${brief}\nCompany field: ${WORLD.profile?.kind || 'marketing agency'}\nBrand colour: ${acc}\nAspect: ${size[0]}x${size[1]}\nWritten by: ${agent.role}` });
+        const r = await images.generate({ prompt: p });
+        await writeFile(path.join(IMG_DIR, `${e.id}.png`), r.png); e.png = true; e.via = r.via;
+        cost.record({ source: 'task', agentId, model: `image:${r.via}`, provider: r.via === 'codex' ? 'codex' : r.via, usd: null });
+      }
+      e.status = 'done';
+      memory.remember(agentId, `${WORLD.boss} tapşırdı, ${kind === 'ai' ? 'şəkil' : 'dizayn'} hazırladım: "${brief.slice(0, 120)}".`, 'is').catch(() => {});
+      emit({ type: 'image', phase: 'done', image: imageView(e) });
+    } catch (err) {
+      e.status = 'failed'; e.error = err.code === 'ENOSPC' ? 'Diskdə yer yoxdur' : /^E[A-Z]+:/.test(String(err.message)) ? 'Fayl yazılmadı' : String(err.message || err).slice(0, 200);
+      emit({ type: 'image', phase: 'error', image: imageView(e) });
+    }
+    saveImages();
+  })();
+  return e;
+}
 await memory.init();
 // Unutma: saatda bir dəfə solub-gedən gündəlik xatirələr qeyd olunur və axtarışdan çıxarılır.
 memory.sweep().catch(() => {});
@@ -863,7 +932,7 @@ const cookieOf = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c =
 const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && sessions.get(sha(t)); return !!exp && exp > Date.now(); };
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
-  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout'].includes(p);
+  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/image', '/api/image/png'].includes(p);
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js';
 // Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
 function sameOriginRemote(req) {
@@ -951,7 +1020,7 @@ async function setupView() {
   return {
     needsSetup: !setup?.done, config: setup, mode: claudeState.mode, lang: setup?.lang || 'az',
     depts: Object.entries(DEPTS).map(([id, d]) => ({ id, name: d.name })), room: Math.max(0, SEAT_CAPACITY - TEAM.filter(t => !t.extra).length),
-    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: birjaFromEnv() ? null : birjaUrl(), fromEnv: birjaFromEnv(), default: BIRJA_DEFAULT }, hasLogo: !!(await logoFile()), connect: connect.view(),
+    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: birjaFromEnv() ? null : birjaUrl(), fromEnv: birjaFromEnv(), default: BIRJA_DEFAULT }, hasLogo: !!(await logoFile()), connect: connect.view(), images: images.view(),
     company: WORLD.company, boss: WORLD.boss, defaults: { company: WORLD.__orig?.company || WORLD.company, boss: WORLD.__orig?.boss || WORLD.boss },
     providers: PROVIDERS.map(id => ({ id, ...INFO[id], ...det[id], disabled: off.has(id), available: prov.available(id) && !off.has(id),
       mode: id === 'claude' ? 'computer' : 'text', model: setup?.providers?.models?.[id] || null })),
@@ -1426,6 +1495,50 @@ const server = http.createServer(async (req, res) => {
       const full = path.resolve(OUT, rel);
       if (!full.startsWith(OUT + path.sep) || !full.endsWith('.md') || !existsSync(full)) return json(res, 404, { error: 'Tapılmadı' });
       res.writeHead(200, { 'content-type': MIME['.md'] }); return res.end(await readFile(full));
+    }
+    // Şəkillər: işçinin hazırladığı vektor dizayn (SVG, brauzer PNG-yə çevirir) və AI şəkli (PNG)
+    if (url.pathname === '/api/images' && req.method === 'GET') return json(res, 200, { images: imageList.slice(-100).reverse().map(imageView), sources: images.view(), formats: Object.keys(IMG_FORMATS), daily: IMAGE_DAILY });
+    if (url.pathname === '/api/image' && req.method === 'POST') {
+      const { agentId, brief, kind, format } = await body(req);
+      try { return json(res, 200, { image: imageView(await startImage(agentId, brief, kind, format)) }); } catch (e) { return json(res, e.code || 400, { error: e.message }); }
+    }
+    if (url.pathname === '/api/image/file' && req.method === 'GET') {
+      const e = imageList.find(x => x.id === url.searchParams.get('id')), ext = url.searchParams.get('f') === 'svg' ? 'svg' : 'png';
+      if (!e || !e[ext]) { res.writeHead(404); return res.end('Tapılmadı'); }
+      // SVG birbaşa açılsa da heç nə işlətməsin: ayrıca sərt CSP
+      res.writeHead(200, { 'content-type': ext === 'svg' ? 'image/svg+xml; charset=utf-8' : 'image/png', 'cache-control': 'private, max-age=60', 'cross-origin-resource-policy': 'same-origin',
+        ...(ext === 'svg' ? { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } : {}) });
+      return res.end(await readFile(path.join(IMG_DIR, `${e.id}.${ext}`)));
+    }
+    if (url.pathname === '/api/image/png' && req.method === 'POST') { // brauzer SVG-ni PNG-yə çevirib göndərir
+      const e = imageList.find(x => x.id === url.searchParams.get('id'));
+      if (!e || !e.svg || e.status !== 'done') return json(res, 404, { error: 'Dizayn tapılmadı' });
+      if (e.png) return json(res, 200, { ok: true });
+      let buf; try { buf = await rawBody(req, 8 * 1024 * 1024); } catch (err) { return json(res, err.code || 400, { error: 'Şəkil çox böyükdür' }); }
+      if (!isPng(buf)) return json(res, 415, { error: 'PNG deyil' });
+      await writeFile(path.join(IMG_DIR, `${e.id}.png`), buf); e.png = true; saveImages();
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/image/drive' && req.method === 'POST') {
+      const { id } = await body(req);
+      const e = imageList.find(x => x.id === id);
+      if (!e || e.status !== 'done') return json(res, 404, { error: 'Şəkil tapılmadı' });
+      if (!DOCS) return json(res, 409, { error: 'Drive əlaqəsi söndürülüb (DOCS=0)' });
+      if (claudeState.mode === 'live' && !prov.available('claude')) return json(res, 409, { error: 'Drive-a göndərmək yalnız Claude abunəliyi ilə işləyir' });
+      const blocked = admission('docs'); if (blocked) return json(res, 429, { error: blocked.message });
+      const ext = e.png ? 'png' : 'svg', file = path.join(IMG_DIR, `${e.id}.${ext}`), sub = DEPTS[e.dept]?.name || 'Ümumi';
+      const title = `${e.brief.slice(0, 70).replace(/[\\/:*?"<>|\n\r]/g, ' ').trim()} (${byId[e.agentId]?.name || 'ofis'}).${ext}`;
+      try {
+        const r = await docs.publish({ title, folder: `${WORLD.company} ofisi`, sub, file: { path: file, sha256: createHash('sha256').update(await readFile(file)).digest('hex'), mime: ext === 'png' ? 'image/png' : 'image/svg+xml' }, env: cleanEnv(),
+          onResult: ev => cost.record({ source: 'docs', model: process.env.DOCS_MODEL || 'sonnet', provider: 'claude', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }) });
+        if (r.link) { e.drive = r.link; saveImages(); }
+        emit({ type: 'image', phase: 'drive', image: imageView(e) });
+        return json(res, 200, { ...r, folder: `${WORLD.company} ofisi / ${sub}` });
+      } catch (err) { return json(res, 502, { error: err.message }); }
+    }
+    if (url.pathname === '/api/setup/imagekey' && req.method === 'POST') { // yalnız bu kompüterdən; açar cavabda qayıtmır
+      const { provider, key } = await body(req);
+      try { await images.setKey(provider, typeof key === 'string' ? key.trim() : ''); return json(res, 200, { images: images.view() }); } catch (e) { return json(res, e.code || 400, { error: e.message }); }
     }
     if (url.pathname === '/api/outputs') {
       const list = [];

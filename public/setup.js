@@ -101,6 +101,11 @@ const T = {
     geminiLogin: 'Açılan pəncərədə «Sign in with Google» seçin.',
     copy: 'Kopyala', copied: 'Kopyalandı', selected: 'Seçildi, Ctrl+C basın', version: 'versiya',
     route: 'Kim hansı abunəlikdə işləsin',
+    ikH: 'Şəkil üçün açar (istəyə görə)',
+    ikP: 'ChatGPT abunəliyi qoşuludursa, şəkillər onunla yaradılır. Daha keyfiyyətli nəticə üçün OpenAI və ya Gemini API açarı yazmaq olar (ödənişlidir). Açar yalnız bu kompüterdə saxlanır.',
+    ikSet: 'Yazılıb', ikNone: 'Yoxdur', ikEnv: 'Mühit dəyişənindən gəlir', ikLabel: n => `${n} API açarı`, ikPh: 'API açarı',
+    ikSave: 'Saxla', ikSaveL: n => `${n} açarını saxla`, ikDel: 'Sil', ikDelL: n => `${n} açarını sil`,
+    ikEmpty: 'Açarı yazın.', ikSaved: n => `${n} açarı saxlanıldı.`, ikDeleted: n => `${n} açarı silindi.`, ikFail: 'Saxlanmadı. Server işləyirmi?',
     routeP: 'Bir neçəsi qoşulubsa, siyahıdakı sıra üstünlükdür. Avtomatik rejimdə iş necə bölünsün:',
     stratPri: 'Üstünlük sırası ilə (tövsiyə)', stratPriD: 'Hamı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolanda iş növbətiyə keçir.',
     stratSpr: 'Bərabər bölgü', stratSprD: 'İşdə olanlar qoşulu abunəliklər arasında bərabər bölünür.',
@@ -205,6 +210,11 @@ const T = {
     geminiLogin: 'In the window that opens, choose “Sign in with Google”.',
     copy: 'Copy', copied: 'Copied', selected: 'Selected, press Ctrl+C', version: 'version',
     route: 'Who works on which subscription',
+    ikH: 'Image key (optional)',
+    ikP: 'If a ChatGPT subscription is connected, images are made with it. For higher quality you can add an OpenAI or Gemini API key (paid). The key is stored only on this computer.',
+    ikSet: 'Saved', ikNone: 'None', ikEnv: 'Set by environment variable', ikLabel: n => `${n} API key`, ikPh: 'API key',
+    ikSave: 'Save', ikSaveL: n => `Save the ${n} key`, ikDel: 'Remove', ikDelL: n => `Remove the ${n} key`,
+    ikEmpty: 'Enter the key.', ikSaved: n => `${n} key saved.`, ikDeleted: n => `${n} key removed.`, ikFail: 'Not saved. Is the server running?',
     routeP: 'If more than one is connected, the list order is the priority. In automatic mode, how should work be shared:',
     stratPri: 'By priority (recommended)', stratPriD: 'Everyone works on the first connected subscription; the others are backups: when it hits its limit, work moves to the next.',
     stratSpr: 'Evenly', stratSprD: 'The staff at work are shared evenly between connected subscriptions.',
@@ -274,7 +284,7 @@ const st = {
   step: 0, company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
   profile: {}, kindOther: false, look: { accent: '', wall: '', floor: '', furniture: '' }, lookKeep: {},
   hasLogo: false, logoSrc: '', logoMsg: '', logoBusy: false,
-  extra: [], jobs: {}, connMsg: {}, open: {},
+  extra: [], jobs: {}, connMsg: {}, open: {}, ikMsg: {},
 };
 const P = id => view.providers.find(p => p.id === id);
 const envOff = p => p.disabled && !(view.config?.providers?.disabled || []).includes(p.id);
@@ -587,6 +597,35 @@ function runsPreview() {
   });
   return out;
 }
+// Şəkil üçün API açarları (istəyə görə). Açar heç vaxt geri gəlmir və sahəyə yazılmır: yalnız «var / yox» göstərilir.
+const IK = [['openai', 'OpenAI'], ['gemini', 'Gemini']];
+function keyRow(id, name) {
+  const im = view.images || {}, env = !!im.env?.[id], has = !!im[id], m = st.ikMsg[id];
+  return `<li class="su-key" data-ik="${id}">
+    <div class="su-key-h"><b>${name}</b><span class="chip${has ? ' ok' : ''}" id="iks-${id}">${has && !env ? icon('check', 14) : ''}${env ? t('ikEnv') : has ? t('ikSet') : t('ikNone')}</span></div>
+    ${env ? '' : `<div class="su-key-f"><label class="sr-only" for="ik-${id}">${esc(t('ikLabel', name))}</label>
+      <input type="password" id="ik-${id}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="220" placeholder="${esc(t('ikPh'))}" aria-describedby="ikm-${id}">
+      <button type="button" class="btn" id="ikb-${id}" data-iksave="${id}" aria-label="${esc(t('ikSaveL', name))}">${t('ikSave')}</button>
+      <button type="button" class="btn" id="ikd-${id}" data-ikdel="${id}" aria-label="${esc(t('ikDelL', name))}"${has ? '' : ' disabled'}>${t('ikDel')}</button></div>`}
+    <p class="small su-key-m${m?.bad ? ' su-bad' : ' muted'}" id="ikm-${id}" role="status">${esc(m?.text || '')}</p></li>`;
+}
+async function saveKey(id, remove) {
+  const name = IK.find(x => x[0] === id)[1], inp = $(`ik-${id}`), key = remove ? '' : inp.value.trim();
+  const done = (text, bad, focus) => { st.ikMsg[id] = { text, bad }; const li = document.querySelector(`[data-ik="${id}"]`); if (li) { li.outerHTML = keyRow(id, name); wireKeys(); $(focus)?.focus({ preventScroll: true }); } say(text); };
+  if (!remove && !key) { done(t('ikEmpty'), true, `ik-${id}`); return; }
+  document.querySelectorAll(`[data-ik="${id}"] button`).forEach(b => (b.disabled = true));
+  try {
+    const { ok, j } = await post('/api/setup/imagekey', { provider: id, key });
+    if (!ok) { inp.value = ''; done(j.error || t('ikFail'), true, `ik-${id}`); return; }
+    view.images = j.images;
+    done(remove ? t('ikDeleted', name) : t('ikSaved', name), false, `ik-${id}`);
+  } catch { inp.value = ''; done(t('ikFail'), true, `ik-${id}`); }
+}
+function wireKeys() {
+  document.querySelectorAll('[data-iksave]').forEach(b => (b.onclick = () => saveKey(b.dataset.iksave, false)));
+  document.querySelectorAll('[data-ikdel]').forEach(b => (b.onclick = () => saveKey(b.dataset.ikdel, true)));
+  document.querySelectorAll('.su-key-f input').forEach(i => (i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveKey(i.id.slice(3), false); } }));
+}
 function ai() {
   const any = view.providers.some(p => usable(p.id));
   const tile = p => {
@@ -620,6 +659,7 @@ function ai() {
     <ul class="su-tiles">${view.providers.map(tile).join('')}</ul>
     <div class="su-bar"><button type="button" class="btn sm" id="suRecheck">${icon('refresh', 16)}${t('recheck')}</button><span class="small muted" id="suRecheckSt" role="status"></span></div>
     ${disc('route', t('route'), routeBody, { cls: 'su-sec' })}
+    ${disc('imgkey', t('ikH'), `<p class="su-dhint">${t('ikP')}</p><ul class="su-keys">${IK.map(([id, name]) => keyRow(id, name)).join('')}</ul>`, { cls: 'su-sec' })}
     ${nav()}`;
 }
 
@@ -1084,6 +1124,7 @@ function wire() {
   $('suSave') && ($('suSave').onclick = trySave);
   $('suSkip') && ($('suSkip').onclick = () => save(view.config ? { ...initial, lang: L } : { done: true, lang: L }));
   wireChar(main);
+  wireKeys();
   wireLogo();
   tickElapsed();
 }
