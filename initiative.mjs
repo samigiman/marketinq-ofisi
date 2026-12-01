@@ -28,7 +28,8 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
       try { const x = JSON.parse(l); if (x.id && x.agentId && x.text) byId.set(x.id, x); } catch {}
     }
   })();
-  const write = idea => { writing = writing.then(() => appendFile(file, JSON.stringify(idea) + '\n')).catch(() => {}); };
+  // Cavab qaytarılmazdan əvvəl diskə yazılır: server qəfil dayansa da qəbul/saxla itmir.
+  const write = idea => (writing = writing.then(() => appendFile(file, JSON.stringify(idea) + '\n')).catch(() => {}));
   const all = () => [...byId.values()].sort((a, b) => b.t - a.t);
   const since = ms => all().filter(x => x.t > now() - ms);
 
@@ -46,7 +47,7 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
     const clean = clip280(String(text || '').replace(/\s+/g, ' ').trim());
     if (!clean) return null;
     const idea = { id: `${now().toString(36)}${(seq++).toString(36)}`, t: now(), agentId, text: clean, basis: basis ? String(basis).slice(0, 160) : undefined, status: 'new' };
-    byId.set(idea.id, idea); write(idea);
+    byId.set(idea.id, idea); await write(idea);
     return idea;
   }
 
@@ -56,7 +57,7 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
     const cur = byId.get(id);
     if (!cur || cur.status !== 'new') return null;
     const next = { ...cur, status: verdict === 'accept' ? 'accepted' : 'dismissed', resolvedAt: now() };
-    byId.set(id, next); write(next);
+    byId.set(id, next); await write(next);
     return next;
   }
 

@@ -1195,7 +1195,7 @@ async function shutdown(sig) {
   try {
     server.close(); for (const c of clients) { try { c.end(); } catch {} }
     stopAll();
-    await Promise.allSettled([memory.flush(), saveStaff(), social.flush?.()]);
+    await Promise.allSettled([memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), cost.flush(), eventWriting]);
   } catch (e) { console.error('söndürmə xətası:', e.message); }
   process.exit(0);
 }
