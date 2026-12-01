@@ -107,3 +107,27 @@ test('birja qoşulmayıbsa: funksiya gizlidir, çıxarma əvvəlki kimi işləyi
     assert.ok(r.candidates.includes('seo'));
   } finally { await A.stop(); }
 });
+
+test('birja ünvanı: mühit dəyişəni yoxdursa ilkin ortaq ünvan; sehrbazda boş ünvan söndürür; off söndürür', async () => {
+  // BIRJA_URL mühitdən tam çıxarılır ki, ilkin ünvan görünsün (şəbəkəyə müraciət yoxdur: yalnız setupView oxunur)
+  const env = { ...process.env }; delete env.BIRJA_URL;
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-birja-'));
+  const p = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...env, MOCK: '1', PORT: '0', OUT_DIR: path.join(dir, 'out'), MEMORY_DIR: path.join(dir, 'mem'), PC_DIR: path.join(dir, 'pc'), MEMORY_RUFLO: '0', SOCIAL: '0', INITIATIVE: '0', TALKS: '0', BIRJA_SYNC_MS: '600000' } });
+  const base = await new Promise((resolve, reject) => { let out = ''; const t = setTimeout(() => reject(new Error(out)), 20000);
+    p.stdout.on('data', d => { out += d; const m = out.match(/localhost:(\d+)/); if (m) { clearTimeout(t); resolve(`http://127.0.0.1:${m[1]}`); } }); });
+  try {
+    let v = await get(base, '/api/setup');
+    assert.equal(v.birja.fromEnv, false);
+    assert.equal(v.birja.enabled, true);
+    assert.equal(v.birja.url, v.birja.default);
+    assert.match(v.birja.default, /^https:\/\/marketinq-birja\./);
+    await post(base, '/api/setup', { done: true, birja: { url: '' } });
+    v = await get(base, '/api/setup');
+    assert.equal(v.birja.enabled, false, 'boş ünvan: söndürülüb');
+    assert.equal((await get(base, '/api/market')).enabled, false);
+    // sehrbaz başqa sahəni saxlayanda (birja göndərmədən) söndürülmüş qalır
+    await post(base, '/api/setup', { done: true, company: 'Myshops' });
+    assert.equal((await get(base, '/api/setup')).birja.enabled, false);
+  } finally { await new Promise(r => { p.once('close', r); p.kill('SIGKILL'); }); await rm(dir, { recursive: true, force: true }); }
+});

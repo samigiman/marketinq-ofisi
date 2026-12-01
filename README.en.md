@@ -103,7 +103,7 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `INITIATIVE` | on | `0` stops staff from writing the boss suggestions on their own |
 | `INITIATIVE_MS` | `14400000` | Time between suggestion attempts, ms (4 hours) |
 | `INITIATIVE_MAX_PER_DAY` | `3` | Suggestions per day at most, one per person |
-| `BIRJA_URL` | empty | Job market address, see [docs/BIRJA.md](docs/BIRJA.md) |
+| `BIRJA_URL` | shared market | Job market address, `off` turns it off, see [docs/BIRJA.md](docs/BIRJA.md) |
 | `TALKS` / `TALK_MS` | on / `360000` | Office conversations between two colleagues (Ulduzgram budget); `TALKS=0` turns them off |
 | `REFLECT_THRESHOLD` | `40` | Accumulated importance that triggers a reflection note |
 | `CONSOLIDATE_MIN_AGE_DAYS` / `CONSOLIDATE_KEEP_RECENT` / `CONSOLIDATE_FIRST_MS` | `14` / `60` / `600000` | Consolidation: age in days, newest work memories left alone per person, delay after start (ms) |

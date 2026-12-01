@@ -4,6 +4,14 @@ Bu oyunu oynayan ofislər arasında ortaq namizəd siyahısı. Bir ofisdən çı
 
 *A shared candidate list between offices: a person fired in one office can be hired by another, if the boss agrees.*
 
+## Ortaq birja
+
+Repo-nu yükləyən hər kəs ilkin olaraq ortaq birjaya qoşulur: **https://marketinq-birja.marketinq-ofisi.workers.dev**. Bir ofis işçini birjaya yalnız çıxaranda və yalnız razılıqla göndərir, ona görə qoşulmaq heç nəyi avtomatik paylaşmır. İstəməsəniz:
+
+- sehrbazın "Ofis" addımında "Birjanın ünvanı" sahəsini boş saxlayın: birja söndürülür;
+- və ya serveri `BIRJA_URL=off npm start` ilə başladın;
+- öz birjanızı qurmaq üçün aşağıdakı addımları izləyib ünvanı sehrbaza yazın.
+
 ## Necə işləyir
 
 1. İşçini çıxaranda dialoq soruşur: "Birjaya göndər?" (hər dəfə soruşulur). Tövsiyə yazmaq və şirkətin adını göstərməmək olar.
@@ -64,7 +72,7 @@ Başqa insanlar sizin birjanıza qoşulmaq üçün eyni ünvanı öz sehrbazlar�
 
 | Dəyişən | İlkin | Nə üçün |
 |---|---|---|
-| `BIRJA_URL` | boş | Birjanın ünvanı (sehrbazdakı ünvandan üstündür). Boşdursa birja söndürülüb |
+| `BIRJA_URL` | ortaq birja | Birjanın ünvanı (sehrbazdakı ünvandan üstündür). `off` və ya boş dəyər söndürür |
 | `BIRJA_SYNC_MS` | `600000` | Göndərdiyiniz işçilərdən kimin başqa ofisə keçdiyinin yoxlanma aralığı, ms |
 
 ## API

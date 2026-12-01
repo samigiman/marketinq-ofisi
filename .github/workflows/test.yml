@@ -13,6 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 # Testlər demo rejimdə (MOCK=1) və PATH-dakı saxta `claude` skripti ilə işləyir: real Claude və Ruflo çağırılmır.
+# BIRJA_URL=off: testlər ortaq iş birjasına (Cloudflare) heç vaxt müraciət etmir.
+env:
+  BIRJA_URL: 'off'
+
 jobs:
   test:
     name: test (node ${{ matrix.node }}, ${{ matrix.os }})
