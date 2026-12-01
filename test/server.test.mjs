@@ -450,3 +450,84 @@ test('söndürmə: SIGTERM heyəti və yaddaşı yazıb təmiz çıxır', async 
   assert.ok(staff.hired.includes('analyst'));
   await rm(dir, { recursive: true, force: true });
 });
+
+test('xərc: limit dolubsa yeni iş 429, /api/cost və /api/health göstərir, sosial kvota ayrıdır', async () => {
+  const dir = await tmp();
+  const { writeFile } = await import('node:fs/promises');
+  const t = Date.now(), d = new Date(t), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  await writeFile(path.join(dir, 'xerc.jsonl'), JSON.stringify({ t, day, source: 'task', agentId: 'copy', usd: 2.5 }) + '\n');
+  const s = await startServer(dir, 0, { COST_DAILY_USD: '2', SOCIAL_BUDGET_USD: '1' });
+  try {
+    const c = await fetch(s.base + '/api/cost').then(r => r.json());
+    assert.equal(c.used.work, 2.5);
+    assert.equal(c.limits.work, 2);
+    assert.equal(c.today.byAgent.copy, 2.5);
+    assert.equal(c.queue.work.max, 3);
+    const h = await fetch(s.base + '/api/health').then(r => r.json());
+    assert.equal(h.cost.used.work, 2.5);
+    for (const [url, data] of [['/api/task', { agentId: 'copy', text: 'Sınaq' }], ['/api/chat', { agentId: 'copy', message: 'salam' }]]) {
+      const r = await post(s.base, url, data);
+      assert.equal(r.status, 429, url);
+      assert.match((await r.json()).error, /COST_DAILY_USD/);
+    }
+    assert.equal((await post(s.base, '/api/team', { text: 'Böyük iş' })).status, 429);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+  // limit söndürülüb: eyni qeyddən sonra da iş gedir
+  const dir2 = await tmp();
+  await writeFile(path.join(dir2, 'xerc.jsonl'), JSON.stringify({ t, day, source: 'task', usd: 99 }) + '\n');
+  const s2 = await startServer(dir2, 0, { COST_DAILY_USD: 'off' });
+  try { assert.equal((await post(s2.base, '/api/task', { agentId: 'copy', text: 'Sınaq' })).status, 200); }
+  finally { await s2.stop(); await rm(dir2, { recursive: true, force: true }); }
+});
+
+test('hadisə jurnalı və Komanda Mərkəzi: iş hadisələri yazılır, restartdan sonra qalır, /api/center cəmləyir', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  let lastT = 0;
+  try {
+    const done = waitEvent(s.base, ev => ev.type === 'job' && ev.phase === 'done', 30000);
+    await post(s.base, '/api/task', { agentId: 'copy', text: 'Jurnal sınağı' });
+    await done;
+    await new Promise(r => setTimeout(r, 150));
+    const log = await fetch(s.base + '/api/log').then(r => r.json());
+    const phases = log.filter(e => e.type === 'job').map(e => e.phase);
+    assert.ok(phases.includes('start') && phases.includes('done'), 'başlama və bitmə yazılıb: ' + phases);
+    assert.ok(!phases.includes('delta'), 'axın xəttləri jurnala düşmür');
+    assert.ok(log.every(e => e.t > 0 && e.type), 'hər qeydin vaxtı və növü var');
+    assert.equal(log.find(e => e.phase === 'done')?.agentId, 'copy');
+    assert.equal((await fetch(s.base + '/api/log?type=team').then(r => r.json())).length, 0, 'növə görə süzgəc');
+    lastT = Math.max(...log.map(e => e.t));
+    assert.equal((await fetch(s.base + '/api/log?since=' + lastT).then(r => r.json())).length, 0, 'since');
+
+    const c = await fetch(s.base + '/api/center').then(r => r.json());
+    assert.ok(Array.isArray(c.running) && Array.isArray(c.teams) && Array.isArray(c.errors));
+    assert.equal(c.queue.work.max, 3);
+    assert.equal(c.staff.hired, START_STAFF.length);
+    assert.ok(c.cost.limits.work > 0);
+  } finally { await s.stop(); }
+  const s2 = await startServer(dir);
+  try {
+    const log2 = await fetch(s2.base + '/api/log').then(r => r.json());
+    assert.ok(log2.some(e => e.type === 'job' && e.phase === 'done'), 'restartdan sonra jurnal qalır');
+  } finally { await s2.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('yaddaş serverə bağlıdır: yazılışlar əhəmiyyət balı və əhval alır, eyni mətn təkrar yazılmır', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const done = waitEvent(s.base, ev => ev.type === 'job' && ev.phase === 'done', 30000);
+    await post(s.base, '/api/task', { agentId: 'copy', text: 'Yaddaş sınağı üçün qısa slogan' });
+    await done; await new Promise(r => setTimeout(r, 300));
+    const lines = (await readFile(path.join(dir, 'yaddas', 'copy.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.ok(lines.length >= 1);
+    assert.ok(lines.every(x => x.imp >= 1 && x.imp <= 10), 'hər yazılışda imp var');
+    assert.ok(lines.some(x => typeof x.mood === 'number'), 'əhval yazılıb');
+    // Rəhbərin eyni qaydası iki dəfə verilsə, ortaq yaddaşa bir dəfə düşür
+    const note = 'Daha qısa yaz, rəqəm uydurma';
+    const file = (await fetch(s.base + '/api/outputs').then(r => r.json())).find(o => /_copy_/.test(o.f))?.f;
+    assert.ok(file, 'nəticə faylı tapıldı');
+    await post(s.base, '/api/feedback', { file, verdict: 'ok', note });
+    await post(s.base, '/api/feedback', { file, verdict: 'ok', note }); // ikinci dəfə 409 ola bilər, ortaq yaddaş yenə də bir olmalıdır
+    const shared = await fetch(s.base + '/api/shared').then(r => r.json());
+    assert.equal(shared.filter(x => x.kind === 'qayda' && x.text.includes(note)).length, 1);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

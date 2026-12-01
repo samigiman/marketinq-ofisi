@@ -42,9 +42,29 @@ const P = {
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
   arrowl: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
   arrowr: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
 };
 export const icon = (name, size = 18) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+// Vaxt və pul formatları (Komanda Mərkəzi). Vaxt yerli saatdadır.
+const p2 = n => String(n).padStart(2, '0');
+export const hm = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+export function dayLabel(ms, now = Date.now()) {
+  const d = new Date(ms), k = dayKey(ms);
+  if (k === dayKey(now)) return 'Bu gün';
+  if (k === dayKey(now - 864e5)) return 'Dünən';
+  return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+export function dur(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s} san`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} dəq ${p2(s % 60)} san` : `${Math.floor(m / 60)} saat ${p2(m % 60)} dəq`;
+}
+// USD: kiçik məbləğlərdə daha çox rəqəm, ki 0.004 "0.00" kimi görünməsin.
+export const usd = n => { n = +n || 0; if (n === 0) return '$0'; if (n < 0.0001) return '<$0.0001'; return '$' + (n < 1 ? n.toFixed(4).replace(/0{1,2}$/, '') : n.toFixed(2)); };
 
 // Nəticə faylı linki (live.js [data-file] klikini tutur).
 export const fileLink = (file, title, text = 'bax') => `<a href="#" class="flink" data-file="${esc(file)}" data-title="${esc(title)}">${text}</a>`;

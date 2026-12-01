@@ -9,14 +9,21 @@
 //
 // Unudaraq öyrənmə (forget.mjs): iş xatirələri tam qalır, gündəlik xatirələr zamanla solur və unudulur,
 // yada düşən xatirə möhkəmlənir. Möhkəmlik <id>.guc.json-da saxlanır; JSONL arxivdir, heç nə silinmir.
+//
+// Əlavələr:
+//  - Hər xatirənin əhəmiyyəti (imp 1..10) var; əhval dəyişəndə yaranan xatirə daha gec solur.
+//  - write(): yazmazdan əvvəl oxşar xatirə axtarılır (add / update / noop), təkrarlar yığılmır.
+//  - reflect(): əhəmiyyət cəmi həddi keçəndə agent özü haqqında qısa "düşüncə" yazır (<id>.meta.json).
+//  - consolidate(): köhnə iş xatirələri "bilik" qeydinə yığılır, əsilləri <id>.arxiv.jsonl-ə köçür (silinmir).
+//  - JSONL oxunuşu agent üzrə keşlənir (fayl mtime/ölçü dəyişəndə yenilənir).
 
 import { spawn } from 'node:child_process';
 import { track, stopProc } from './proc.mjs';
-import { appendFile, readFile, writeFile, mkdir, rename, link, readdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { appendFile, readFile, writeFile, mkdir, rename, link, readdir, stat } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { classify, initialStrength, reinforce, view } from './forget.mjs';
+import { classify, initialStrength, reinforce, view, importanceOf, clampImp, moodFactor, jaccard, DAY } from './forget.mjs';
 
 const MODELS = {
   e5: { id: 'Xenova/multilingual-e5-small', passage: 'passage: ', query: 'query: ' },
@@ -105,6 +112,9 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
       .catch(e => { ruflo.lastError = e.message; });
   }
 
+  // Canlı JSONL-lər (arxiv faylları <id>.arxiv.jsonl sayılmır).
+  const liveAgents = async () => (await readdir(dir).catch(() => [])).filter(f => f.endsWith('.jsonl') && !f.endsWith('.arxiv.jsonl')).map(f => f.slice(0, -6));
+
   async function init() {
     await mkdir(dir, { recursive: true });
     if (!ruflo.available) return;
@@ -115,20 +125,66 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
       const rebuilt = await ensureStore();
       ruflo.ready = true; ruflo.lastError = '';
       if (rebuilt) {
-        const files = (await readdir(dir)).filter(f => f.endsWith('.jsonl'));
-        for (const f of files) for (const item of await readAll(f.slice(0, -6))) store(f.slice(0, -6), item);
+        for (const id of await liveAgents()) for (const item of await readAll(id)) store(id, item);
       }
     })().catch(e => { ruflo.lastError = e.message; });
   }
 
+  // Oxunuş keşi: agent → { sig: mtime+ölçü+inode, items }. Bu modul yazanda silinir, kənardan dəyişəndə imza fərqlənir.
+  const cache = new Map();
   async function readAll(agentId) {
-    let raw; try { raw = await readFile(jsonl(agentId), 'utf8'); } catch { return []; }
+    let st; try { st = await stat(jsonl(agentId)); } catch { cache.delete(agentId); return []; }
+    const sig = `${st.mtimeMs}:${st.size}:${st.ino}`, c = cache.get(agentId);
+    if (c && c.sig === sig) return c.items;
+    let raw; try { raw = await readFile(jsonl(agentId), 'utf8'); } catch { cache.delete(agentId); return []; }
     const out = [];
     for (const l of raw.split('\n')) { // korlanmış sətir (məs. çökmə anında yarımçıq yazı) yalnız özünü atır, qalan yaddaş qalır
       if (!l.trim()) continue;
-      try { const x = JSON.parse(l); x.id ||= String(x.t); x.cls ||= classify(x.kind, x.text); out.push(x); } catch {}
+      try { const x = JSON.parse(l); x.id ||= String(x.t); x.cls ||= classify(x.kind, x.text); x.imp ||= importanceOf(x.kind, x.text); out.push(x); } catch {}
     }
+    cache.set(agentId, { sig, items: out });
     return out;
+  }
+
+  // Agent üzrə yazma növbəsi: oxu-qərar-yaz addımları üst-üstə düşməsin.
+  const locks = new Map();
+  function locked(agentId, fn) {
+    const run = (locks.get(agentId) || Promise.resolve()).then(fn);
+    locks.set(agentId, run.catch(() => {}));
+    return run;
+  }
+
+  // JSONL-i atomik yenidən yaz: fn(obj) → undefined (olduğu kimi qalır, xam sətir saxlanır), null (sil) və ya yeni obyekt.
+  // Oxunmayan (korlanmış) sətirlər toxunulmadan qalır. extra: sonuna əlavə olunacaq obyektlər.
+  async function rewrite(agentId, fn, extra = []) {
+    let raw = ''; try { raw = await readFile(jsonl(agentId), 'utf8'); } catch {}
+    const out = [];
+    for (const l of raw.split('\n')) {
+      if (!l.trim()) continue;
+      let x; try { x = JSON.parse(l); if (!x || typeof x !== 'object') throw 0; } catch { out.push(l); continue; }
+      x.id ||= String(x.t);
+      const r = fn(x);
+      if (r === undefined) out.push(l); else if (r) out.push(JSON.stringify(r));
+    }
+    for (const e of extra) out.push(JSON.stringify(e));
+    const f = jsonl(agentId), tmp = `${f}.${process.pid}.tmp`;
+    await writeFile(tmp, out.length ? out.join('\n') + '\n' : '');
+    await rename(tmp, f);
+    cache.delete(agentId);
+  }
+
+  // Meta: əhəmiyyət cəmi və son əks etdirmə (<id>.meta.json, tmp+rename).
+  const metas = new Map(), metaFile = id => path.join(dir, `${id}.meta.json`);
+  function meta(agentId) {
+    if (!metas.has(agentId)) {
+      let m = {}; try { m = JSON.parse(readFileSync(metaFile(agentId), 'utf8')); } catch {}
+      metas.set(agentId, { impSum: Number(m.impSum) || 0, lastReflect: Number(m.lastReflect) || 0 });
+    }
+    return metas.get(agentId);
+  }
+  async function saveMeta(agentId) {
+    const f = metaFile(agentId), tmp = `${f}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify(meta(agentId))); await rename(tmp, f);
   }
 
   // Möhkəmlik vəziyyəti: id → { s: möhkəmlik (gün), seen: son yada düşmə, hits: neçə dəfə, forgotten }.
@@ -170,38 +226,190 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     return (await readAll(agentId)).map(x => view(x, st[x.id], t));
   }
 
+  // Ruflo-dan sil (ən yaxşı cəhd: xəta atmır).
+  function rufloDelete(agentId, id) {
+    if (ruflo.available && ruflo.ready) queue = queue.then(() => run(['memory', 'delete', '-k', `${agentId}-${id}`, '-n', ns(agentId), '--path', db, '-f'], 30000)).catch(() => {});
+  }
+
   // Unudulmuş xatirələri qeyd et və Ruflo-dan sil: artıq axtarışda çıxmasınlar.
   async function sweep() {
     let forgotten = 0;
-    const files = (await readdir(dir).catch(() => [])).filter(f => f.endsWith('.jsonl'));
-    for (const f of files) {
-      const agentId = f.slice(0, -6), st = await strengths(agentId);
+    for (const agentId of await liveAgents()) {
+      const st = await strengths(agentId);
       for (const v of await list(agentId)) {
         if (v.stage !== 'unudulub' || st[v.id]?.forgotten) continue;
         st[v.id] = { ...(st[v.id] || { s: initialStrength(v.cls), hits: 0 }), forgotten: true };
         forgotten++; markDirty(agentId);
-        if (ruflo.available && ruflo.ready) queue = queue.then(() => run(['memory', 'delete', '-k', `${agentId}-${v.id}`, '-n', ns(agentId), '--path', db, '-f'], 30000)).catch(() => {});
+        rufloDelete(agentId, v.id);
       }
     }
     await saveNow();
     return forgotten;
   }
 
-  // Xatirə yaz (növbəyə düşür, gözləmək lazım deyil). Model hələ hazır deyilsə, yalnız JSONL-ə düşür;
-  // yenidən qurulma zamanı Ruflo-ya da köçürülür.
-  function remember(agentId, text, kind = 'qeyd') {
-    const t = now();
-    const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 600);
-    const item = { t, id: `${t}-${seq++}`, kind, cls: classify(kind, clean), text: clean };
-    const local = appendFile(jsonl(agentId), JSON.stringify(item) + '\n').catch(() => {});
+  // ---- Yazma ----
+  const NO_UPDATE = new Set(['qayda', 'heyet']); // Rəhbərin iradı və kadr hadisələri: oxşar mətn başqa adama/qaydaya aid ola bilər, üstünə yazılmır
+  let dirReady = false;
+  async function append(agentId, item) {
+    if (!dirReady) { await mkdir(dir, { recursive: true }); dirReady = true; }
+    await appendFile(jsonl(agentId), JSON.stringify(item) + '\n');
+    cache.delete(agentId);
     if (ruflo.available && ruflo.ready) store(agentId, item);
-    return local;
+  }
+  async function addImp(agentId, kind, imp) {
+    if (kind === 'dusunce' || kind === 'bilik') return; // əks etdirmə özü əks etdirməni tətikləməsin
+    meta(agentId).impSum += imp; await saveMeta(agentId).catch(() => {});
   }
 
-  async function recent(agentId, n = 8) { return (await readAll(agentId)).slice(-n); }
+  // Yeni xatirə: oxşar varsa noop / update, yoxsa add. Heç vaxt rədd etmir; yazma xətasında { op: 'error', item: null }.
+  // opts: { importance: 1..10, mood: 0..1, dedupe: false }
+  function write(agentId, text, kind = 'qeyd', opts = {}) {
+    return locked(agentId, async () => {
+      try {
+        const t = now();
+        const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, kind === 'bilik' ? 900 : 600);
+        const cls = classify(kind, clean);
+        const imp = clampImp(opts.importance ?? importanceOf(kind, clean));
+        const items = await readAll(agentId);
+        if (opts.dedupe !== false && clean) {
+          let best = null, bs = 0, seen = 0;
+          for (let i = items.length - 1; i >= 0 && seen < 40; i--) {
+            if (items[i].kind !== kind) continue;
+            seen++;
+            const sc = jaccard(clean, items[i].text);
+            if (sc > bs) { bs = sc; best = items[i]; }
+          }
+          const strict = NO_UPDATE.has(kind);
+          let op = null;
+          if (best) {
+            if (strict) op = bs >= 0.97 ? 'noop' : null;
+            else if (bs >= 0.85) op = kind === 'sosial' && best.text !== clean ? 'update' : 'noop'; // sosial: yalnız eyni mətn noop
+            else if (bs >= 0.6) op = 'update';
+          }
+          if (op) {
+            const st = await strengths(agentId);
+            const forgotten = view(best, st[best.id], t).stage === 'unudulub'; // unudulmuş xatirə yenidən yazılırsa canlanır
+            if (op === 'noop' && !forgotten) { await touch(agentId, [best]); return { op: 'noop', item: { ...best } }; }
+            const upd = { ...best, text: clean, t, since: best.since ?? best.t, cls, imp: Math.max(best.imp || 0, imp) };
+            await rewrite(agentId, x => (x.id === best.id ? null : undefined), [upd]);
+            if (cls !== 'is') {
+              const cur = st[best.id] || { s: initialStrength(best.cls), hits: 0 };
+              st[best.id] = { s: Number(reinforce(cur.s, cur.hits).toFixed(2)), seen: t, hits: cur.hits + 1 };
+              markDirty(agentId);
+            }
+            if (ruflo.available && ruflo.ready) { rufloDelete(agentId, best.id); store(agentId, upd); }
+            await addImp(agentId, kind, imp);
+            return { op: 'update', item: { ...upd } };
+          }
+        }
+        const item = { t, id: `${t}-${seq++}`, kind, cls, imp, text: clean };
+        if (Number.isFinite(Number(opts.mood))) item.mood = Number(Math.min(1, Math.max(0, Number(opts.mood))).toFixed(2));
+        await append(agentId, item);
+        const f = moodFactor(opts.mood);
+        if (cls !== 'is' && f > 1) {
+          (await strengths(agentId))[item.id] = { s: Number((initialStrength(cls) * f).toFixed(2)), seen: t, hits: 0 };
+          markDirty(agentId);
+        }
+        await addImp(agentId, kind, imp);
+        return { op: 'add', item: { ...item } };
+      } catch (e) { return { op: 'error', item: null, error: e.message }; }
+    });
+  }
+
+  // Köhnə imza: xatirə yaz (gözləmək lazım deyil). Model hələ hazır deyilsə, yalnız JSONL-ə yazılır;
+  // yenidən qurulma zamanı Ruflo-ya da köçürülür.
+  function remember(agentId, text, kind = 'qeyd', opts = {}) {
+    return write(agentId, text, kind, opts).then(() => {});
+  }
+
+  // ---- Əks etdirmə ----
+  const reflectionDue = (agentId, threshold = 40) => meta(agentId).impSum >= threshold;
+  const metaOf = agentId => ({ ...meta(agentId) });
+
+  // summarize(items, 'dusunce') → qısa Azərbaycan mətni. Xəta və ya boş cavabda null (heç nə sıfırlanmır).
+  async function reflect(agentId, summarize) {
+    try {
+      const t0 = now(), m = meta(agentId), snap = m.impSum, since = m.lastReflect;
+      const fresh = (await readAll(agentId)).filter(x => x.t > since && x.kind !== 'dusunce' && x.kind !== 'bilik');
+      if (!fresh.length) return null;
+      const order = new Map(fresh.map((x, i) => [x.id, i]));
+      const picked = [...fresh].sort((a, b) => b.imp - a.imp || order.get(b.id) - order.get(a.id)).slice(0, 30)
+        .sort((a, b) => order.get(a.id) - order.get(b.id)).map(x => ({ ...x }));
+      const out = await summarize(picked, 'dusunce');
+      const text = typeof out === 'string' ? out.replace(/\s+/g, ' ').trim().slice(0, 600) : '';
+      if (!text) return null;
+      const r = await write(agentId, text, 'dusunce', { importance: 8 });
+      if (!r.item) return null;
+      await locked(agentId, async () => { m.impSum = Math.max(0, m.impSum - snap); m.lastReflect = t0; await saveMeta(agentId).catch(() => {}); });
+      return r.item;
+    } catch { return null; }
+  }
+
+  // ---- Gecə ümumiləşdirməsi ----
+  const PROTECTED = new Set(['qayda', 'dusunce', 'bilik']);
+  // Köhnə (minAgeDays-dən köhnə, ən yeni keepRecent iş xatirəsindən kənar) iş xatirələri → "bilik" qeydləri; əsillər arxivə köçür.
+  async function consolidate(agentId, summarize, { minAgeDays = 14, keepRecent = 60 } = {}) {
+    const res = { batches: 0, archived: 0, failed: 0, notes: [] };
+    try {
+      const cutoff = now() - minAgeDays * DAY;
+      const eligible = (await readAll(agentId)).filter(x => x.cls === 'is' && !PROTECTED.has(x.kind)).sort((a, b) => a.t - b.t);
+      const old = eligible.slice(0, Math.max(0, eligible.length - keepRecent)).filter(x => x.t < cutoff);
+      const batches = []; for (let i = 0; i < old.length; i += 25) batches.push(old.slice(i, i + 25));
+      const done = [];
+      for (const batch of batches) { // LLM çağırışı kilidin xaricindədir: bu arada yazmalar gözləmir
+        try {
+          const out = await summarize(batch.map(x => ({ ...x })), 'bilik');
+          const note = typeof out === 'string' ? out.replace(/\s+/g, ' ').trim().slice(0, 700) : '';
+          if (note) done.push({ batch, note }); else res.failed++;
+        } catch { res.failed++; }
+      }
+      if (!done.length) return res;
+      await locked(agentId, async () => {
+        const live = new Map((await readAll(agentId)).map(x => [x.id, x]));
+        const gone = new Set(), arch = [], t = now();
+        for (const { batch, note } of done) {
+          // bu arada dəyişən (update) və ya silinən xatirələrə toxunmuruq
+          const same = batch.filter(x => live.get(x.id)?.t === x.t && live.get(x.id)?.text === x.text);
+          if (!same.length) continue;
+          const item = { t, id: `${t}-${seq++}`, kind: 'bilik', cls: 'is', imp: 9, n: same.length, span: [same[0].t, same[same.length - 1].t],
+            text: note.startsWith('Ümumiləşmiş bilik:') ? note : `Ümumiləşmiş bilik: ${note}` };
+          await append(agentId, item);
+          for (const x of same) { gone.add(x.id); arch.push({ ...live.get(x.id), arxivT: t, bilik: item.id }); }
+          res.notes.push({ ...item }); res.batches++;
+        }
+        if (!gone.size) return;
+        await appendFile(path.join(dir, `${agentId}.arxiv.jsonl`), arch.map(x => JSON.stringify(x)).join('\n') + '\n'); // əvvəl arxiv, sonra canlıdan çıxar
+        await rewrite(agentId, x => (gone.has(x.id) ? null : undefined));
+        const st = await strengths(agentId);
+        for (const id of gone) { delete st[id]; rufloDelete(agentId, id); }
+        markDirty(agentId);
+        res.archived = gone.size;
+      });
+      return res;
+    } catch { return res; }
+  }
+
+  // Arxivə köçürülmüş xatirələr (yalnız oxumaq üçün).
+  async function archived(agentId) {
+    let raw; try { raw = await readFile(path.join(dir, `${agentId}.arxiv.jsonl`), 'utf8'); } catch { return []; }
+    const out = []; for (const l of raw.split('\n')) { if (!l.trim()) continue; try { out.push(JSON.parse(l)); } catch {} }
+    return out;
+  }
+
+  // Promptda yer: n-in yarısına qədər (ən çoxu 3) ən yeni bilik/düşüncə qeydləri qabağa çəkilir (yığcamdırlar və köhnə olsalar da dəyərlidir),
+  // qalanı ən yeni xatirələrdir. Nəticə köhnədən yeniyə.
+  function pickRanked(arr, n) {
+    if (n <= 0 || !arr.length) return [];
+    const chosen = new Set(), pin = i => arr[i].kind === 'bilik' || arr[i].kind === 'dusunce';
+    const cap = Math.min(3, Math.ceil(n / 2));
+    for (let i = arr.length - 1; i >= 0 && chosen.size < cap; i--) if (pin(i)) chosen.add(i);
+    for (let i = arr.length - 1; i >= 0 && chosen.size < n; i--) chosen.add(i);
+    return [...chosen].sort((a, b) => a - b).map(i => arr[i]);
+  }
+  async function recent(agentId, n = 8) { return pickRanked(await readAll(agentId), n).map(x => ({ ...x })); }
   async function count(agentId) { return (await readAll(agentId)).length; }
   // Promptda yada düşənlər: son xatirələrdən unudulmayanlar, dumanlıların yalnız ümumi məzmunu.
-  async function vivid(agentId, n = 8) { return (await list(agentId)).filter(v => v.stage !== 'unudulub').slice(-n); }
+  async function vivid(agentId, n = 8) { return pickRanked((await list(agentId)).filter(v => v.stage !== 'unudulub'), n); }
 
   // Mövzuya uyğun xatirələr (Ruflo semantik axtarışı), tam mətnlə. Alınmasa — boş siyahı.
   // e5-in balları sıxdır (adətən 0.75–0.9), ona görə sabit hədd yox, ən yaxşı nəticəyə nisbət işlədirik.
@@ -230,5 +438,5 @@ export function createMemory(root, dir = path.join(root, 'yaddas'), { now = () =
     return ruflo.ready;
   }
 
-  return { init, remember, recent, vivid, list, recall, count, sweep, touch, flush, whenReady, ruflo, dir };
+  return { init, remember, write, recent, vivid, list, recall, count, sweep, touch, flush, whenReady, reflectionDue, reflect, metaOf, consolidate, archived, ruflo, dir };
 }

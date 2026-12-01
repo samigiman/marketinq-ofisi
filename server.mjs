@@ -19,6 +19,7 @@ import { createSocial } from './social.mjs';
 import { createDocs } from './docs.mjs';
 import { createRouter } from './router.mjs';
 import { track, stopProc, stopAll } from './proc.mjs';
+import { createCost } from './cost.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -43,7 +44,19 @@ const WEB = process.env.WEB !== '0'; // agentlərin brauzeri (internetdə axtar�
 
 await mkdir(OUT, { recursive: true });
 await mkdir(WORK, { recursive: true });
+// Xərc: gündəlik iş limiti və Ulduzgram üçün ayrı kvota (USD). 0 və ya "off" limiti söndürür, qeyd davam edir.
+const usdEnv = (name, def) => { const v = process.env[name]; if (v == null || v === '') return def; return /^(off|0)$/i.test(v) ? 0 : (+v > 0 ? +v : def); };
+const cost = createCost({ file: path.join(OUT, 'xerc.jsonl'), dailyUsd: usdEnv('COST_DAILY_USD', 10), socialUsd: usdEnv('SOCIAL_BUDGET_USD', 1) });
 const memory = createMemory(ROOT, process.env.MEMORY_DIR ? path.resolve(process.env.MEMORY_DIR) : undefined);
+// Hər yazılışa işçinin o anki əhvalı əlavə olunur (emosional hadisələr gec solur), sonra əks etdirmə vaxtı çatıbmı baxılır.
+{
+  const rawRemember = memory.remember.bind(memory);
+  memory.remember = (id, text, kind, opts = {}) => {
+    const p = rawRemember(id, text, kind, { mood: id === SHARED ? undefined : moodNow(id), ...opts });
+    p.then(() => maybeReflect(id)).catch(() => {});
+    return p;
+  };
+}
 const pc = createComputers({ team: TEAM, projectRoot: ROOT, emit: ev => emit(ev) }); // personajların kompüterləri
 // Ortaq arxiv (Drive + Canva, yalnız oxuma). DOCS=0 söndürür.
 const DOCS = process.env.DOCS !== '0';
@@ -115,9 +128,24 @@ async function checkClaude() {
   });
 }
 
-let running = 0; const waiting = [];
-const slot = () => new Promise(r => (running < MAX_PARALLEL ? (running++, r()) : waiting.push(r)));
-const release = () => { const n = waiting.shift(); n ? n() : running--; };
+// İki növbə: real işlər (MAX_PARALLEL) və Ulduzgram (1). Sosial çağırışlar real işləri gözlətmir.
+// Növbə QUEUE_MAX-dan uzun olarsa və ya günlük limit dolarsa yeni iş 429 alır.
+const QUEUE_MAX = +process.env.QUEUE_MAX || 40;
+const pools = { work: { running: 0, waiting: [], max: MAX_PARALLEL }, social: { running: 0, waiting: [], max: 1 } };
+const poolFor = source => (source === 'social' ? pools.social : pools.work);
+const budgetMsg = g => 'Gündəlik xərc limiti dolub (' + g.used + ' / ' + g.limit + ' USD). Sabah davam edin və ya ' + (g.pool === 'social' ? 'SOCIAL_BUDGET_USD' : 'COST_DAILY_USD') + ' dəyərini artırın.';
+function admission(source = 'work') {
+  const g = cost.check(source);
+  if (!g.ok) return Object.assign(new Error(budgetMsg(g)), { code: 429 });
+  if (poolFor(source).waiting.length >= QUEUE_MAX) return Object.assign(new Error('Növbə dolub, bir az gözləyin'), { code: 429 });
+  return null;
+}
+async function slot(source = 'work') {
+  const err = admission(source); if (err) throw err;
+  const p = poolFor(source);
+  await new Promise(r => (p.running < p.max ? (p.running++, r()) : p.waiting.push(r)));
+}
+const release = (source = 'work') => { const p = poolFor(source), n = p.waiting.shift(); n ? n() : p.running--; };
 
 /* ---------------- heyət: kim işləyir ---------------- */
 // Komanda kiçik başlayır (START_STAFF); Rəhbər işə götürür və çıxarır. Vəziyyət OUT/heyet.json-da.
@@ -295,8 +323,8 @@ function mockText(agent, task) {
 }
 
 // Claude-u bir dəfə çağırır; onDelta(acc) axın zamanı çağırılır. Tam mətni qaytarır.
-async function runClaude({ model, system, prompt, onDelta = () => {}, timeoutMs = 5 * 60 * 1000 }) {
-  await slot();
+async function runClaude({ model, system, prompt, onDelta = () => {}, timeoutMs = 5 * 60 * 1000, source = 'chat', agentId = null }) {
+  await slot(source);
   try {
     return await new Promise((resolve, reject) => {
       const p = spawn('claude', ['-p', prompt, ...CLAUDE_FLAGS, '--model', model, '--system-prompt', system],
@@ -319,13 +347,14 @@ async function runClaude({ model, system, prompt, onDelta = () => {}, timeoutMs 
       p.on('error', e => { clearTimeout(timer); reject(e); });
       p.on('close', () => {
         clearTimeout(timer);
+        if (final) cost.record({ source, agentId, model, usd: final.total_cost_usd, usage: final.usage, turns: final.num_turns });
         if (final?.is_error) return reject(new Error(final.result || 'Claude xətası'));
         const text = (final?.result || acc).trim();
         if (!text) return reject(new Error(err.trim().split('\n').pop() || 'Boş cavab'));
         resolve(text);
       });
     });
-  } finally { release(); }
+  } finally { release(source); }
 }
 
 async function fakeStream(full, onDelta, ms = MOCK_DELAY) {
@@ -344,11 +373,11 @@ async function runAgent(agent, prompt, onDelta, topic = '', signal, { web = WEB 
   }
   const q = topic || prompt.slice(0, 200);
   const [company, recent, recalled, shared] = await Promise.all([companyContext(), memory.vivid(agent.id, 6), memory.recall(agent.id, q, 4), sharedMem(q)]);
-  await slot();
+  await slot('task');
   try {
-    return await pc.run(agent.id, { model: MODEL, system: systemPrompt(agent, company, memoryBlock(recent, recalled, shared), await skillBlock(agent.id), web), prompt, onDelta, web,
+    return await pc.run(agent.id, { model: MODEL, onResult: ev => cost.record({ source: 'task', agentId: agent.id, model: MODEL, usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }), system: systemPrompt(agent, company, memoryBlock(recent, recalled, shared), await skillBlock(agent.id), web), prompt, onDelta, web,
       env: cleanEnv(), timeoutMs: 10 * 60 * 1000, signal });
-  } finally { release(); }
+  } finally { release('task'); }
 }
 
 const MOCK_CHAT = [
@@ -363,13 +392,31 @@ async function runChat(agent, message, history, activity, onDelta) {
   const [company, recent, recalled, shared] = await Promise.all([companyContext(), memory.vivid(agent.id, 8), memory.recall(agent.id, message, 4), sharedMem(message)]);
   const convo = history.slice(-10).map(h => `${h.role === 'me' ? WORLD.boss : agent.name}: ${String(h.text).slice(0, 500)}`).join('\n');
   const prompt = `${convo ? `Bu söhbətin əvvəli:\n${convo}\n\n` : ''}${WORLD.boss}: ${message}\n\n${agent.name} olaraq cavab ver:`;
-  return runClaude({ model: CHAT_MODEL, system: chatSystem(agent, company, memoryBlock(recent, recalled, shared), activity), prompt, onDelta, timeoutMs: 90000 });
+  return runClaude({ model: CHAT_MODEL, system: chatSystem(agent, company, memoryBlock(recent, recalled, shared), activity), prompt, onDelta, timeoutMs: 90000, source: 'chat', agentId: agent.id });
 }
 
 /* ---------------- SSE ---------------- */
 const clients = new Set();
+// Hadisə jurnalı: iş, komanda, kampaniya, rəy, heyət və söhbət hadisələri outputs/hadise.jsonl-ə yazılır (axın xəttləri `delta` və
+// böyük mətnlər yox). Panelin "bu gün nə oldu" görünüşü və təkrar oxutma buradan gəlir. Yaddaşda son 1000 hadisə.
+const EVENT_LOG = path.join(OUT, 'hadise.jsonl');
+const LOGGED = new Set(['job', 'team', 'campaign', 'feedback', 'staff', 'chat']);
+const eventRing = [];
+let eventWriting = Promise.resolve();
+try { if ((await stat(EVENT_LOG)).size > 5 * 1024 * 1024) await rename(EVENT_LOG, path.join(OUT, `hadise-${Date.now()}.jsonl`)); } catch {}
+eventRing.push(...(await readJsonl(EVENT_LOG)).slice(-1000));
+const clipTxt = (v, n = 200) => (v == null ? undefined : String(v).slice(0, n));
+function logEvent(ev) {
+  if (!LOGGED.has(ev.type) || ev.phase === 'delta') return;
+  const e = { t: ev.at, type: ev.type, phase: ev.phase, agentId: ev.agentId, jobId: ev.jobId, teamId: ev.teamId, campaignId: ev.campaignId, step: ev.step,
+    text: clipTxt(ev.text || ev.task || ev.message || ev.name), file: ev.file, error: clipTxt(ev.error), verdict: ev.verdict, again: ev.again || undefined };
+  for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+  eventRing.push(e); if (eventRing.length > 1000) eventRing.shift();
+  eventWriting = eventWriting.then(() => appendFile(EVENT_LOG, JSON.stringify(e) + '\n')).catch(() => {});
+}
 function emit(ev) {
   ev.at = Date.now();
+  logEvent(ev);
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   for (const c of clients) c.write(data);
 }
@@ -393,8 +440,10 @@ async function runTask(agentId, text, { useDocs = false, extra = '', team = null
   const agent = byId[agentId]; if (!agent) throw new Error('Belə agent yoxdur');
   if (!isHired(agentId)) throw Object.assign(new Error(`${agent.name} bizdə işləmir`), { code: 409 });
   if (useDocs && !DOCS) throw Object.assign(new Error('Ortaq arxiv söndürülüb (DOCS=0)'), { code: 409 });
-  const job = { id: uid(), agentId, text, status: 'running', output: '', file: null, docs: useDocs, team, revisionOf, merge };
+  const job = { id: uid(), agentId, text, status: 'running', output: '', file: null, docs: useDocs, team, revisionOf, merge, startedAt: Date.now() };
   jobs.set(job.id, job);
+  // Yaddaş şişməsin: bitmiş işlər 300-dən çox olanda ən köhnələri silinir (iş izi diskdə qalır).
+  if (jobs.size > 300) for (const [id, j] of jobs) { if (jobs.size <= 300) break; if (j.status !== 'running') jobs.delete(id); }
   emit({ type: 'job', phase: 'start', jobId: job.id, agentId, text, mode: claudeState.mode, docs: useDocs, team, merge, revision: !!revisionOf });
   job.promise = (async () => {
     try {
@@ -402,7 +451,7 @@ async function runTask(agentId, text, { useDocs = false, extra = '', team = null
       if (useDocs) {
         emit({ type: 'job', phase: 'delta', jobId: job.id, agentId, chars: 0, tail: 'Ortaq qovluqda material axtarır…' });
         const seen = new Set();
-        material = await docs.find(text, { env: cleanEnv(), onStatus: src => {
+        material = await docs.find(text, { env: cleanEnv(), onResult: ev => cost.record({ source: 'docs', agentId, model: process.env.DOCS_MODEL || 'sonnet', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }), onStatus: src => {
           if (seen.has(src)) return; seen.add(src);
           emit({ type: 'job', phase: 'delta', jobId: job.id, agentId, chars: 0, tail: `${src} qovluğuna baxır…` });
         } }).catch(e => `(Ortaq qovluq açılmadı: ${e.message.slice(0, 160)})`);
@@ -479,7 +528,7 @@ const teams = new Map();
 {
   const byTeam = new Map();
   for (const m of taskMeta.values()) if (m.team) byTeam.set(m.team, [...(byTeam.get(m.team) || []), m]);
-  for (const [id, all] of [...byTeam].sort((a, b) => a[1][0].at - b[1][0].at)) {
+  for (const [id, all] of [...byTeam].sort((a, b) => a[1][0].at - b[1][0].at).slice(-50)) {
     all.sort((a, b) => a.at - b.at);
     const merge = all.filter(m => m.merge).at(-1), latest = new Map();
     for (const m of all) if (!m.merge) latest.set(m.agentId, m);
@@ -497,7 +546,7 @@ async function planTeam(text, lead) {
   if (claudeState.mode === 'live' && pool.length > 1) {
     const list = ranked.map(r => `${r.id}: ${byId[r.id].name}, ${byId[r.id].role} (bacarıqlar: ${byId[r.id].skills.join(', ')}; uyğunluq ${r.score})`).join('\n');
     try {
-      const out = await runClaude({ model: CHAT_MODEL, timeoutMs: 90000,
+      const out = await runClaude({ model: CHAT_MODEL, timeoutMs: 90000, source: 'plan', agentId: lead,
         system: `${worldRules(byId[lead])}\nSən komandaya iş bölürsən. Yalnız JSON qaytar, başqa heç nə yazma.`,
         prompt: `${WORLD.boss}-in tapşırığı: "${text}"\nKomanda (id: ad, rol):\n${list}\n\nTapşırığı 2–${TEAM_MAX} hissəyə böl və hər hissəni ən uyğun adama ver (bir adama bir hissə). Format: [{"id":"...","task":"qısa konkret hissə"}]`,
         onDelta: () => {} });
@@ -519,7 +568,7 @@ async function mergeTeam(teamId, text, lead, parts, why = '') {
   emit({ type: 'team', phase: 'merging', teamId, text, lead, again: !!why });
   const merged = parts.map(p => `### ${byId[p.agentId].name} · ${byId[p.agentId].role}\n${String(p.output).slice(0, 5000)}`).join('\n\n');
   const mj = await runTask(lead, text, { team: teamId, merge: true,
-    extra: `Sən bu komanda işinin rəhbərisən. Komanda (${names}) hissələri hazırladı və aşağıda tam mətnləri var: həmkarlarının qovluğuna baxmağa ehtiyac yoxdur. ${why ? `${why} Yekunu yenilənmiş hissəyə görə yenilə, dəyişəni qısa qeyd et. ` : ''}Onları vahid, ardıcıl, təkrarsız yekun sənədə çevir; ziddiyyət varsa qərar ver və qeyd et. Kimin hansı hissəni verdiyini sonda qısa göstər.\n<hisseler>\n${merged}\n</hisseler>` });
+    extra: `Sən bu komanda işinin rəhbərisən. Komanda (${names}) hissələri hazırladı və aşağıda tam mətnləri var: həmkarlarının qovluğuna baxmağa ehtiyac yoxdur. ${why ? `${why} Yekunu yenilənmiş hissəyə görə yenilə, dəyişəni qısa qeyd et. ` : ''}Onları vahid, ardıcıl, təkrarsız yekun sənədə çevir. Sənəd həmişə bu sabit bölmələrlə olsun (başlıqlar eyni qalsın):\n## Xülasə (2-3 cümlə: nə hazırdır, əsas mesaj)\n## Əsas nəticə (hissələrin birləşmiş məzmunu, təkrarsız)\n## Qərarlar (hissələr arasında ziddiyyət və ya seçim varsa, nəyi seçdin və niyə; yoxdursa «Ziddiyyət yoxdur»)\n## Kim nə verdi (hər işçi üçün bir sətir)\n## Açıq suallar və növbəti addım\nRəqəm və fakt uydurma: hissələrdə olmayanı əlavə etmə.\n<hisseler>\n${merged}\n</hisseler>` });
   const m = await mj.promise;
   if (m.status !== 'done') throw new Error(m.error || 'Birləşdirmə alınmadı');
   return m.file;
@@ -560,6 +609,7 @@ async function runTeam(text) {
   if (!lead || staff.hired.length < 3) throw Object.assign(new Error('Komanda işi üçün ən azı 3 işçi lazımdır'), { code: 409 });
   const t = { id: uid(), text, lead, status: 'planning', parts: [], file: null, at: Date.now() };
   teams.set(t.id, t);
+  if (teams.size > 100) for (const [id, x] of teams) { if (teams.size <= 100) break; if (['done', 'error'].includes(x.status)) teams.delete(id); }
   emit({ type: 'team', phase: 'start', teamId: t.id, text, lead });
   (async () => {
     try {
@@ -711,7 +761,7 @@ const snapshot = () => ({
 
 /* ---------------- sosial şəbəkə ---------------- */
 const social = createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired: () => [...staff.hired], moodNow, worldRules,
-  llm: (system, prompt) => runClaude({ model: CHAT_MODEL, system, prompt, timeoutMs: 60000 }), mode: () => claudeState.mode,
+  llm: (system, prompt) => runClaude({ model: CHAT_MODEL, system, prompt, timeoutMs: 60000, source: 'social' }), mode: () => claudeState.mode,
   remember: (id, text, kind) => memory.remember(id, text, kind) });
 const isBusy = id => [...jobs.values()].some(j => j.agentId === id && j.status === 'running') || [...campaigns.values()].some(c => c.status === 'running' && PIPE[c.step]?.id === id);
 
@@ -781,7 +831,27 @@ const server = http.createServer(async (req, res) => {
   try { url = new URL(req.url, 'http://x'); decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end('Səhv ünvan'); }
   if (!remoteGate(req, res, url)) return;
   try {
-    if (url.pathname === '/api/health') return json(res, 200, { ...claudeState, pcRoot: pc.root, web: WEB, docs: DOCS ? docs.tools.length : 0, skills: await skillsFound(), model: MODEL, chatModel: CHAT_MODEL, agents: TEAM.length, ruflo: memory.ruflo.available, rufloReady: memory.ruflo.ready, rufloModel: memory.ruflo.model, rufloError: memory.ruflo.lastError });
+    // İş başladan sorğular: günlük limit dolubsa və ya növbə uzundursa dərhal 429 (arxada səssiz xəta yox).
+    if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign', '/api/chat'].includes(url.pathname)) {
+      const blocked = admission('task');
+      if (blocked) return json(res, 429, { error: blocked.message });
+    }
+    if (url.pathname === '/api/log') {
+      const since = +url.searchParams.get('since') || 0, limit = Math.min(500, +url.searchParams.get('limit') || 200), type = url.searchParams.get('type');
+      return json(res, 200, eventRing.filter(e => e.t > since && (!type || e.type === type)).slice(-limit));
+    }
+    if (url.pathname === '/api/center') {
+      await cost.ready;
+      const running = [...jobs.values()].filter(j => j.status === 'running').map(j => ({ jobId: j.id, agentId: j.agentId, text: String(j.text).slice(0, 140), since: j.startedAt || null }));
+      const teamsNow = [...teams.values()].filter(t => !['done', 'error'].includes(t.status)).map(({ id, text, lead, status, parts }) => ({ id, text: String(text).slice(0, 140), lead, status, parts: parts.map(p => ({ agentId: p.agentId, status: p.status })) }));
+      const errors = eventRing.filter(e => e.error).slice(-8).reverse();
+      const sum = cost.summary(7);
+      return json(res, 200, { at: Date.now(), running, teams: teamsNow, errors, cost: { used: sum.used, limits: sum.limits, today: sum.today, recent: sum.recent },
+        queue: { work: { running: pools.work.running, waiting: pools.work.waiting.length, max: pools.work.max }, social: { running: pools.social.running, waiting: pools.social.waiting.length, max: pools.social.max } },
+        staff: { hired: staff.hired.length, busy: staff.hired.filter(isBusy).length } });
+    }
+    if (url.pathname === '/api/cost') { await cost.ready; return json(res, 200, { ...cost.summary(14), queue: { work: { running: pools.work.running, waiting: pools.work.waiting.length, max: pools.work.max }, social: { running: pools.social.running, waiting: pools.social.waiting.length, max: pools.social.max } } }); }
+    if (url.pathname === '/api/health') return json(res, 200, { ...claudeState, cost: (({ used, limits }) => ({ used, limits }))(cost.summary(1)), pcRoot: pc.root, web: WEB, docs: DOCS ? docs.tools.length : 0, skills: await skillsFound(), model: MODEL, chatModel: CHAT_MODEL, agents: TEAM.length, ruflo: memory.ruflo.available, rufloReady: memory.ruflo.ready, rufloModel: memory.ruflo.model, rufloError: memory.ruflo.lastError });
     if (url.pathname === '/api/recheck' && req.method === 'POST') { await checkClaude(); return json(res, 200, claudeState); }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -945,6 +1015,34 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`   Kompüterlər: ${pc.root}`);
   console.log(`   Yaddaş: ${memory.ruflo.available ? 'Ruflo (AgentDB)' : 'yalnız yerli JSONL'} → ${memory.dir}`);
 });
+
+// Əks etdirmə və gecə yığımı: ucuz model (CHAT_MODEL), xərc iş kvotasından "memory" mənbəyi ilə qeyd olunur.
+// Limit dolubsa və ya demo rejimdədirsə heç nə edilmir; yaddaş olduğu kimi qalır.
+const summarizerFor = agentId => async (items, hint) => {
+  const list = items.map(x => `- ${x.text}`).join('\n').slice(0, 6000);
+  const prompt = hint === 'bilik'
+    ? `Bunlar köhnə iş xatirələrindir:\n${list}\n\nOnları bir qısa bilik qeydinə sıx (ən çox 700 simvol): iş faktları, qərarlar, ${WORLD.boss}-in üstünlükləri, həmkarlar və müştərilər haqqında öyrəndiklərin. Rəqəm və adları olduğu kimi saxla, uydurma. Yalnız qeydin mətnini yaz.`
+    : `Son vaxtlar yaşadıqların:\n${list}\n\nBunlara baxıb özün üçün 2-4 cümləlik şəxsi qeyd yaz: nə öyrəndin, kimin haqqında nə fikirləşdin, nəyi yadda saxlamalısan. Birinci şəxsdə, insan kimi, qısa. Yalnız qeydin mətnini yaz.`;
+  return (await runClaude({ model: CHAT_MODEL, system: worldRules(byId[agentId]), prompt, timeoutMs: 60000, source: 'memory', agentId })).trim();
+};
+const reflecting = new Set();
+function maybeReflect(id) {
+  if (claudeState.mode !== 'live' || id === SHARED || !byId[id] || !isHired(id) || reflecting.has(id) || !memory.reflectionDue(id)) return;
+  if (admission('memory')) return;
+  reflecting.add(id);
+  memory.reflect(id, summarizerFor(id)).catch(() => {}).finally(() => reflecting.delete(id));
+}
+const CONSOLIDATE_MS = Number(process.env.CONSOLIDATE_MS) || 24 * 3600 * 1000;
+let consolidating = false;
+async function consolidateAll() {
+  if (claudeState.mode !== 'live' || consolidating) return;
+  consolidating = true;
+  try { for (const id of staff.hired) { if (admission('memory')) break; await memory.consolidate(id, summarizerFor(id)); } }
+  catch (e) { console.error('yaddaş yığımı:', e.message); }
+  finally { consolidating = false; }
+}
+setTimeout(() => consolidateAll(), 10 * 60 * 1000).unref();
+setInterval(() => consolidateAll(), CONSOLIDATE_MS).unref();
 
 // Söndürmə: yaddaş və heyət yazılır, uşaq proseslər (claude, ruflo) bağlanır. İkinci siqnal dərhal çıxır.
 let closing = false;
