@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { readFile, writeFile, mkdir, readdir, stat, rename, appendFile, unlink } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEPTS, TEAM, PIPE, PERSONAS, WORLD, START_STAFF } from './public/team.js';
@@ -25,7 +25,7 @@ import { createProviders, PROVIDERS, INFO, FICTION } from './providers.mjs';
 import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS } from './public/naming.js';
 import { createConnect } from './connect.mjs';
 import { createBirja, scrub } from './birja.mjs';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomBytes, createHash } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // jsonl fayl sətir-sətir oxunur: bir korlanmış sətir (çökmə anında yarımçıq yazı) yalnız özünü atır, qalanı itmir.
@@ -847,10 +847,88 @@ function passwordOk(given) {
   const a = Buffer.from(given), b = Buffer.from('Basic ' + Buffer.from('rehber:' + SOCIAL_PASSWORD).toString('base64'));
   return a.length === b.length && timingSafeEqual(a, b);
 }
+// Telefondan idarə (istəyə görə): REMOTE_CONTROL=1 və OFFICE_PASSWORD (ən az 12 simvol). Ulduzgram şifrəsindən ayrıdır:
+// sosial şəbəkəyə baxan adam ofisi idarə edə bilmir. Giriş kukisi HttpOnly + SameSite=Strict, sessiyanın yalnız heşi diskdə saxlanır.
+// Uzaqdan: oxumaq olar; yazmaqdan yalnız iş, söhbət, kampaniya, işə götürmə/çıxarma, təkliflər, qiymət. Ayarlar, abunəlik
+// quraşdırma və girişi, loqo və Drive yalnız bu kompüterdən.
+const OFFICE_PASSWORD = process.env.OFFICE_PASSWORD || '';
+const REMOTE_CONTROL = process.env.REMOTE_CONTROL === '1' && OFFICE_PASSWORD.length >= 12;
+if (process.env.REMOTE_CONTROL === '1' && !REMOTE_CONTROL) console.warn('⚠ REMOTE_CONTROL=1, amma OFFICE_PASSWORD ən az 12 simvol olmalıdır: telefondan idarə bağlı qalır');
+const SESS_FILE = path.join(OUT, 'sessiyalar.json'), SESS_DAYS = 30;
+const sha = v => createHash('sha256').update(String(v)).digest('hex');
+let sessions = new Map(); // heş → bitmə vaxtı
+try { sessions = new Map(Object.entries(JSON.parse(readFileSync(SESS_FILE, 'utf8'))).filter(([, t]) => t > Date.now())); } catch {}
+const saveSessions = () => writeFile(SESS_FILE, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 }).catch(() => {});
+const cookieOf = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === name)?.[1] || '';
+const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && sessions.get(sha(t)); return !!exp && exp > Date.now(); };
+const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
+const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
+  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout'].includes(p);
+const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js';
+// Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
+function sameOriginRemote(req) {
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return false;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  try { return new URL(req.headers.origin).host === host; } catch { return false; }
+}
+// Ünvan başlığı saxtalaşdırıla bilər, ona görə ümumi hədd də var: 15 dəqiqədə 40 səhv cəhddən sonra giriş hamı üçün 15 dəqiqə bağlanır.
+const loginFails = []; let loginLock = 0;
+function tooMany(req, res) {
+  const until = Math.max(loginLock, attempts.get(peerOf(req))?.until || 0);
+  if (until > Date.now()) { res.writeHead(429, { 'retry-after': String(Math.ceil((until - Date.now()) / 1000)) }); res.end('Çox cəhd. Bir az sonra yenidən yoxlayın'); return true; }
+  return false;
+}
+function failed(req) {
+  const now = Date.now(); loginFails.push(now); while (loginFails[0] < now - 15 * 60e3) loginFails.shift();
+  if (loginFails.length >= 40) { loginLock = now + 15 * 60e3; loginFails.length = 0; }
+  const ip = peerOf(req), a = attempts.get(ip) || { fails: 0, until: 0 };
+  a.fails++; if (a.fails >= 5) a.until = Date.now() + Math.min(15 * 60, 30 * 2 ** (a.fails - 5)) * 1000;
+  attempts.set(ip, a); if (attempts.size > 2000) attempts.delete(attempts.keys().next().value);
+}
+async function remoteLogin(req, res) {
+  if (tooMany(req, res)) return;
+  if (!sameOriginRemote(req)) return json(res, 403, { error: 'Başqa saytdan sorğu qəbul edilmir' });
+  const { password } = await body(req);
+  const a = Buffer.from(sha(password || '')), b = Buffer.from(sha(OFFICE_PASSWORD));
+  if (!timingSafeEqual(a, b)) { failed(req); return json(res, 401, { error: 'Şifrə səhvdir' }); }
+  attempts.delete(peerOf(req));
+  const t = randomBytes(32).toString('hex'); sessions.set(sha(t), Date.now() + SESS_DAYS * 864e5); await saveSessions();
+  const secure = /https/i.test(String(req.headers['x-forwarded-proto'] || req.headers['cf-visitor'] || '')) ? '; Secure' : '';
+  res.setHeader('set-cookie', `ofis=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESS_DAYS * 86400}${secure}`);
+  return json(res, 200, { ok: true });
+}
+function remoteControlGate(req, res, url) {
+  const p = url.pathname;
+  if (REMOTE_LOGIN_OK(p)) {
+    if (p === '/api/login') { if (req.method !== 'POST') { res.writeHead(405); res.end(); return false; } remoteLogin(req, res).catch(e => json(res, e.code || 500, { error: e.message })); return false; }
+    return req.method === 'GET';
+  }
+  if (!sessionOk(req)) return null; // giriş yoxdur: sosial şifrəsinə və ya giriş səhifəsinə
+  if (!sameOriginRemote(req)) { res.writeHead(403); res.end('Başqa saytdan sorğu qəbul edilmir'); return false; }
+  if (p === '/api/logout' && req.method === 'POST') {
+    sessions.delete(sha(cookieOf(req, 'ofis'))); saveSessions();
+    res.setHeader('set-cookie', 'ofis=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); json(res, 200, { ok: true }); return false;
+  }
+  if (LOCAL_ONLY_PAGE(p)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Ayarları yalnız ofisin kompüterindən dəyişmək olar'); return false; }
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  if (req.method === 'POST' && REMOTE_POST_OK(p)) return true;
+  json(res, 403, { error: 'Bunu yalnız ofisin kompüterindən etmək olar' }); return false;
+}
 function remoteGate(req, res, url) {
   if (isLocalRequest(req)) {
     if (crossSite(req)) { res.writeHead(403); res.end('Başqa saytdan sorğu qəbul edilmir'); return false; }
     return true;
+  }
+  if (REMOTE_CONTROL) {
+    const r = remoteControlGate(req, res, url);
+    if (r !== null) return r;
+    // giriş yoxdur: Ulduzgram-a Basic şifrə ilə baxan deyilsə, giriş səhifəsinə
+    const socialPath = PUBLIC_OK(url.pathname) && url.pathname !== '/';
+    if (!(socialPath && req.headers.authorization)) {
+      if (url.pathname.startsWith('/api/')) { json(res, 401, { error: 'Giriş lazımdır', login: '/giris.html' }); return false; }
+      if (req.method === 'GET' && !socialPath) { res.writeHead(302, { location: '/giris.html' }); res.end(); return false; }
+    }
   }
   if (!SOCIAL_PASSWORD) { res.writeHead(403); res.end('Bağlıdır: SOCIAL_PASSWORD təyin edilməyib'); return false; }
   const ip = peerOf(req), a = attempts.get(ip) || { fails: 0, until: 0 };
@@ -1177,7 +1255,7 @@ const server = http.createServer(async (req, res) => {
       emit({ type: 'setup', company: WORLD.company });
       return json(res, 200, await setupView());
     }
-    if (url.pathname === '/api/health') return json(res, 200, { ...claudeState, cost: (({ used, limits }) => ({ used, limits }))(cost.summary(1)), pcRoot: pc.root, web: WEB, docs: DOCS ? docs.tools.length : 0, skills: await skillsFound(), model: MODEL, chatModel: CHAT_MODEL, agents: TEAM.length, ruflo: memory.ruflo.available, rufloReady: memory.ruflo.ready, rufloModel: memory.ruflo.model, rufloError: memory.ruflo.lastError, rufloBackfill: memory.ruflo.backfill || null });
+    if (url.pathname === '/api/health') return json(res, 200, { ...claudeState, remote: !isLocalRequest(req), cost: (({ used, limits }) => ({ used, limits }))(cost.summary(1)), pcRoot: pc.root, web: WEB, docs: DOCS ? docs.tools.length : 0, skills: await skillsFound(), model: MODEL, chatModel: CHAT_MODEL, agents: TEAM.length, ruflo: memory.ruflo.available, rufloReady: memory.ruflo.ready, rufloModel: memory.ruflo.model, rufloError: memory.ruflo.lastError, rufloBackfill: memory.ruflo.backfill || null });
     if (url.pathname === '/api/recheck' && req.method === 'POST') { await checkClaude(); return json(res, 200, claudeState); }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

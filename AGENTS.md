@@ -22,7 +22,7 @@ A 3D office in the browser. Each staff member is an AI agent that runs on the pe
    - On the subscriptions step each service has one button: Install, then Sign in. The sign-in opens the service's own page in the browser.
    - **Never ask for, type or store their passwords, tokens or API keys.** They sign in themselves.
 5. **Install as an app (optional).** In Chrome or Edge: menu → "Install app" (or the install icon in the address bar). In Safari on macOS: File → Add to Dock. After that it opens in its own window with the company's name.
-6. **Phone (optional).** See "Telefondan" in README.md. Remote access is off by default and needs a password the person creates.
+6. **Phone (optional).** See "Telefondan idarə" in README.md. Remote access is off by default and needs a password the person creates.
 
 If something fails, read `docs/TROUBLESHOOTING.md` first.
 
@@ -30,6 +30,6 @@ If something fails, read `docs/TROUBLESHOOTING.md` first.
 
 - **Use only `npm ci` / `npm start` / `npm run app`.** Do not run the server with `sudo` and do not change file permissions outside the repo.
 - **Do not add `CLAUDE.md` or `GEMINI.md` files to this repository.** Staff agents run in a folder inside the repo. Claude and Gemini would load those files into every staff member's prompt and break their characters. Put notes in this file or under `docs/` instead.
-- **Do not publish or tunnel the office to the internet unless the person asks for it.** If they ask, follow README's "Telefondan" section, which requires a password.
+- **Do not publish or tunnel the office to the internet unless the person asks for it.** If they ask, follow the "Telefondan idarə" section of README.md, which requires a password.
 - **Port 5180 is the default.** If it is busy, start with `PORT=5181 npm run app`.
 - **To check that it works:** run `curl -s localhost:5180/api/health`. It should return JSON with a `mode` field (`live`, `mock` or `sim`). The tests are `npm test`.
