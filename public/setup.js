@@ -23,7 +23,9 @@ const T = {
     welcomeP: 'Ofisdəki işçiləri sizin öz abunəlikləriniz işlədir: Claude, ChatGPT (Codex CLI ilə) və ya Gemini CLI. Hər proqrama girişi onun öz əmri ilə terminalda edirsiniz: bu sayt şifrə və ya açar görmür və saxlamır. Burada yalnız seçimləriniz yadda qalır: ofisin adı, sizin adınız, işçilərin adları və kimin hansı abunəlikdə işlədiyi. Hamısını sonra bu səhifədə yenə dəyişə bilərsiniz.',
     start: 'Başla', skipNew: 'Hazırkı ayarlarla davam et', skipBack: 'Heç nə dəyişmədən ofisə qayıt',
     subsH: 'Abunəliklər',
-    subsP: 'Siyahıdakı sıra üstünlükdür: avtomatik rejimdə işçilər qoşulu abunəliklər arasında bərabər bölünür, birində limit dolanda növbətiyə keçirlər.',
+    subsP: 'Siyahıdakı sıra üstünlükdür. Avtomatik rejimdə necə bölünsün:',
+    stratPri: 'Üstünlük sırası ilə (tövsiyə)', stratPriD: 'Hamı siyahıdakı birinci qoşulu abunəlikdə işləyir, qalanları ehtiyatdır: limit dolanda iş növbətiyə keçir.',
+    stratSpr: 'Bərabər bölgü', stratSprD: 'İşdə olan işçilər qoşulu abunəliklər arasında bərabər bölünür. ChatGPT və Gemini-dəkilər mətn rejimində işləyir.',
     recheck: 'Yenidən yoxla', rechecking: 'Yoxlanılır…', recheckDone: 'Yoxlanıldı', recheckFail: 'Server cavab vermədi',
     noneOn: 'Heç bir abunəlik qoşulmayıb. Ofis demo rejimdə işləyəcək: işçilər gəzir və danışır, amma cavablar nümunədir. Aşağıdakı əmrlərlə birinə girib «Yenidən yoxla» düyməsini basın. Davam etmək olar.',
     stNoInstall: 'Quraşdırılmayıb', stNoLogin: 'Giriş yoxdur', stOk: 'Girişli', stOff: 'Söndürülüb',
@@ -60,7 +62,9 @@ const T = {
     welcomeP: 'The staff in this office run on your own subscriptions: Claude, ChatGPT (through Codex CLI) or Gemini CLI. You sign in to each one with its own command in the terminal: this site never sees or stores passwords or keys. Only your choices are saved here: the office name, your name, the staff names and which subscription runs whom. You can change all of it later on this page.',
     start: 'Start', skipNew: 'Continue with defaults', skipBack: 'Back to the office without changes',
     subsH: 'Subscriptions',
-    subsP: 'The order of the list is the priority: in automatic mode the staff are shared evenly between connected subscriptions, and when one hits its limit they move to the next.',
+    subsP: 'The order of the list is the priority. In automatic mode, how should the staff be shared:',
+    stratPri: 'By priority (recommended)', stratPriD: 'Everyone works on the first connected subscription in the list; the others are backups: when it hits its limit, work moves to the next.',
+    stratSpr: 'Evenly', stratSprD: 'The staff at work are shared evenly between connected subscriptions. Those on ChatGPT and Gemini work in text mode.',
     recheck: 'Check again', rechecking: 'Checking…', recheckDone: 'Checked', recheckFail: 'The server did not answer',
     noneOn: 'No subscription is connected. The office will run in demo mode: the staff walk and talk, but the answers are samples. Sign in to one with the commands below and press “Check again”. You can still continue.',
     stNoInstall: 'Not installed', stNoLogin: 'Not signed in', stOk: 'Signed in', stOff: 'Turned off',
@@ -95,7 +99,7 @@ const t = (k, ...a) => { const v = T[L][k] ?? T.az[k]; return typeof v === 'func
 /* ---------------- vəziyyət ---------------- */
 const STEPS = ['welcome', 'subs', 'office', 'team', 'finish'];
 let view = null, initial = null;
-const st = { step: 0, company: '', boss: '', staff: {}, order: [], off: new Set(), errors: {}, busy: false, msg: '' };
+const st = { step: 0, company: '', boss: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '' };
 const P = id => view.providers.find(p => p.id === id);
 const envOff = p => p.disabled && !(view.config?.providers?.disabled || []).includes(p.id);
 const isOff = id => st.off.has(id) || envOff(P(id));
@@ -115,6 +119,7 @@ function fromView(v) {
   const known = v.providers.map(p => p.id);
   st.order = [...(cfg.providers?.order || []), ...known].filter((x, i, a) => known.includes(x) && a.indexOf(x) === i);
   st.off = new Set(cfg.providers?.disabled || []);
+  st.strategy = cfg.providers?.strategy === 'spread' ? 'spread' : 'priority';
   L = cfg.lang || (v.config ? 'az' : (navigator.language || '').toLowerCase().startsWith('az') ? 'az' : 'en');
   initial = payload();
 }
@@ -133,7 +138,7 @@ function payload() {
   const company = st.company.trim(), boss = st.boss.trim();
   return {
     lang: L, ...(company && company !== view.defaults.company ? { company } : {}), ...(boss && boss !== view.defaults.boss ? { boss } : {}),
-    staff, providers: { assign, order: [...st.order], disabled: [...st.off], models: { ...(view.config?.providers?.models || {}) } }, done: true,
+    staff, providers: { assign, order: [...st.order], disabled: [...st.off], strategy: st.strategy, models: { ...(view.config?.providers?.models || {}) } }, done: true,
   };
 }
 
@@ -208,7 +213,9 @@ function chipFor(p) {
 const cmd = (what, text) => `<dt>${what}</dt><dd><code>${esc(text)}</code><button type="button" class="btn sm" data-copy="${esc(text)}">${icon('copy', 16)}<span>${t('copy')}</span></button></dd>`;
 function subs() {
   const any = view.providers.some(p => usable(p.id));
+  const strat = (v, k) => `<label class="su-strat"><input type="radio" name="suStrat" value="${v}" data-strat${st.strategy === v ? ' checked' : ''}><span><b>${t(k)}</b><span class="small muted">${t(k + 'D')}</span></span></label>`;
   return `<h1 tabindex="-1">${t('subsH')}</h1><p class="su-lead">${t('subsP')}</p>
+    <fieldset class="su-strats"><legend class="sr-only">${t('subsP')}</legend>${strat('priority', 'stratPri')}${strat('spread', 'stratSpr')}</fieldset>
     <div class="su-bar"><button type="button" class="btn" id="suRecheck">${icon('refresh', 16)}${t('recheck')}</button><span class="small muted" id="suRecheckSt" role="status"></span></div>
     ${any ? '' : `<p class="su-note warn">${t('noneOn')}</p>`}
     <ol class="su-provs">${st.order.map((id, i) => {
@@ -407,6 +414,7 @@ function wire() {
     const set = () => { st.staff[i.dataset.id][i.dataset.s] = i.value; recheckErrors(); };
     if (i.type === 'radio' || i.tagName === 'SELECT') i.onchange = set; else i.oninput = set;
   });
+  main.querySelectorAll('[data-strat]').forEach(r => (r.onchange = () => { st.strategy = r.value; }));
   $('suRecheck') && ($('suRecheck').onclick = e => recheck(e.currentTarget));
   $('suSave') && ($('suSave').onclick = () => { st.errors = validate(); if (focusFirstError()) { paintChrome(); return; } save(payload()); });
   $('suSkip') && ($('suSkip').onclick = () => save(view.config ? { ...initial, lang: L } : { done: true, lang: L }));

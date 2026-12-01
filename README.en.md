@@ -67,7 +67,7 @@ On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks
 | ChatGPT (Codex CLI) | Text mode: chat and tasks as text, no tools |
 | Gemini (Gemini CLI) | Text mode |
 
-With several subscriptions connected, the staff are spread across them automatically; when one hits its limit, work continues on the next one. The server stores no keys or passwords: you sign in with each vendor's own CLI. Codex and Gemini get no tools because their sandboxes are looser than Claude Code's; if the model tries to use one, the process is stopped. Details: [docs/PROVIDERS.md](docs/PROVIDERS.md).
+By default everyone works on the first connected subscription in the list (Claude first) and the others are backups: when it hits its limit, work continues on the next one. The wizard can also share the staff evenly. The server stores no keys or passwords: you sign in with each vendor's own CLI. Codex and Gemini get no tools because their sandboxes are looser than Claude Code's; if the model tries to use one, the process is stopped. Details: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 Without Claude, use demo mode with sample answers: `npm run demo`. Tests (no Claude calls): `npm test`. Public edition (no digital marketing or ad-buying roles): `EDITION=public npm start`.
 

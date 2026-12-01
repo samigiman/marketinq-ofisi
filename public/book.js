@@ -86,7 +86,7 @@ export const CHAPTERS = [
     <p class="bk-lead">${esc(WORLD.company)} sizin öz abunəliklərinizlə işləyir, adları isə özünüz seçirsiniz.</p>
     <ul>
       <li><b>Abunəliklər:</b> Claude, ChatGPT (Codex CLI) və Gemini CLI. Girişi hər proqramın öz əmri ilə terminalda edirsiniz, ofis şifrə və ya açar saxlamır. Claude ilə işçi tam kompüterdə işləyir (fayl, terminal, internet axtarışı); ChatGPT və Gemini ilə yalnız mətn rejimində.</li>
-      <li><b>Kim harada:</b> avtomatik rejimdə işçilər qoşulu abunəliklər arasında bərabər bölünür. Birində limit dolsa, işçi sıradakı növbəti abunəliyə keçir. İstəsəniz hər işçiyə abunəliyi əl ilə seçə bilərsiniz. Heç biri qoşulmayıbsa ofis demo rejimdə işləyir.</li>
+      <li><b>Kim harada:</b> avtomatik rejimdə hamı siyahıdakı birinci qoşulu abunəlikdə işləyir (ilkin Claude), qalanları ehtiyatdır: limit dolsa iş növbətiyə keçir. Ayarlarda "Bərabər bölgü" seçmək də olar.</li>
       <li><b>Adlar:</b> ofisin adı, sizin adınız (indi işçilər sizə «${esc(WORLD.boss)}» deyir), hər işçinin adı, cinsi və vəzifəsi. Söhbətlərdə və hekayədə adlar şəkilçisi ilə birlikdə dəyişir.</li>
       <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
     </ul>` },

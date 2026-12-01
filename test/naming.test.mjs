@@ -62,6 +62,9 @@ test('validateSetup: yalnız düzgün adlar, tanınan işçilər və provayderl�
     { staff: { a: { name: 'A'.repeat(30) } } }, { providers: { models: { claude: 'sonnet; rm -rf' } } },
   ]) assert.equal(validateSetup(bad, team).ok, false, JSON.stringify(bad));
   assert.deepEqual(validateSetup({ providers: { assign: { a: 'mistral' } } }, team).config.providers.assign, {}, 'tanınmayan provayder atılır');
+  assert.equal(validateSetup({}, team).config.providers.strategy, 'priority', 'ilkin: üstünlük sırası');
+  assert.equal(validateSetup({ providers: { strategy: 'spread' } }, team).config.providers.strategy, 'spread');
+  assert.equal(validateSetup({ providers: { strategy: 'random' } }, team).config.providers.strategy, 'priority');
 });
 
 test('təklif mətni sözün ortasında kəsilmir', async () => {
