@@ -239,7 +239,7 @@ const STAFF_FILE = path.join(OUT, 'heyet.json');
 // left: son çıxarılanlar; mood: əhval {v, at, why}; exp: görülən iş sayı; past: əvvəl işləyib-çıxanlar {id: {fired}}
 const staff = { hired: [], left: [], mood: {}, exp: {}, past: {} };
 try { Object.assign(staff, JSON.parse(await readFile(STAFF_FILE, 'utf8'))); } catch { staff.hired = [...START_STAFF]; }
-for (const k of ['mood', 'exp', 'past', 'market']) staff[k] ||= {}; // market: birjaya göndərilənlər {id: {cand, at, claimed}}
+for (const k of ['mood', 'exp', 'past', 'market', 'strain', 'resign', 'kept']) staff[k] ||= {}; // market: birjaya göndərilənlər {id: {cand, at, claimed}}
 
 /* ---------------- əhval ---------------- */
 // Əhval 0..1. Hadisədən sonra zamanla 0.7-yə qayıdır (MOOD_TAU dəqiqə; ofisdə bir gün ~10 real dəqiqədir).
@@ -251,7 +251,50 @@ function shiftMood(id, d, why) {
   // xoş xəbər əhvalı hələ düzəltməyibsə, səbəb köhnə (pis) hadisə olaraq qalır
   const keep = d > 0 && v < 0.58 && staff.mood[id]?.why;
   staff.mood[id] = { v, at: Date.now(), why: keep ? staff.mood[id].why : why };
+  addStrain(id, d < 0 ? -d : d * -0.5, why);
 }
+// Yorğunluq: əhvaldan fərqli olaraq yavaş keçir (RESIGN_TAU_H saat). Pis hadisələr və ardıcıl işlər yığılır, tərif azaldır.
+// Hədd aşılanda işçi istefa ərizəsi yazır; Rəhbər ya qəbul edir, ya da saxlayır. RESIGN=0 söndürür.
+const RESIGN = process.env.RESIGN !== '0', STRAIN_TAU = (+process.env.RESIGN_TAU_H || 24) * 3600e3, STRAIN_MAX = +process.env.RESIGN_AT || 1, KEEP_MS = 72 * 3600e3;
+const strainNow = id => { const m = staff.strain?.[id]; return m ? m.v * Math.exp(-(Date.now() - m.at) / STRAIN_TAU) : 0; };
+function addStrain(id, d, why = '') {
+  if (!RESIGN || !d || id === 'cmo' || !staff.hired.includes(id)) return;
+  staff.strain ||= {};
+  const v = Math.max(0, Math.min(2, strainNow(id) + d));
+  staff.strain[id] = { v, at: Date.now(), why: d > 0 && why ? why : staff.strain[id]?.why || '' };
+  if (v >= STRAIN_MAX) queueMicrotask(() => writeResignation(id).catch(() => {}));
+}
+// Model bəzən mətnin əvvəlinə öz adını və ya "X olaraq yazıram" kimi giriş yazır: yalnız personajın sözü qalır.
+function stripMeta(text, name) {
+  let t = String(text || '').trim();
+  const bar = t.indexOf('\n---'); if (bar >= 0 && bar < 240) t = t.slice(bar + 4).trim();
+  t = t.replace(/^[^\n]{0,120}\bolaraq (yazıram|cavab verirəm)[^\n]*\n+/i, '').replace(/^[^\n]{0,120}personajın sözü[^\n]*\n+/i, '');
+  if (name) { const cut = t.indexOf(`${name}:`); if (cut >= 0 && cut < 200) t = t.slice(cut + name.length + 1).trim(); }
+  return t.replace(/^["«]|["»]$/g, '').trim();
+}
+const RESIGN_GAP = (process.env.RESIGN_GAP_H != null ? +process.env.RESIGN_GAP_H : 6) * 3600e3; // iki ərizə arasında ən az fasilə; eyni anda ən çox 2 açıq ərizə
+let lastResignAt = 0;
+const MOCK_RESIGN = ['Son vaxtlar çox yorulmuşam və gördüyüm işin qiymətini hiss etmirəm. Getmək qərarına gəldim.', 'Burada çox şey öyrəndim, amma artıq davam etməyə gücüm çatmır. İstefa verirəm.', 'Düşündüm və qərar verdim: bir müddət dayanmalıyam. Xahiş edirəm ərizəmi qəbul edin.'];
+async function writeResignation(id) {
+  staff.resign ||= {};
+  if (staff.resign[id] || !staff.hired.includes(id) || (staff.kept?.[id] && Date.now() - staff.kept[id] < KEEP_MS)) return;
+  if (Object.keys(staff.resign).filter(x => staff.hired.includes(x)).length >= 2 || Date.now() - lastResignAt < RESIGN_GAP) return;
+  lastResignAt = Date.now();
+  const agent = byId[id]; if (!agent) return;
+  const r = staff.resign[id] = { at: Date.now(), why: staff.strain?.[id]?.why || staff.mood[id]?.why || '', text: MOCK_RESIGN[Math.floor(Math.random() * MOCK_RESIGN.length)] };
+  if (claudeState.mode === 'live' && !admission('social')) {
+    try {
+      const t = await runClaude({ model: CHAT_MODEL, timeoutMs: 60000, source: 'social', agentId: id, system: worldRules(agent),
+        prompt: `Çox yorulmusan və işdən çıxmaq qərarına gəlmisən.${r.why ? ` Səni ən çox yoran: ${r.why}.` : ''} ${WORLD.boss} üçün qısa istefa ərizəsi yaz: 2-3 cümlə, öz danışıq tərzində, səmimi, təhqirsiz. Yalnız mətni yaz.` });
+      const clean = stripMeta(t, agent.name); if (staff.resign[id] === r && clean) r.text = clean.slice(0, 400);
+    } catch {}
+  }
+  if (staff.resign[id] !== r) return;
+  await saveStaff();
+  memory.remember(id, `Çox yorulmuşdum, ${WORLD.boss} üçün istefa ərizəsi yazdım: "${r.text.slice(0, 160)}"`, 'heyet').catch(() => {});
+  emit({ type: 'staff', phase: 'resign', agentId: id, text: r.text, mood: moodView() });
+}
+const resignView = () => Object.entries(staff.resign || {}).filter(([id]) => staff.hired.includes(id)).map(([id, r]) => ({ id, at: r.at, text: r.text })).sort((a, b) => a.at - b.at);
 const moodView = () => Object.fromEntries(staff.hired.map(id => [id, { v: +moodNow(id).toFixed(2), label: moodLabel(moodNow(id)), why: staff.mood[id]?.why || '' }]));
 
 /* ---------------- təcrübə ---------------- */
@@ -261,7 +304,7 @@ const book = [];
 book.push(...(await readJsonl(BOOK_FILE)).slice(-400));
 function addExperience(agentId, task, output, kind) {
   const a = TEAM.find(t => t.id === agentId); if (!a) return;
-  staff.exp[agentId] = (staff.exp[agentId] || 0) + 1; saveStaff();
+  staff.exp[agentId] = (staff.exp[agentId] || 0) + 1; addStrain(agentId, 0.04, 'ardıcıl iş, dincəlməyə vaxt yoxdur'); saveStaff();
   const e = { at: Date.now(), agentId, dept: a.dept, kind, task: String(task).slice(0, 160), summary: String(output).replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 280) };
   book.push(e); if (book.length > 400) book.shift();
   appendFile(BOOK_FILE, JSON.stringify(e) + '\n').catch(() => {});
@@ -306,7 +349,7 @@ const staffView = () => ({
   edition: EDITION, hired: staff.hired,
   candidates: TEAM.filter(t => !isHired(t.id) && !EXCLUDED.has(t.id) && !staff.market[t.id]?.claimed).map(t => t.id),
   market: Object.fromEntries(Object.entries(staff.market).map(([id, m]) => [id, { claimed: !!m.claimed, at: m.at }])),
-  left: staff.left.slice(-5), mood: moodView(),
+  left: staff.left.slice(-5), mood: moodView(), resign: resignView(),
   exp: Object.fromEntries(TEAM.map(t => [t.id, { n: staff.exp[t.id] || 0, level: levelOf(t.id) }])),
   past: Object.keys(staff.past).filter(id => staff.past[id].fired), book: book.length,
 });
@@ -932,7 +975,7 @@ const cookieOf = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c =
 const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && sessions.get(sha(t)); return !!exp && exp > Date.now(); };
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
-  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
+  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js';
 // Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
 function sameOriginRemote(req) {
@@ -1060,7 +1103,39 @@ const MOCK_TALK = [
   ['Son tarix cümədir, yadındadır?', 'Hə, cümə axşamına bitirəcəm.', 'Lazım olsa de, kömək edərəm.'],
 ];
 let talkBusy = false;
-async function officeTalk({ force = false } = {}) {
+// Müsahibə: işə götürməzdən əvvəl namizədlə danışmaq. Namizəd ofisdəki boş vəzifənin sahibi və ya birjadan gələn adamdır.
+// Söhbət serverdə qalır (namizəd başına 20 sual); işə götürüləndə son suallar onun ilk xatirələrinə yazılır.
+const interviews = new Map(); // açar → [{ q, a }]
+const MOCK_INTERVIEW = ['Bu işi sevirəm və nəticə göstərmək istəyirəm. Sualınıza açıq cavab verim: təcrübəm var, amma öyrənməyə də hazıram.', 'Əvvəlki işimdə ən çox komanda ilə işləməyi öyrəndim. Burada da faydalı ola bilərəm.', 'Dürüst deyim: hər şeyi bilmirəm, amma bilmədiyimi tez öyrənirəm.'];
+async function interviewAsk(key, who, text) {
+  const hist = interviews.get(key) || [];
+  if (hist.length >= 20) throw Object.assign(new Error('Müsahibə bitdi: qərar vermək vaxtıdır'), { code: 429 });
+  let reply;
+  if (claudeState.mode !== 'live') reply = MOCK_INTERVIEW[hist.length % MOCK_INTERVIEW.length];
+  else {
+    const blocked = admission('task'); if (blocked) throw blocked;
+    const past = hist.slice(-6).map(h => `${WORLD.boss}: ${h.q}\n${who.name}: ${h.a}`).join('\n');
+    const system = [FICTION + '\n', `Sən ${az(who.name, 'san')}. ${WORLD.company} ${ORG().loc3} ${who.role} vəzifəsinə müsahibədəsən: hələ burada işləmirsən, işə götürülüb-götürülməyəcəyin bu söhbətdən asılıdır.`,
+      who.bio ? `Sənin həyatın: ${who.bio}` : '', who.view ? `İş haqqında fikrin: ${who.view}` : '', who.voice ? `Necə danışırsan: ${who.voice}` : '', who.vibe ? `Xasiyyətin: ${who.vibe}.` : '',
+      who.skills ? `Bacarıqların: ${who.skills}.` : '', who.knowledge ? `Əvvəlki işində öyrəndiklərin: ${who.knowledge}` : '', who.prev ? `Əvvəl ${who.prev} şirkətində işləmisən, oradan çıxmısan. Köhnə şirkətin sirlərini, müştəri və insan adlarını demirsən.` : '',
+      `Səninlə danışan ${az(WORLD.boss, 'cop')}, ${ORG().gen} rəhbəri. Suala namizəd kimi cavab ver: qısa (2-4 cümlə), konkret, səmimi; özünü tərifləmə, bilmədiyini de. Rəqəm və fakt uydurma. Azərbaycan dilində. Yalnız dediyin sözləri yaz: adını, izah və ya giriş cümləsi yazma.`].filter(Boolean).join('\n');
+    reply = (await runClaude({ model: CHAT_MODEL, system, prompt: `${past ? past + '\n' : ''}${WORLD.boss}: ${text}\n${who.name}:`, timeoutMs: 90000, source: 'chat', agentId: who.agentId || null })).trim();
+    reply = stripMeta(reply, who.name).slice(0, 900);
+  }
+  hist.push({ q: text, a: reply, at: Date.now() }); interviews.set(key, hist);
+  if (interviews.size > 60) interviews.delete(interviews.keys().next().value);
+  return { reply, turns: hist.length, left: 20 - hist.length };
+}
+// işə götürüləndə: müsahibə onun yaddaşına keçir
+function interviewToMemory(key, id) {
+  const hist = interviews.get(key); if (!hist?.length) return;
+  interviews.delete(key);
+  const gist = hist.slice(-3).map(h => `soruşdu: "${h.q.slice(0, 90)}", dedim: "${h.a.slice(0, 140)}"`).join('; ');
+  memory.remember(id, `İşə götürülməzdən əvvəl ${WORLD.boss} məni müsahibə etdi (${hist.length} sual). ${gist}`, 'heyet').catch(() => {});
+}
+const GOSSIP = process.env.GOSSIP != null ? +process.env.GOSSIP : 0.3; // söhbətlərin hansı hissəsi qeybət olsun (0 söndürür)
+const MOCK_GOSSIP = [['{C} haqqında eşitdin?', 'Nə olub ki?', 'Deyirlər {F}.', 'Aramızda qalsın, yaxşı?'], ['{C} bu gün qəribə idi.', 'Mən də hiss etdim. Deyəsən {F}.', 'Ona bir şey deməyək.']];
+async function officeTalk({ force = false, gossip = null } = {}) {
   const live = claudeState.mode === 'live';
   if ((!live && !force) || talkBusy) return null;
   const free = staff.hired.filter(id => force || !isBusy(id));
@@ -1076,12 +1151,18 @@ async function officeTalk({ force = false } = {}) {
     const b = near.length && Math.random() < 0.6 ? pickOne(near) : pickOne(others);
     const A = byId[a], B = byId[b];
     const work = [...taskMeta.values()].filter(m => (m.agentId === a || m.agentId === b) && !m.merge).sort((x, y) => y.at - x.at)[0];
-    const topic = work && Math.random() < 0.55 ? `"${String(work.text).slice(0, 80)}" işi` : LIGHT[Math.floor(Math.random() * LIGHT.length)];
+    // qeybət: bəzən söhbət yanlarında olmayan üçüncü həmkar haqqındadır (o bunu bilmir)
+    const third = staff.hired.filter(id => id !== a && id !== b);
+    const c = GOSSIP > 0 && third.length && (gossip === true || Math.random() < GOSSIP) ? pickOne(third) : null;
+    const C = c ? byId[c] : null;
+    const fact = !c ? '' : staff.resign?.[c] ? 'deyilənə görə işdən çıxmaq istəyir' : moodNow(c) < 0.5 ? `son vaxtlar kefsizdir${staff.mood[c]?.why ? ` (${staff.mood[c].why})` : ''}` : moodNow(c) > 0.85 ? `son vaxtlar kefi kökdür${staff.mood[c]?.why ? ` (${staff.mood[c].why})` : ''}` : (staff.exp[c] || 0) < 2 ? 'komandada yenidir, hələ yaxşı tanımırlar' : `${C.role} kimi necə işləyir`;
+    const topic = c ? `${C.name} haqqında: ${fact}` : work && Math.random() < 0.55 ? `"${String(work.text).slice(0, 80)}" işi` : LIGHT[Math.floor(Math.random() * LIGHT.length)];
     let lines;
     if (live) {
       const brief = t => { const p = PERSONAS[t.id] || {}; return `${t.name} (${t.role}, ${p.age} yaş): ${p.vibe || ''}. Danışıq tərzi: ${p.voice || ''}. Münasibətlər: ${p.ties || ''}`; };
       const system = `${FICTION}\n\n${WORLD.company} ofisində iki həmkar qısa söhbət edir. ${ORG().gen[0].toUpperCase() + ORG().gen.slice(1)} rəhbəri ${WORLD.boss}dir.\n${brief(A)}\n${brief(B)}\nHər ikisi öz xarakterində, Azərbaycan dilində, canlı və qısa danışır. Emoji yoxdur. Rəqəm və fakt uydurma.`;
-      const prompt = `Mövzu: ${topic}. ${A.name} söhbətə başlayır. 3-5 replika yaz, növbə ilə. Yalnız JSON qaytar: [{"who":"A","text":"..."},{"who":"B","text":"..."}]. A = ${A.name}, B = ${B.name}. Hər replika ən çox 140 simvol.`;
+      const hush = c ? ` ${C.name} (${C.role}) yanınızda deyil və bu söhbəti eşitmir: onun arxasınca danışırsınız. Fikrinizi açıq deyin (maraq, narazılıq, tərif və ya narahatlıq ola bilər), amma təhqir və uydurma ittiham olmasın.` : '';
+      const prompt = `Mövzu: ${topic}.${hush} ${A.name} söhbətə başlayır. 3-5 replika yaz, növbə ilə. Yalnız JSON qaytar: [{"who":"A","text":"..."},{"who":"B","text":"..."}]. A = ${A.name}, B = ${B.name}. Hər replika ən çox 140 simvol.`;
       let out;
       try { out = await runClaude({ model: CHAT_MODEL, system, prompt, timeoutMs: 60000, source: 'social', agentId: a }); } catch { return null; }
       try {
@@ -1091,9 +1172,9 @@ async function officeTalk({ force = false } = {}) {
       } catch { return null; }
       if (lines.length < 2) return null;
     } else {
-      lines = MOCK_TALK[Math.floor(Math.random() * MOCK_TALK.length)].map((text, i) => ({ who: i % 2 ? b : a, text }));
+      lines = (c ? MOCK_GOSSIP : MOCK_TALK)[Math.floor(Math.random() * (c ? MOCK_GOSSIP : MOCK_TALK).length)].map((text, i) => ({ who: i % 2 ? b : a, text: text.replace('{C}', C?.name).replace('{F}', fact) }));
     }
-    const ev = { type: 'talk', talkId: uid(), a, b, topic, text: `${A.name} və ${B.name}: ${topic}`, lines };
+    const ev = { type: 'talk', talkId: uid(), a, b, topic, about: c, text: `${A.name} və ${B.name}: ${topic}`, lines };
     emit(ev);
     const gist = lines.map(l => `${byId[l.who].name}: ${l.text}`).join(' / ').slice(0, 300);
     memory.remember(a, `${B.name} ilə ofisdə danışdıq (${topic}). ${gist}`, 'sosial').catch(() => {});
@@ -1253,7 +1334,8 @@ const server = http.createServer(async (req, res) => {
     }
     // ofis daxili söhbəti indi başlatmaq (sınaq və "danışsınlar" düyməsi üçün)
     if (url.pathname === '/api/talk' && req.method === 'POST') {
-      const ev = await officeTalk({ force: true });
+      const { gossip } = await body(req).catch(() => ({}));
+      const ev = await officeTalk({ force: true, gossip: gossip === true ? true : null });
       return ev ? json(res, 200, ev) : json(res, 204, {});
     }
     // iş birjası: başqa ofislərdən çıxarılan işçilər
@@ -1302,6 +1384,7 @@ const server = http.createServer(async (req, res) => {
       await memory.flush().catch(() => {});
       for (const o of staff.hired) if (o !== xid) memory.remember(o, `Komandaya yeni işçi gəldi: ${extra.name} (${cv.role}), əvvəl başqa şirkətdə işləyib.`, 'heyet').catch(() => {});
       emit({ type: 'setup', company: WORLD.company });
+      interviewToMemory('m:' + id, xid);
       emit({ type: 'staff', phase: 'hire', agentId: xid, back: false, mood: moodView() });
       return json(res, 200, { id: xid, name: extra.name, staff: staffView() });
     }
@@ -1434,6 +1517,53 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/social/report') return json(res, 200, { people: social.report(), usage: social.usage() });
     if (url.pathname === '/api/experience') return json(res, 200, book.slice(-60).reverse().map(e => ({ ...e, name: nameOf(e.agentId) })));
     const sAct = url.pathname.match(/^\/api\/staff\/(hire|fire)$/)?.[1];
+    if (url.pathname === '/api/interview' && req.method === 'POST') {
+      const { id, marketId, text } = await body(req);
+      const q = String(text || '').trim(); if (!q || q.length > 500) return json(res, 400, { error: 'Sual 1–500 simvol olmalıdır' });
+      let key, who;
+      if (marketId) {
+        if (!/^[a-f0-9]{24}$/.test(String(marketId))) return json(res, 400, { error: 'Yanlış namizəd' });
+        const c = (await birja.list().catch(() => [])).find(x => x.id === marketId);
+        if (!c) return json(res, 404, { error: 'Namizəd artıq siyahıda yoxdur' });
+        key = 'm:' + marketId; who = { name: c.cv.name, role: c.cv.role, skills: (c.cv.skills || []).join(', '), knowledge: c.cv.knowledge, view: c.cv.persona?.view, prev: c.cv.prevCompany || 'başqa bir' };
+      } else {
+        const t = byId[id];
+        if (!t || isHired(id) || staff.market[id]?.claimed) return json(res, 409, { error: 'Bu adam namizəd deyil' });
+        const p = PERSONAS[id] || {};
+        key = 'c:' + id; who = { agentId: null, name: t.name, role: t.role, skills: (t.skills || []).join(', '), bio: p.bio, view: p.view, voice: p.voice, vibe: p.vibe };
+        if (staff.past[id]?.fired) who.bio = `${who.bio || ''} Əvvəl burada işləmisən və işdən çıxarılmısan; geri qayıtmaq istəyirsən.`.trim();
+        if (staff.past[id]?.resigned) who.bio = `${who.bio || ''} Əvvəl burada işləmisən və öz istəyinlə çıxmısan.`.trim();
+      }
+      try { return json(res, 200, await interviewAsk(key, who, q)); } catch (e) { return json(res, e.code || 502, { error: e.message }); }
+    }
+    if (url.pathname === '/api/interview' && req.method === 'GET') {
+      const key = url.searchParams.get('marketId') ? 'm:' + url.searchParams.get('marketId') : 'c:' + url.searchParams.get('id');
+      return json(res, 200, { history: (interviews.get(key) || []).map(h => ({ q: h.q, a: h.a })) });
+    }
+    // İstefa ərizəsinə cavab: qəbul (işçi öz istəyi ilə gedir) və ya saxlamaq (yorğunluq azalır, 3 gün yenidən yazmır)
+    if (url.pathname === '/api/staff/resign' && req.method === 'POST') {
+      const { id, action } = await body(req); const agent = byId[id], r = staff.resign?.[id];
+      if (!agent || !r || !isHired(id)) return json(res, 404, { error: 'Belə ərizə yoxdur' });
+      delete staff.resign[id];
+      if (action === 'keep') {
+        staff.kept ||= {}; staff.kept[id] = Date.now(); staff.strain[id] = { v: 0.3, at: Date.now(), why: '' };
+        staff.mood[id] = { v: Math.max(moodNow(id), 0.72), at: Date.now(), why: `${WORLD.boss} səni saxladı, səninlə danışdı` };
+        await saveStaff();
+        memory.remember(id, `İstefa ərizəsi yazmışdım, ${WORLD.boss} qəbul etmədi və məni saxladı. Dəyərli olduğumu hiss etdim.`, 'heyet').catch(() => {});
+        emit({ type: 'staff', phase: 'kept', agentId: id, mood: moodView() });
+        return json(res, 200, staffView());
+      }
+      if (action !== 'accept') { staff.resign[id] = r; return json(res, 400, { error: 'accept və ya keep' }); }
+      staff.hired = staff.hired.filter(x => x !== id); staff.left.push({ id, at: Date.now(), resigned: true }); staff.left = staff.left.slice(-10);
+      staff.past[id] = { ...(staff.past[id] || {}), resigned: (staff.past[id]?.resigned || 0) + 1, at: Date.now() };
+      delete staff.strain?.[id];
+      for (const o of staff.hired) { const close = (PERSONAS[o]?.ties || '').includes(agent.name) || (PERSONAS[id]?.ties || '').includes(nameOf(o)); shiftMood(o, close ? -0.18 : -0.08, `${agent.name} öz istəyi ilə işdən çıxdı`); }
+      await saveStaff();
+      memory.remember(id, `${WORLD.company}-dən öz istəyimlə çıxdım: çox yorulmuşdum. ${WORLD.boss} ərizəmi qəbul etdi.`, 'heyet').catch(() => {});
+      for (const other of staff.hired) memory.remember(other, `${agent.name} (${agent.role}) öz istəyi ilə işdən çıxdı, yorulduğunu demişdi.`, 'heyet').catch(() => {});
+      emit({ type: 'staff', phase: 'fire', agentId: id, resigned: true, mood: moodView() });
+      return json(res, 200, staffView());
+    }
     if (sAct && req.method === 'POST') {
       const { id, market = false, reference = '', showCompany = true } = await body(req); const agent = byId[id];
       if (!agent) return json(res, 404, { error: 'Belə adam yoxdur' });
@@ -1447,13 +1577,14 @@ const server = http.createServer(async (req, res) => {
         staff.mood[id] = { v: back ? 0.55 : 0.8, at: Date.now(), why: back ? 'geri qayıtdın, hələ özünü tam rahat hiss etmirsən' : 'yeni işdəsən, həyəcanlısan' };
         staff.hired.push(id); staff.left = staff.left.filter(l => l.id !== id); await saveStaff();
         memory.remember(id, back ? `${WORLD.boss} məni yenidən işə götürdü. Əvvəl işdən çıxarılmışdım, bu dəfə özümü sübut etməliyəm.` : `Bu gün ${WORLD.company}-də ilk iş günüm idi. ${WORLD.boss} məni ${agent.role} vəzifəsinə götürdü.`, 'heyet');
+        interviewToMemory('c:' + id, id);
         emit({ type: 'staff', phase: 'hire', agentId: id, back, mood: moodView() });
         social.onHire(id, back).catch(() => {});
       } else {
         if (id === 'cmo') return json(res, 409, { error: `${byId.cmo.name} ${ORG().gen} direktorudur, onu çıxarmaq olmaz` });
         if (!isHired(id)) return json(res, 409, { error: `${agent.name} bizdə işləmir` });
         staff.hired = staff.hired.filter(x => x !== id); staff.left.push({ id, at: Date.now() }); staff.left = staff.left.slice(-10);
-        staff.past[id] = { fired: (staff.past[id]?.fired || 0) + 1, at: Date.now() };
+        staff.past[id] = { ...(staff.past[id] || {}), fired: (staff.past[id]?.fired || 0) + 1, at: Date.now() }; delete staff.resign?.[id]; delete staff.strain?.[id];
         // dostları daha çox sarsılır (münasibətlərində adı keçənlər)
         for (const o of staff.hired) { const close = (PERSONAS[o]?.ties || '').includes(agent.name) || (PERSONAS[id]?.ties || '').includes(nameOf(o)); shiftMood(o, close ? -0.35 : -0.2, `${agent.name} işdən çıxarıldı${close ? ', o sənə yaxın idi' : ''}`); }
         await saveStaff();

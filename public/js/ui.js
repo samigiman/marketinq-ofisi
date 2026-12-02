@@ -1,7 +1,7 @@
 // İnterfeys: yuxarı zolaq, komanda siyahısı, sağ panel (ofis və ya personaj), dialoqlar, kompüter pəncərəsi.
 import { THREE, scene, camera, controls } from './kit.js';
 import { STAGE } from './office.js';
-import { AGENTS, STATUS, byId, setSelectedAgent } from './agents.js';
+import { AGENTS, STATUS, byId, setSelectedAgent, setMoods } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
@@ -106,8 +106,10 @@ export async function renderTeam(st) {
       const past = staffInfo?.past?.includes(a.id), ex = staffInfo?.exp?.[a.id], onMarket = market[a.id] && !market[a.id].claimed;
       r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small></span>
         ${past || onMarket ? `<span class="tags">${past ? `<span class="tagx">əvvəl burada işləyib${ex?.n ? ` · ${ex.n} iş görüb` : ''}</span>` : ''}${onMarket ? '<span class="tagx mk-on" title="İş birjasındadır: başqa şirkət onu işə götürə bilər. Geri götürsəniz birjadan çəkilir.">birjada</span>' : ''}</span>` : ''}
-        <span class="small muted">${p.age}, ${esc(p.from || '')}. ${esc(p.bio || '')}</span></span><button class="btn sm" type="button">${past ? 'Geri götür' : 'İşə götür'}</button>`;
-      r.querySelector('button').onclick = () => hire(a);
+        <span class="small muted">${p.age}, ${esc(p.from || '')}. ${esc(p.bio || '')}</span>
+        <span class="cand-a"><button class="btn sm" type="button" data-hire aria-label="${past ? 'Geri götür' : 'İşə götür'}: ${esc(a.def.name)}">${past ? 'Geri götür' : 'İşə götür'}</button><button class="btn sm" type="button" data-iv="${esc(a.id)}" aria-label="Müsahibə: ${esc(a.def.name)}">Müsahibə</button></span></span>`;
+      r.querySelector('[data-hire]').onclick = () => hire(a);
+      r.querySelector('[data-iv]').onclick = e => openInterview({ a, past }, e.currentTarget);
       box.appendChild(r);
     }
   }
@@ -121,10 +123,13 @@ export async function renderTeam(st) {
   }
   $('teamCount').textContent = `${hired.length} nəfər`;
   if (selected) renderMeta(selected);
+  renderResign();
 }
-async function hire(a) {
-  if (!live.on) { toast('İşə götürmək üçün server lazımdır'); return; }
-  try { await live.hire(a.id); } catch (e) { toast(e.message); }
+// Cavab: { ok } və ya { error }. Siyahıda xəta bildirişlə, müsahibə pəncərəsində yerində göstərilir (quiet).
+async function hire(a, quiet = false) {
+  const fail = msg => { if (!quiet) toast(msg); return { error: msg }; };
+  if (!live.on) return fail('İşə götürmək üçün server lazımdır');
+  try { await live.hire(a.id); return { ok: true }; } catch (e) { return fail(e.message); }
 }
 
 /* ---------------- işdən çıxarma (İş birjası qoşulubsa: birjaya göndərmək seçimi ilə) ----------------
@@ -260,7 +265,7 @@ function mkCard(c) {
     ${p.vibe ? `<p class="small">${esc(p.vibe)}</p>` : ''}
     ${v.reference ? `<figure class="mk-ref"><blockquote>“${esc(v.reference)}”</blockquote><figcaption class="small muted">Əvvəlki rəhbərin tövsiyəsi</figcaption></figure>` : ''}
     ${v.knowledge ? `<details class="mk-k" data-mkk="${id}"${mkt.open.has(c.id) ? ' open' : ''}><summary>Nə öyrənib</summary><p class="small">${esc(v.knowledge)}</p></details>` : ''}
-    <button class="btn sm" type="button" data-mkh="${id}" aria-label="İşə götür: ${esc(v.name)}"${!mkt.room || busy ? ' disabled' : ''}>${busy ? 'Götürülür…' : !mkt.room ? 'Ofisdə boş masa yoxdur' : 'İşə götür'}</button>
+    <div class="mk-a"><button class="btn sm" type="button" data-mkh="${id}" aria-label="İşə götür: ${esc(v.name)}"${!mkt.room || busy ? ' disabled' : ''}>${busy ? 'Götürülür…' : !mkt.room ? 'Ofisdə boş masa yoxdur' : 'İşə götür'}</button><button class="btn sm" type="button" data-mki="${id}" aria-label="Müsahibə: ${esc(v.name)}">Müsahibə</button></div>
   </article>`;
 }
 function paintMarket() {
@@ -268,7 +273,7 @@ function paintMarket() {
   el.hidden = !mkt.enabled;
   if (!mkt.enabled) { el.innerHTML = ''; return; }
   // siyahı yenilənəndə klaviatura fokusu itməsin
-  const ae = document.activeElement, keep = ae && el.contains(ae) ? { id: ae.closest('[data-mk]')?.dataset.mk, sum: ae.tagName === 'SUMMARY', retry: ae.matches('[data-mkr]') } : null;
+  const ae = document.activeElement, keep = ae && el.contains(ae) ? { id: ae.closest('[data-mk]')?.dataset.mk, sum: ae.tagName === 'SUMMARY', iv: ae.matches('[data-mki]'), retry: ae.matches('[data-mkr]') } : null;
   const body = !mkt.loaded ? '<p class="empty">Yüklənir…</p>'
     : mkt.error ? `<p class="mk-err">Birja indi cavab vermir. Panel açıq qaldıqca hər dəqiqə yenidən yoxlanılır.</p>${/fetch failed|ECONN|ENOTFOUND/i.test(mkt.error) ? '' : `<p class="small muted mk-p">Səbəb: ${esc(mkt.error)}</p>`}<button class="btn sm mk-retry" type="button" data-mkr>${icon('refresh', 16)}Yenidən yoxla</button>`
       : !mkt.list.length ? '<p class="empty">Hələ birjada namizəd yoxdur. Başqa ofislər işçi çıxaranda burada görünəcək.</p>'
@@ -278,12 +283,14 @@ function paintMarket() {
   if (keep?.retry) { (el.querySelector('[data-mkr]') || $('mkH'))?.focus({ preventScroll: true }); return; }
   if (!keep?.id) return;
   const card = el.querySelector(`[data-mk="${CSS.escape(keep.id)}"]`);
-  const t = card && (keep.sum ? card.querySelector('summary') : card.querySelector('[data-mkh]:not([disabled])'));
+  const t = card && (keep.sum ? card.querySelector('summary') : keep.iv ? card.querySelector('[data-mki]') : card.querySelector('[data-mkh]:not([disabled])') || card.querySelector('[data-mki]'));
   (t || $('mkH'))?.focus?.({ preventScroll: true });
 }
 $('mktSec').addEventListener('toggle', e => { const d = e.target.closest?.('[data-mkk]'); if (d) { if (d.open) mkt.open.add(d.dataset.mkk); else mkt.open.delete(d.dataset.mkk); } }, true);
 $('mktSec').addEventListener('click', e => {
   if (e.target.closest('[data-mkr]')) { loadMarket(); return; }
+  const iv = e.target.closest('[data-mki]');
+  if (iv) { const c = mkt.list.find(x => x.id === iv.dataset.mki); if (c) openInterview({ c }, iv); return; }
   const b = e.target.closest('[data-mkh]'); if (!b) return;
   const c = mkt.list.find(x => x.id === b.dataset.mkh); if (c) marketHire(c);
 });
@@ -298,6 +305,7 @@ async function marketHire(c, name = null) {
     const msg = `${r.name} komandaya qoşuldu`;
     toast(msg); announce(`${msg}. Səhifə yenilənir.`);
     if ($('mkNameDlg').open) $('mkNameDlg').close();
+    if ($('ivDlg')?.open) $('ivDlg').close();
     setTimeout(() => location.reload(), 1600);
     return { ok: true };
   } catch (e) {
@@ -318,7 +326,7 @@ function askName(c) {
   $('mkNameP').innerHTML = `<b>${esc(n)}</b> sizdə başqa adla işləyəcək. Ad söhbətlərdə və tapşırıqlarda belə görünəcək.`;
   $('mkNameIn').value = n; $('mkNameIn').removeAttribute('aria-invalid'); showErr('mkNameErr', '');
   $('mkNameOk').disabled = false;
-  openDialog($('mkNameDlg'), document.querySelector(`[data-mkh="${CSS.escape(c.id)}"]`) || document.activeElement);
+  openDialog($('mkNameDlg'), $('ivDlg')?.open ? $('ivHire') : document.querySelector(`[data-mkh="${CSS.escape(c.id)}"]`) || document.activeElement);
   $('mkNameIn').focus(); $('mkNameIn').select();
 }
 $('mkNameForm').onsubmit = async e => {
@@ -341,12 +349,98 @@ live.sub('staff', ev => {
   renderTeam(); loadMarket();
 });
 
+/* ---------------- Müsahibə: işə götürməzdən əvvəl namizədlə söhbət ----------------
+   Yerli namizəd ({ a }) və birja namizədi ({ c }) eyni pəncərəni işlədir. Söhbət serverdə qalır (GET /api/interview):
+   pəncərə yenidən açılanda bərpa olunur, işə götürüləndə işçinin yaddaşına keçir. Namizəd başına ən çox 20 sual. */
+const IV_MAX = 20;
+const IV_SUGG = ['Niyə bizdə işləmək istəyirsiniz?', 'Ən çətin işiniz nə olub?', 'Güclü və zəif tərəfiniz nədir?', 'Komandada necə işləyirsiniz?'];
+document.body.insertAdjacentHTML('beforeend', `
+  <dialog class="dlg" id="ivDlg" aria-labelledby="ivH">
+    <div class="hd"><h3 id="ivH">Müsahibə</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+    <div class="iv-who" id="ivWho"></div>
+    <div id="ivLog" role="log" aria-live="polite" aria-label="Müsahibə" tabindex="0"></div>
+    <div class="sugg" id="ivSugg" role="group" aria-label="Hazır suallar">${IV_SUGG.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div>
+    <p class="mk-err" id="ivErr" role="alert" hidden></p>
+    <form class="composer" id="ivForm"><input type="text" id="ivIn" aria-label="Sualınız" maxlength="500" placeholder="Sualınızı yazın" autocomplete="off"><button class="btn primary" type="submit" id="ivSend" aria-label="Göndər">${icon('send', 16)}</button></form>
+    <div class="iv-ft"><span class="small muted" id="ivLeft"></span><button class="btn primary" type="button" id="ivHire">İşə götür</button></div>
+  </dialog>`);
+initDialog($('ivDlg'));
+// iv.t: namizəd ({ a, past } və ya { c }); iv.seq: hər açılışda artır (köhnə cavab yeni pəncərəyə yazılmasın)
+const iv = { t: null, key: null, name: '', hist: [], pending: '', loading: false, busy: false, hiring: false, seq: 0 };
+const ivSame = (x, y) => !!x && !!y && x.id === y.id && x.marketId === y.marketId;
+function paintInterview() {
+  const el = $('ivLog'), left = Math.max(0, IV_MAX - iv.hist.length - (iv.pending ? 1 : 0));
+  el.innerHTML = (iv.loading ? '<div class="empty">Yüklənir…</div>' : !iv.hist.length && !iv.pending ? `<div class="empty">${esc(iv.name)} suallarınızı gözləyir. Hazır suallardan birini seçin və ya özünüz yazın.</div>` : '') +
+    iv.hist.map(h => `<div class="msg me">${esc(h.q)}</div><div class="msg them">${rich(h.a)}</div>`).join('') +
+    (iv.pending ? `<div class="msg me">${esc(iv.pending)}</div><div class="msg them typing">yazır…</div>` : '');
+  el.scrollTop = el.scrollHeight;
+  $('ivLeft').textContent = left ? `Qalan sual: ${left}` : 'Suallar bitdi: qərar vermək vaxtıdır';
+  const off = iv.busy || iv.loading || iv.hiring || !left;
+  $('ivIn').disabled = off; $('ivSend').disabled = off;
+  $('ivSugg').querySelectorAll('button').forEach(b => { b.disabled = off; });
+  const noRoom = !!iv.t?.c && mkt.loaded && !mkt.room;
+  $('ivHire').disabled = iv.hiring || noRoom;
+  $('ivHire').textContent = iv.hiring ? 'Götürülür…' : noRoom ? 'Ofisdə boş masa yoxdur' : iv.t?.past ? 'Geri götür' : 'İşə götür';
+}
+async function openInterview(t, opener) {
+  if (!live.on) { toast('Müsahibə üçün server lazımdır'); return; }
+  const v = t.c?.cv || {}, d = t.a?.def, p = t.a ? PERSONAS[t.a.id] || {} : v.persona || {};
+  const seq = ++iv.seq;
+  Object.assign(iv, { t, key: t.a ? { id: t.a.id } : { marketId: t.c.id }, name: d?.name || v.name || '', hist: [], pending: '', loading: true, busy: false, hiring: false });
+  $('ivH').textContent = `Müsahibə: ${iv.name}`;
+  const chips = t.a ? (d.skills || []).slice(0, 4).map(s => `<span class="chip">${esc(s)}</span>`).join('')
+    : `${v.prevCompany ? `<span class="chip">əvvəl ${esc(v.prevCompany)}</span>` : ''}${(v.skills || []).slice(0, 4).map(s => `<span class="chip">${esc(s)}</span>`).join('')}`;
+  $('ivWho').innerHTML = `<span class="av" style="--c:${t.a ? t.a.color : 'var(--ink-2)'}">${esc(initials(iv.name || '?'))}</span>
+    <div class="t"><span><b>${esc(iv.name)}</b> <span class="small muted">${esc(d?.role || v.role || '')}${p.age ? ` · ${esc(p.age)} yaş` : ''}${t.a && p.from ? `, ${esc(p.from)}` : ''}</span></span>
+    ${chips ? `<div class="tags">${chips}</div>` : ''}${live.mode === 'live' ? '' : `<span class="small">${simTag()} Cavablar nümunədir.</span>`}</div>`;
+  showErr('ivErr', ''); $('ivIn').value = '';
+  paintInterview();
+  openDialog($('ivDlg'), opener);
+  try { const r = await live.interviewHistory(iv.key); if (seq !== iv.seq) return; iv.hist = Array.isArray(r.history) ? r.history : []; }
+  catch { if (seq !== iv.seq) return; showErr('ivErr', 'Əvvəlki suallar yüklənmədi. Yenə də soruşa bilərsiniz.'); }
+  iv.loading = false; paintInterview();
+  if (!mobile()) $('ivIn').focus();
+}
+async function askInterview(text) {
+  text = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!text || !iv.key || iv.busy || iv.loading || iv.hiring || iv.hist.length >= IV_MAX) return;
+  const seq = iv.seq, key = iv.key;
+  iv.busy = true; iv.pending = text; showErr('ivErr', ''); paintInterview();
+  let r, err;
+  try { r = await live.interview(key, text); } catch (e) { err = e; }
+  if (seq !== iv.seq) { // pəncərə bu arada bağlanıb yenidən açılıb: eyni namizəddirsə tarixçəni serverdən təzələ
+    if (r && ivSame(key, iv.key) && $('ivDlg').open) { const s2 = iv.seq, h = await live.interviewHistory(key).catch(() => null); if (h && s2 === iv.seq) { iv.hist = h.history || []; paintInterview(); } }
+    return;
+  }
+  iv.busy = false; iv.pending = '';
+  if (r) iv.hist.push({ q: text, a: String(r.reply || '…') });
+  else { showErr('ivErr', err.message || 'Cavab gəlmədi'); if (!$('ivIn').value) $('ivIn').value = text; } // sual itmir: yenidən göndərmək olar
+  paintInterview();
+  if (!mobile() || err) $('ivIn').focus();
+}
+$('ivForm').onsubmit = e => { e.preventDefault(); const i = $('ivIn'), v = i.value.trim(); if (v && !iv.busy) { i.value = ''; askInterview(v); } };
+$('ivSugg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) askInterview(b.textContent); });
+// İşə götür: siyahıdakı düymə ilə eyni axın (birjada ad toqquşsa «Başqa ad verin» pəncərəsi bu pəncərənin üstündə açılır).
+$('ivHire').onclick = async () => {
+  const t = iv.t; if (!t || iv.hiring) return;
+  const seq = iv.seq;
+  iv.hiring = true; showErr('ivErr', ''); paintInterview();
+  const r = t.a ? await hire(t.a, true) : await marketHire(t.c);
+  if (seq !== iv.seq) return;
+  iv.hiring = false;
+  if (r.ok) { if ($('ivDlg').open) $('ivDlg').close(); if (t.a) { const msg = `${iv.name} komandaya qoşuldu`; toast(msg); announce(msg); } return; }
+  if (r.error && !r.needName) showErr('ivErr', r.error);
+  if ($('ivDlg').open) paintInterview();
+};
+$('ivDlg').addEventListener('dlgclose', () => { iv.seq++; iv.t = null; iv.key = null; iv.busy = false; iv.pending = ''; });
+
 /* ---------------- sağ panel ---------------- */
 const right = $('right');
 export let selected = null;
 let follow = false, curTab = 'chat';
 let ideaList = [], ideaLoaded = false; // Təkliflər bölməsi (aşağıda)
 const ideaBusy = new Set();
+const resBusy = new Set(); let resSig = ''; // İstefa ərizələri bölməsi (aşağıda)
 const teamsView = new Map(); // komanda işləri (renderOffice ilk yüklənmədə də istifadə edir)
 const selRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 40), new THREE.MeshBasicMaterial({ color: '#1f5f4a', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
 selRing.rotation.x = -PI / 2; selRing.visible = false; scene.add(selRing);
@@ -354,12 +448,13 @@ export const followState = () => follow;
 export const stopFollow = () => { follow = false; };
 
 function renderOffice() {
-  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><a class="btn sm" id="rSetup" href="/setup.html" title="Abunəliklər, ofisin və işçilərin adları">Ayarlar</a><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
+  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><a class="btn sm" id="rSetup" href="/setup.html" title="Abunəliklər, ofisin və işçilərin adları">Ayarlar</a><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="resSec" aria-labelledby="resH" hidden></section><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><div class="feed-h"><h3 class="lab">Ofis jurnalı</h3><button class="btn sm" id="rTalk" type="button" title="İki boş işçi qısa söhbət edir">Kimsə söhbət etsin</button></div><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
     <section class="sec"><h3 class="lab">Ortaq yaddaş</h3><p class="hint" style="margin:0 0 8px">Ofisdə hamının bildiyi: sizin iradlarınız heç vaxt unudulmur, ofis xəbərləri isə zamanla solur.</p><div class="feed" id="sharedList"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section></div>`;
+  resSig = ''; renderResign();
   loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
   $('rX').onclick = () => setRight(false);
   $('rCenter').onclick = e => openCenter(e.currentTarget);
@@ -416,6 +511,7 @@ function renderPerson(a) {
     <div class="p-head"><span class="av lg" style="--c:${a.color}">${esc(initials(d.name))}</span>
       <div class="who"><h2>${esc(d.name)}</h2><div class="role">${esc(d.role)} · ${p.age}, ${esc(p.from || '')}</div><p class="p-bio">${esc(p.view || '')}</p></div>
       <button class="iconbtn" id="pX" aria-label="Bağla">${icon('x')}</button></div>
+    <div id="pResign" hidden></div>
     <div class="p-now"><i class="sdot" id="nowDot"></i><span class="t" id="nowT"></span></div>
     <div class="p-meta" id="pMeta"></div>
     <p class="p-runs" id="pRuns"></p>
@@ -452,7 +548,7 @@ function renderPerson(a) {
   $('fireBtn') && ($('fireBtn').onclick = () => fire(a));
   $('taskForm').onsubmit = e => { e.preventDefault(); const i = $('taskIn'); const v = i.value.trim() || i.placeholder.replace(/^məs: /, ''); i.value = ''; assignTask(a, v, { docs: $('taskDocs').checked }); };
   wireImageBlock(a);
-  renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a); paintRuns(a);
+  renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a); paintRuns(a); resSig = ''; renderResign();
 }
 // Bu işçini hansı abunəlik işlədir (GET /api/setup team[].runsOn). Keş qoşulanda və ayarlar dəyişəndə yenilənir.
 let setupInfo = null;
@@ -934,6 +1030,57 @@ async function renderTeams() {
       ${t.file ? `<p style="margin:8px 0 0"><button class="btn sm primary" type="button" data-file="${esc(t.file)}" data-title="${esc(t.text)}">Yekun nəticə</button></p>` : t.error ? `<p class="small muted">${esc(t.error)}</p>` : ''}
     </div>`).join('');
 }
+/* ---------------- İstefa ərizələri: yorğunluğu yığılan işçinin yazdığı ərizə ----------------
+   Siyahı heyətin vəziyyəti ilə gəlir (staffInfo.resign: [{ id, at, text }]) və renderTeam ilə yenilənir.
+   Saxla: işçi qalır. Qəbul et: təsdiqdən sonra gedir (sonra yenidən işə götürmək olar).
+   Ofis panelində bölmə, işçinin öz panelində yuxarıda qısa bildiriş: ikisi də eyni düymələri işlədir. */
+const resActs = (id, name, busy) => `<div class="idea-a"><button type="button" class="btn primary" data-r="keep" data-rid="${esc(id)}" aria-label="Saxla: ${esc(name)}"${busy ? ' disabled' : ''}>Saxla</button><button type="button" class="btn" data-r="accept" data-rid="${esc(id)}" aria-label="Qəbul et: ${esc(nameCase(name, 'gen'))} ərizəsi"${busy ? ' disabled' : ''}>Qəbul et</button></div>`;
+function renderResign() {
+  const list = (staffInfo?.resign || []).filter(r => byId(r.id));
+  const sig = JSON.stringify([selected?.id || '', list.map(r => [r.id, r.text, ago(r.at), resBusy.has(r.id)])]);
+  if (sig === resSig) return; // 45 saniyəlik yeniləmə dəyişməyən siyahını yenidən çəkməsin
+  resSig = sig;
+  // yenidən çəkiləndə klaviatura fokusu itməsin
+  const ae = document.activeElement, keep = ae?.dataset?.r && right.contains(ae) ? { id: ae.dataset.rid, r: ae.dataset.r } : null;
+  const sec = $('resSec');
+  if (sec) {
+    sec.hidden = !list.length;
+    sec.innerHTML = !list.length ? '' : `<h3 class="lab" id="resH" tabindex="-1">İstefa ərizələri <span class="idea-n">${list.length}</span></h3><ul class="ideas">${list.map(r => {
+      const a = byId(r.id), name = a.def.name;
+      return `<li class="idea"><div class="idea-h"><button type="button" class="idea-who" data-rwho="${esc(r.id)}" title="Seç: ${esc(name)}">${esc(name)}</button><span class="chip">${esc(a.def.role)}</span><time class="small muted" datetime="${new Date(r.at).toISOString()}">${ago(r.at)}</time></div>
+        <p class="idea-t">${esc(r.text)}</p>${resActs(r.id, name, resBusy.has(r.id))}</li>`;
+    }).join('')}</ul>`;
+  }
+  const note = $('pResign');
+  if (note) {
+    const r = selected && list.find(x => x.id === selected.id);
+    note.hidden = !r;
+    note.innerHTML = !r ? '' : `<p class="small"><b>İstefa ərizəsi yazıb</b> <time class="muted" datetime="${new Date(r.at).toISOString()}">${ago(r.at)}</time></p><p class="small res-t">${esc(r.text)}</p>${resActs(r.id, selected.def.name, resBusy.has(r.id))}`;
+  }
+  if (keep) (right.querySelector(`[data-rid="${CSS.escape(keep.id)}"][data-r="${keep.r}"]`) || $('resH') || $('ideaH') || $('pX'))?.focus({ preventScroll: true });
+}
+async function resolveResign(id, action) {
+  const a = byId(id); if (!a || resBusy.has(id)) return;
+  if (!live.on) { toast('Bunun üçün server lazımdır'); return; }
+  const name = a.def.name;
+  if (action === 'accept' && !await confirmDialog({ title: `${name} işdən çıxacaq`, text: 'Ərizəni qəbul edirsiniz? İstəsəniz sonra onu yenidən işə götürə bilərsiniz.', ok: 'Qəbul et', danger: true })) return;
+  resBusy.add(id); renderResign();
+  let msg;
+  try {
+    const sv = await live.resign(id, action);
+    resBusy.delete(id); setMoods(sv.mood); await renderTeam(sv);
+    msg = action === 'accept' ? `${name} öz istəyi ilə işdən çıxdı` : `${name} qaldı`;
+  } catch (e) {
+    resBusy.delete(id); msg = e.message || 'Alınmadı';
+    await renderTeam(); // başqa pəncərədən cavab verilibsə (404) siyahı təzələnir
+  }
+  resSig = ''; renderResign(); toast(msg); announce(msg);
+}
+$('right').addEventListener('click', e => {
+  const who = e.target.closest('[data-rwho]'); if (who) { const a = byId(who.dataset.rwho); if (a) { select(a, true); if (mobile()) setLeft(false); } return; }
+  const b = e.target.closest('[data-r]'); if (b) resolveResign(b.dataset.rid, b.dataset.r);
+});
+
 /* ---------------- Təkliflər: işçilərin özbaşına yazdığı qısa təkliflər ----------------
    Siyahı serverdən gəlir (GET /api/ideas?status=new). Qəbul et iş verir (adi 'job' axını), Saxla indilik kənara qoyur. */
 function paintIdeaBadges() {
@@ -1069,13 +1216,16 @@ $('setupReload').onclick = () => location.reload();
 $('setupNoteX').onclick = () => { $('setupNote').hidden = true; };
 live.sub('setup', () => { loadSetupInfo(); if (mkReload) return; $('setupNote').hidden = false; loadMarket(); });
 
-// Ofis daxili söhbət: jurnalda qısa sətir ("Söhbət · Leyla və Murad: çay və qəhvə"). Ada klik → həmin işçi seçilir, kamera ona keçir.
+// Ofis daxili söhbət: jurnalda qısa sətir ("Söhbət · Leyla və Murad: çay və qəhvə"; qeybətdə "Leyla və Murad Aysel haqqında danışır"). Ada klik → həmin işçi seçilir, kamera ona keçir.
 const nameNow = id => byId(id)?.def.name || TEAM.find(x => x.id === id)?.name || '';
 live.sub('talk', ev => {
   const a = nameNow(ev.a), b = nameNow(ev.b);
   const who = a && b ? `${a} və ${b}` : String(ev.text || '').split(':')[0];
   const topic = ev.topic || String(ev.text || '').split(':').slice(1).join(':').trim();
   const btn = byId(ev.a) ? `<button type="button" class="talk-l" data-talk-agent="${esc(ev.a)}" title="${esc(a)} seç">${esc(who)}</button>` : `<b>${esc(who)}</b>`;
+  // qeybət: yanlarında olmayan üçüncü həmkar haqqında (ev.about). Jurnalda yalnız kim haqqında danışdıqları yazılır.
+  const about = ev.about && a && b ? nameNow(ev.about) : '';
+  if (about) { log(null, `${btn} ${esc(about)} haqqında danışır`); return; }
   log(null, `<span class="talk-k">Söhbət ·</span>${btn}${topic ? `: ${esc(topic)}` : ''}`);
 });
 document.addEventListener('click', e => {

@@ -178,6 +178,11 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
 | `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `RESIGN` | açıq | `0` istefa ərizələrini söndürür |
+| `RESIGN_AT` | `1` | Yorğunluq həddi: kiçik dəyər ərizəni tezləşdirir |
+| `RESIGN_TAU_H` | `24` | Yorğunluğun keçmə müddəti, saat |
+| `RESIGN_GAP_H` | `6` | İki istefa ərizəsi arasında ən az fasilə, saat |
+| `GOSSIP` | `0.3` | Ofis söhbətlərinin hansı hissəsi qeybət olsun (`0` söndürür) |
 | `IMAGE_DAILY` | `20` | Gündə ən çox neçə foto yaradılsın (`0` limiti söndürür) |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | boş | Foto üçün ödənişli açar (istəyə görə); işçilərin mühitinə verilmir |
 | `IMAGE_MODEL_OPENAI`, `IMAGE_MODEL_GEMINI` | `gpt-image-1`, `gemini-2.5-flash-image` | Açarla işləyəndə şəkil modeli |
@@ -212,6 +217,12 @@ cloudflared tunnel --url http://localhost:5180
 Bəzi şəbəkələr cloudflared-in ilkin QUIC (UDP) protokolunu bloklayır və link `530` qaytarır. Bu halda `cloudflared tunnel --protocol http2 --url http://localhost:5180` işlədin (bax: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
 
 Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
+
+### Müsahibə, istefa və qeybət
+
+- **Müsahibə.** Komanda siyahısında namizədin (ofisdəki boş vəzifə və ya birjadan gələn adam) yanında **Müsahibə** düyməsi var: işə götürməzdən əvvəl 20 suala qədər soruşmaq olur. İşə götürsəniz, müsahibə onun yadında qalır.
+- **İstefa.** Hər işçinin yavaş keçən yorğunluğu var: geri qaytarılan işlər, həmkarın çıxarılması və ardıcıl işlər onu artırır, tərif azaldır. Hədd aşılanda işçi istefa ərizəsi yazır (Ofis paneli → İstefa ərizələri). **Saxla** yorğunluğu azaldır və o, 3 gün yenidən yazmır; **Qəbul et** ilə öz istəyi ilə gedir, sonra yenidən işə götürmək olar. Direktor ərizə yazmır. Eyni anda ən çox 2 açıq ərizə olur, iki ərizə arasında ən azı 6 saat keçir (`RESIGN_GAP_H`).
+- **Qeybət.** Ofisdəki söhbətlərin bir hissəsi yanlarında olmayan üçüncü həmkar haqqındadır: kefsizdir, yeni gəlib, işdən çıxmaq istəyir. Danışanlar bunu yadda saxlayır, haqqında danışılan isə bilmir.
 
 ### Şəkil: vektor dizayn və foto
 

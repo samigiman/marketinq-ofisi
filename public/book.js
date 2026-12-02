@@ -55,6 +55,12 @@ export const CHAPTERS = [
       <li><b>Kompüter:</b> onun faylları və terminalı. Masasındakı monitora klik etsəniz böyük pəncərədə açılır.</li>
       <li><b>Yaddaş:</b> sizinlə söhbətlərdən və işlərdən yadında qalanlar.</li>
     </ul>
+    <h3>Heyət</h3>
+    <ul>
+      <li><b>Müsahibə:</b> Komanda siyahısında namizədin yanındakı <b>Müsahibə</b> düyməsi. İşə götürməzdən əvvəl ona 20-yə qədər sual verə bilərsiniz. İşə götürsəniz, bu söhbət yadında qalır.</li>
+      <li><b>İstefa:</b> yorğunluğu və narazılığı yığılan işçi ərizə yazır; ərizələr sağdakı Ofis panelində görünür. <b>Saxla</b> bassanız qalır və 3 gün yenidən yazmır. <b>Qəbul et</b> bassanız gedir, sonra onu yenidən işə götürmək olar. Direktor ərizə yazmır.</li>
+      <li><b>Qeybət:</b> işçilər bəzən yanlarında olmayan həmkar haqqında danışır. Jurnalda görürsünüz, o isə bundan xəbər tutmur.</li>
+    </ul>
     <h3>Klaviatura</h3>
     <dl class="bk-keys">
       <dt><kbd>J</kbd> və ya <kbd>]</kbd></dt><dd>növbəti işçini seç</dd>
