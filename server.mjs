@@ -696,6 +696,10 @@ const campaigns = new Map();
 const TASKS_FILE = path.join(OUT, 'isler.jsonl');
 const taskMeta = new Map(); // file → { file, agentId, text, at, team }
 for (const x of await readJsonl(TASKS_FILE)) taskMeta.set(x.file, x);
+// Sıra: eyni millisaniyədə bitən iki iş (məs. iki birləşdirmə) üçün də dəqiq; yazılar növbə ilə gedir ki, faylda sıra pozulmasın.
+let metaSeq = Math.max(0, ...[...taskMeta.values()].map(m => m.seq || 0));
+let metaWrite = Promise.resolve();
+const appendMeta = meta => (metaWrite = metaWrite.then(() => appendFile(TASKS_FILE, JSON.stringify(meta) + '\n')).catch(() => {}));
 
 // useDocs: tapşırıqdan əvvəl ortaq arxivdən (Drive + Canva) material gətirilir. Belə tapşırıqda agentin brauzeri
 // söndürülür: hesablardan gələn məlumat internetə çıxa bilməsin.
@@ -736,8 +740,8 @@ async function runTask(agentId, text, { useDocs = false, extra = '', team = null
       let n = 1; job.file = path.join('tapsiriqlar', `${base}.md`);
       while (existsSync(path.join(OUT, job.file)) || taskMeta.has(job.file)) job.file = path.join('tapsiriqlar', `${base}-${++n}.md`); // eyni saniyədə eyni ad: köhnəni əzməsin
       await writeFile(path.join(OUT, job.file), `# ${agent.name} · ${agent.role}\n\n**Tapşırıq:** ${text}\n\n---\n\n${job.output}\n`);
-      const meta = { file: job.file, agentId, text, at: Date.now(), team, revisionOf, merge };
-      taskMeta.set(job.file, meta); appendFile(TASKS_FILE, JSON.stringify(meta) + '\n').catch(() => {});
+      const meta = { file: job.file, agentId, text, at: Date.now(), seq: ++metaSeq, team, revisionOf, merge };
+      taskMeta.set(job.file, meta); appendMeta(meta);
       job.status = 'done'; addExperience(agentId, text, job.output, team ? 'komanda' : 'tapşırıq');
       if (!team) social.onWorkDone(agentId, text).catch(() => {});
       memory.remember(agentId, `${merge ? 'Komandanın hissələrini birləşdirdim' : team ? 'Komanda işində mənə düşən hissə' : 'Rəhbər mənə tapşırıq verdi'}: "${text}". Hazırladım: ${job.output.replace(/[#*_]/g, '').slice(0, 260)}`, 'is');
@@ -797,7 +801,7 @@ const teams = new Map();
   const byTeam = new Map();
   for (const m of taskMeta.values()) if (m.team) byTeam.set(m.team, [...(byTeam.get(m.team) || []), m]);
   for (const [id, all] of [...byTeam].sort((a, b) => a[1][0].at - b[1][0].at).slice(-50)) {
-    all.sort((a, b) => a.at - b.at);
+    all.sort((a, b) => a.at - b.at || (a.seq || 0) - (b.seq || 0));
     const merge = all.filter(m => m.merge).at(-1), latest = new Map();
     for (const m of all) if (!m.merge) latest.set(m.agentId, m);
     const parts = [...latest.values()].map(m => ({ agentId: m.agentId, task: m.text, status: existsSync(path.join(OUT, m.file)) ? 'done' : 'error', file: m.file }));
@@ -2020,7 +2024,7 @@ async function shutdown(sig, exitCode = 0) {
   try {
     server.close(); for (const c of clients) { try { c.end(); } catch {} }
     stopAll();
-    await Promise.allSettled([memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), cost.flush(), eventWriting]);
+    await Promise.allSettled([memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), cost.flush(), eventWriting, metaWrite]);
   } catch (e) { console.error('söndürmə xətası:', e.message); }
   process.exit(exitCode);
 }
