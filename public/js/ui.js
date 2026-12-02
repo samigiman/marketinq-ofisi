@@ -1,12 +1,12 @@
 // İnterfeys: yuxarı zolaq, komanda siyahısı, sağ panel (ofis və ya personaj), dialoqlar, kompüter pəncərəsi.
 import { THREE, scene, camera, controls } from './kit.js';
 import { STAGE } from './office.js';
-import { AGENTS, STATUS, byId, setSelectedAgent, setMoods } from './agents.js';
+import { AGENTS, STATUS, byId, setSelectedAgent, setMoods, isHired, talkPending, ENTRY } from './agents.js';
 import { JOURNAL, onJournal } from './monitors.js';
-import { camp, startCampaign, callMeeting, assignTask, resumeLink } from './scenarios.js';
+import { camp, startCampaign, callMeeting, assignTask, resumeLink, workOn } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
 import { DEPTS, PERSONAS, PIPE, TEAM, WORLD } from '../team.js';
-import { validateSetup } from '../naming.js';
+import { validateSetup, az } from '../naming.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 import { imageBlock, wireImageBlock, showGallery } from './images.js';
@@ -592,9 +592,104 @@ function renderChat(a) {
   const el = $('chatLog'); if (!el) return;
   const msgs = CHATS[a.id] || [];
   el.innerHTML = (msgs.length ? '' : `<div class="empty">${esc(a.def.name)} ilə hələ danışmamısınız.</div>`) +
-    msgs.map(m => `<div class="msg ${m.role === 'me' ? 'me' : 'them'}">${rich(m.text)}</div>`).join('');
+    msgs.map(m => (m.from ? `<div class="msg them relay"><b>${esc(nm(m.from))}:</b> ${rich(m.text)}</div>` : `<div class="msg ${m.role === 'me' ? 'me' : 'them'}">${rich(m.text)}</div>`) + (m.order ? orderHtml(m.order) : '')).join('');
   el.scrollTop = el.scrollHeight;
 }
+
+/* ---------------- söhbətdə göstəriş: işçi Rəhbərin dediyini edir ----------------
+   Server göstərişi Rəhbərin mesajından tanıyıb icra edir (POST /api/chat, x-order başlığı və SSE `order` hadisəsi).
+   Bu səhifənin göndərdiyi mesaj (reqId) altında sakit vəziyyət xətti və ya təsdiq kartı görünür; çıxarma və işə götürmə
+   yalnız buradakı adi axınla olur (kart özü heç nə etmir). 3D və jurnal hamı üçün eynidir: işə başlama, ötürmə, soruşma. */
+const mine = new Set(), ORD = new Map(), answers = [], startedJobs = new Set();
+const newReq = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const nm = id => byId(id)?.def.name || TEAM.find(t => t.id === id)?.name || '';
+const histOf = m => ({ role: m.role, text: m.from ? `${nm(m.from)}: ${m.text}` : m.text });
+function orderFrom(h, reqId) {
+  if (!h) return null;
+  let o; try { o = JSON.parse(decodeURIComponent(h)); } catch { return null; }
+  if (!o || !['started', 'confirm'].includes(o.status)) return null; // qalanında (səlahiyyət yoxdur, aydın deyil) cavabın özü izah edir
+  o = { action: o.action, status: o.status, target: o.target || null, text: String(o.text || ''), jobId: o.jobId || null, reqId };
+  ORD.set(reqId, o); return o;
+}
+// İşçinin indiki yeri: oturur/yeriyir/dayanıb, ofisin hansı hissəsi, yanında kim var, əlində nə var (server bunu "bədən" kimi ona deyir)
+const ZONES = [['direktorun otağı', -6.75, 0.75, 2.9], ['mətbəx', -17.5, 9, 3.2], ['mətbəx', 19, -3, 3], ['iclas otağı', -16.5, -10.5, 3.6],
+  ['divan', -8.2, 13.1, 2.4], ['divan', -5.2, 11.2, 1.4], ['divan', 2, 13.1, 2.4], ['divan', 16.5, 13.1, 2.8], ['giriş', ENTRY.x, ENTRY.z, 2.5]];
+function whereOf(a) {
+  const P = a.pos, d = (x, z) => Math.hypot(P.x - x, P.z - z);
+  const posture = a.path.length ? 'walk' : a.sit > 0.5 ? 'sit' : 'stand';
+  let zone = d(a.seat.x, a.seat.z) < 1.6 ? 'öz masası' : ZONES.filter(([, x, z, r]) => d(x, z) < r).sort((p, q) => d(p[1], p[2]) - d(q[1], q[2]))[0]?.[0] || '';
+  if (!zone) {
+    const o = AGENTS.filter(o => o !== a && o.hired).sort((p, q) => d(p.seat.x, p.seat.z) - d(q.seat.x, q.seat.z))[0];
+    zone = o && d(o.seat.x, o.seat.z) < 2 ? `${az(o.def.name, 'gen')} masasının yanı` : 'iş zalı';
+  }
+  const near = AGENTS.filter(o => o !== a && o.hired && o.group.visible && d(o.pos.x, o.pos.z) < 3).sort((p, q) => d(p.pos.x, p.pos.z) - d(q.pos.x, q.pos.z)).slice(0, 5).map(o => o.def.name);
+  const holding = a.carry ? 'qutu' : a.phoneMesh?.visible ? 'telefon' : a.mugMesh?.visible ? 'fincan' : '';
+  return { posture, zone, near, holding };
+}
+const ordLine = (ic, txt, extra = '') => `<div class="ord">${icon(ic, 16)}<span>${esc(txt)}</span>${extra}</div>`;
+function orderHtml(o) {
+  ORD.set(o.reqId, o);
+  const T = nm(o.target);
+  if (o.action === 'delegate') return ordLine('arrowr', `${az(T, 'dat')} ötürüldü · işə başladı`, `<button type="button" class="tbtn" data-ord-go="${esc(o.target)}">Gedişata bax</button>`);
+  if (o.action === 'task') return ordLine('check', 'İşə başladı');
+  if (o.action === 'ask') return ordLine('users', o.answered ? `${az(T, 'abl')} soruşdu` : `${az(T, 'abl')} soruşur…`);
+  if (o.action === 'meeting') return ordLine('calendar', 'İclas çağırıldı');
+  if (o.action !== 'fire' && o.action !== 'hire') return '';
+  const fire = o.action === 'fire', on = isHired(o.target);
+  if (o.state === 'no') return ordLine('x', fire ? `${T} işdə qalır` : `${T} işə götürülmədi`);
+  if (fire ? !on : on) return ordLine('check', fire ? `${T} işdən çıxarıldı` : `${T} işə götürüldü`);
+  const q = fire ? `${T} işdən çıxarılsın?` : `${T} işə götürülsün?`;
+  return `<div class="ord-card" role="group" aria-label="${esc(q)}"><p class="ord-q">${esc(q)}</p><p class="small muted">Son qərar sizindir.</p>
+    <div class="ord-a"><button type="button" class="btn sm ${fire ? 'danger' : 'primary'}" data-ord-yes="${esc(o.reqId)}">${fire ? 'Çıxar' : 'İşə götür'}</button><button type="button" class="btn sm" data-ord-no="${esc(o.reqId)}">Yox</button></div></div>`;
+}
+const repaintChat = id => { if (selected?.id === id && curTab === 'chat' && !busyChat.has(id)) renderChat(selected); };
+document.addEventListener('click', async e => {
+  const go = e.target.closest('[data-ord-go]'), yes = e.target.closest('[data-ord-yes]'), no = e.target.closest('[data-ord-no]');
+  if (go) { const t = byId(go.dataset.ordGo); if (!t?.hired) { toast(`${nm(go.dataset.ordGo)} hazırda ofisdə deyil`); return; } curTab = 'work'; select(t, true); return; }
+  const o = ORD.get((yes || no)?.dataset.ordYes || (yes || no)?.dataset.ordNo); if (!o) return;
+  const owner = selected?.id;
+  if (no) { o.state = 'no'; saveChats(); repaintChat(owner); $('chatIn')?.focus(); return; }
+  const t = byId(o.target); if (!t) return;
+  if (o.action === 'fire') await fire(t); // mövcud axın: təsdiq pəncərəsi (birja qoşulubsa onun sualları ilə)
+  else { const r = await hire(t); if (r.ok) { o.state = 'done'; saveChats(); } }
+  repaintChat(owner);
+});
+// Həmkarın cavabı: soruşan bu səhifədirsə söhbətə direktorun xəbəri kimi düşür
+function takeAnswer(ev) {
+  const msgs = CHATS[ev.agentId] || [];
+  const m = [...msgs].reverse().find(x => x.order?.action === 'ask' && x.order.target === ev.target && !x.order.answered && mine.has(x.order.reqId));
+  if (!m) return false;
+  m.order.answered = true;
+  msgs.push({ role: 'them', from: ev.target, text: String(ev.text || '').trim() || '…' }); saveChats();
+  if (selected?.id === ev.agentId && curTab === 'chat' && !busyChat.has(ev.agentId)) renderChat(selected);
+  else log(byId(ev.agentId), `${esc(az(nm(ev.target), 'abl'))} cavab gətirdi`);
+  return true;
+}
+const startJob = (a, jobId, text) => { if (!a || !jobId || startedJobs.has(jobId)) return; startedJobs.add(jobId); workOn(a, jobId, text); };
+// ötürülən iş: hədəf əvvəl direktoru dinləyir (söhbət gedirsə və ya növbədədirsə), sonra masasında işə başlayır
+async function startAfterTalk(b, jobId, text) {
+  await new Promise(r => setTimeout(r, 600));
+  for (let t = 0; t < 60 && talkPending(b); t++) await new Promise(r => setTimeout(r, 500));
+  startJob(b, jobId, text);
+}
+live.sub('order', ev => {
+  const A = byId(ev.agentId), Tn = nm(ev.target), what = ev.text ? `: “${esc(String(ev.text).slice(0, 90))}”` : '';
+  if (ev.phase === 'answer') {
+    if (takeAnswer(ev)) return;
+    if (busyChat.has(ev.agentId)) { answers.push({ ...ev, at: Date.now() }); return; } // cavab yazılana qədər gözləyir
+    log(A, `${esc(az(Tn, 'abl'))} öyrəndi${ev.text ? `: “${esc(String(ev.text).slice(0, 120))}”` : ''}`);
+    return;
+  }
+  if (!A) return;
+  const own = mine.has(ev.reqId);
+  if (ev.phase === 'started') {
+    if (ev.action === 'delegate') { log(A, `tapşırığı <b>${esc(az(Tn, 'dat'))}</b> ötürdü${what}`); const B = byId(ev.target); if (B) startAfterTalk(B, ev.jobId, ev.text); }
+    else if (ev.action === 'ask') log(A, `<b>${esc(az(Tn, 'abl'))}</b> soruşdu${what}`);
+    else if (ev.action === 'task') { log(A, `işə başladı${what}`); startJob(A, ev.jobId, ev.text); }
+    else if (ev.action === 'meeting' && !own) log(A, 'iclas çağırdı');
+  } else if (ev.phase === 'confirm' && !own) log(A, ev.action === 'fire' ? `${esc(az(Tn, 'gen'))} işdən çıxarılması üçün qərarınızı gözləyir` : `${esc(az(Tn, 'gen'))} işə götürülməsi üçün qərarınızı gözləyir`);
+});
+live.sub('staff', () => { if (selected) repaintChat(selected.id); }); // təsdiq kartı: çıxarıldı / götürüldü
 
 const busyChat = new Set();
 async function sendChat(a, text) {
@@ -608,11 +703,17 @@ async function sendChat(a, text) {
   const bubble = document.createElement('div'); bubble.className = 'msg them typing'; bubble.textContent = 'yazır…';
   logEl()?.appendChild(bubble); if (logEl()) logEl().scrollTop = logEl().scrollHeight;
   busyChat.add(a.id); a.speaking = true; a.faceBoss = true;
-  let reply = '';
+  let reply = '', order = null;
+  const reqId = newReq(); mine.add(reqId);
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ agentId: a.id, message: text, history: msgs.slice(0, -1).slice(-10), activity: activityOf(a) }) });
+      body: JSON.stringify({ agentId: a.id, message: text, history: msgs.slice(0, -1).slice(-10).map(histOf), activity: activityOf(a), where: whereOf(a), reqId }) });
     if (!r.ok || !r.body) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'Cavab gəlmədi'), { limit: r.status === 429 });
+    order = orderFrom(r.headers.get('x-order'), reqId);
+    if (order) {
+      bubble.isConnected && bubble.insertAdjacentHTML('afterend', orderHtml(order));
+      if (order.action === 'meeting') callMeeting();
+    }
     const rd = r.body.getReader(), dec = new TextDecoder();
     for (;;) {
       const { value, done } = await rd.read(); if (done) break;
@@ -630,10 +731,11 @@ async function sendChat(a, text) {
   }
   busyChat.delete(a.id); a.speaking = false;
   reply = reply.trim() || '…';
-  msgs.push({ role: 'them', text: reply }); if (msgs.length > 40) msgs.splice(0, msgs.length - 40); saveChats();
+  msgs.push(order ? { role: 'them', text: reply, order } : { role: 'them', text: reply }); if (msgs.length > 40) msgs.splice(0, msgs.length - 40); saveChats();
   const clean = reply.replace(/\*[^*]*\*/g, '').replace(/\s+/g, ' ').trim();
   a.flash(clean.length > 80 ? clean.slice(0, 78) + '…' : clean, 5);
   if (isOpen()) renderChat(a); else log(a, 'sizə cavab yazdı');
+  for (const ev of answers.splice(0)) if (!takeAnswer(ev) && Date.now() - ev.at < 120000) answers.push(ev); // cavab yazışmadan əvvəl gəlmişdisə
 }
 
 async function loadMemories(a) {
@@ -1288,6 +1390,7 @@ live.sub('setup', () => { loadSetupInfo(); if (mkReload) return; $('setupNote').
 // Ofis daxili söhbət: jurnalda qısa sətir ("Söhbət · Leyla və Murad: çay və qəhvə"; qeybətdə "Leyla və Murad Aysel haqqında danışır"). Ada klik → həmin işçi seçilir, kamera ona keçir.
 const nameNow = id => byId(id)?.def.name || TEAM.find(x => x.id === id)?.name || '';
 live.sub('talk', ev => {
+  if (ev.order) return; // göstərişlə gedən söhbətin jurnal sətri `order` hadisəsindən yazılır («… tapşırığı … ötürdü»)
   const a = nameNow(ev.a), b = nameNow(ev.b);
   const who = a && b ? `${a} və ${b}` : String(ev.text || '').split(':')[0];
   const topic = ev.topic || String(ev.text || '').split(':').slice(1).join(':').trim();

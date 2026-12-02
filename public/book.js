@@ -56,6 +56,15 @@ export const CHAPTERS = [
       <li><b>Yaddaş:</b> sizinlə söhbətlərdən və işlərdən yadında qalanlar.</li>
       <li><b>Bacarıqlar:</b> özü öyrəndikləri, hər birinin səviyyəsi və qeydi.</li>
     </ul>
+    <h3>Söhbətdə göstəriş vermək</h3>
+    <p>Söhbətdə adi dillə deyin, işçi bunu edir. Nə baş verdiyi cavabın altında qısa sətirlə görünür.</p>
+    <ul>
+      <li><b>İşçiyə «bunu hazırla»:</b> özü işə başlayır.</li>
+      <li><b>Direktora «X-ə tapşır ki…»:</b> işi ona ötürür, yanına gedib deyir, o da işə başlayır. <b>Gedişata bax</b> onun Tapşırıq bölməsini açır.</li>
+      <li><b>«X-dən soruş»:</b> gedib soruşur, cavabı sizə söhbətdə deyir.</li>
+      <li><b>«İclas topla»:</b> iclas başlayır, komanda görüş yerinə keçir.</li>
+      <li><b>«X-i işdən çıxart» və ya «X-i işə götür»:</b> təsdiq kartı çıxır, son qərar sizindir. <b>Çıxar</b> adi işdən çıxarma pəncərəsini açır.</li>
+    </ul>
     <h3>Heyət</h3>
     <ul>
       <li><b>Müsahibə:</b> Komanda siyahısında namizədin yanındakı <b>Müsahibə</b> düyməsi. İşə götürməzdən əvvəl ona 20-yə qədər sual verə bilərsiniz. İşə götürsəniz, bu söhbət yadında qalır.</li>
