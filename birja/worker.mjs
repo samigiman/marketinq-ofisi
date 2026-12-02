@@ -31,14 +31,16 @@ function clean(v, max, { required = false } = {}) {
 }
 const NAME = /^[A-Za-zƏəIıİiÖöÜüÇçŞşĞğ][A-Za-zƏəIıİiÖöÜüÇçŞşĞğ '’-]{0,23}$/;
 const PERSONA = { age: 3, from: 40, bio: 400, view: 200, voice: 120, vibe: 120, quirk: 120, likes: 120, goal: 160, fear: 200 };
+// Birjada olmayan vəzifələr (public/naming.js-dəki siyahı ilə eyni saxlanılır)
+const OFF_ROLE = /(^|[^a-zəıöüçşğ])(ppc|sem|cpc|cpm|ads?|adwords|smm\s*ads)($|[^a-zəıöüçşğ])|reklam|advert|digital|dijital|d[iı]c[iı]tal|rəqəmsal|reqemsal|targ[ei]t|tarqet|hədəfləm|performance|performans|media\s*ba[yi]|media\s*buy|paid|ödənişli|trafik|traffic|arbitraj/i;
 export function validateCv(cv) {
   const errors = [], out = { v: 1 };
   const f = (k, fn) => { try { const r = fn(); if (r !== '' && r != null) out[k] = r; } catch (e) { errors.push(`${k}:${e.message}`); } };
   f('name', () => { const n = clean(cv?.name, 24, { required: true }); if (!NAME.test(n)) throw new Error('ad'); return n; });
-  f('role', () => clean(cv?.role, 60, { required: true }));
+  f('role', () => { const r = clean(cv?.role, 60, { required: true }); if (OFF_ROLE.test(r.toLowerCase())) throw new Error('vəzifə'); return r; });
   out.gender = cv?.gender === 'm' ? 'm' : 'f';
   f('dept', () => (/^[a-z]{2,12}$/.test(cv?.dept || '') ? cv.dept : ''));
-  f('skills', () => (Array.isArray(cv?.skills) ? cv.skills.slice(0, 6).map(s => clean(s, 40)).filter(Boolean) : []));
+  f('skills', () => { const k = Array.isArray(cv?.skills) ? cv.skills.slice(0, 6).map(s => clean(s, 40)).filter(Boolean) : []; if (OFF_ROLE.test(k.join(' ').toLowerCase())) throw new Error('bacarıq'); return k; });
   out.persona = {};
   for (const [k, max] of Object.entries(PERSONA)) {
     try { const v = k === 'age' ? (Number.isInteger(cv?.persona?.age) && cv.persona.age >= 18 && cv.persona.age <= 75 ? cv.persona.age : '') : clean(cv?.persona?.[k], max); if (v !== '') out.persona[k] = v; }
@@ -124,7 +126,7 @@ export async function handle(req, { store, now = () => Date.now() }) {
     }
     const office = await auth();
     if (url.pathname === '/v1/candidates' && req.method === 'GET') {
-      return json(200, (await store.list(office, t, LIMITS.list)).map(summary));
+      return json(200, (await store.list(office, t, LIMITS.list)).map(summary).filter(c => !OFF_ROLE.test(`${c.cv?.role || ''} ${(c.cv?.skills || []).join(' ')}`.toLowerCase())));
     }
     if (!office) return json(401, { error: 'Açar lazımdır' });
     if (url.pathname === '/v1/candidates' && req.method === 'POST') {

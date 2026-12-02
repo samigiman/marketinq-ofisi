@@ -24,7 +24,7 @@ import { stopAll, track } from './proc.mjs';
 import { createCost } from './cost.mjs';
 import { createInitiative } from './initiative.mjs';
 import { createProviders, PROVIDERS, INFO, FICTION } from './providers.mjs';
-import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS } from './public/naming.js';
+import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS, offRole, OFF_IDS } from './public/naming.js';
 import { createConnect } from './connect.mjs';
 import { createBirja, scrub } from './birja.mjs';
 import { timingSafeEqual, randomBytes, createHash, scryptSync } from 'node:crypto';
@@ -193,7 +193,7 @@ async function companyContext() {
 // Masaüstü tətbiqin içindən işə salınanda miras qalan dəyişənlər girişi pozur — təmizləyirik.
 // Agentə tam mühit verilmir: yalnız işləməsi üçün lazım olanlar (icazə siyahısı). SOCIAL_PASSWORD, GH_TOKEN, AWS_* və
 // başqa gizli dəyərlər agentin terminalına düşmür. ANTHROPIC_API_KEY yalnız istifadəçi özü təyin edibsə ötürülür (CLI-nin girişi üçün).
-const ENV_OK = /^(PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TERM|LANG|TZ|COLORTERM|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|NO_COLOR|__CF_USER_TEXT_ENCODING|LC_[A-Z_]+|XDG_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+)$/;
+const ENV_OK = /^(Path|PATHEXT|SystemRoot|SYSTEMROOT|windir|ComSpec|COMSPEC|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|ProgramFiles\(x86\)|TEMP|TMP|HOMEDRIVE|HOMEPATH|USERNAME|OS|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TERM|LANG|TZ|COLORTERM|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|NO_COLOR|__CF_USER_TEXT_ENCODING|LC_[A-Z_]+|XDG_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+)$/;
 function cleanEnv(src = process.env) {
   const env = {};
   for (const [k, v] of Object.entries(src)) {
@@ -216,9 +216,15 @@ async function checkClaude() {
   const providers = Object.fromEntries(PROVIDERS.map(id => [id, { label: INFO[id].label, installed: !!det[id]?.installed, loggedIn: !!det[id]?.loggedIn, disabled: off.has(id) }]));
   claudeState = on.length
     ? { mode: 'live', detail: `${on.map(id => INFO[id].label).join(' · ')}${on.includes('claude') ? ` · model: ${MODEL}` : ''}`, providers }
-    : { mode: 'mock', detail: 'Heç bir abunəlik qoşulmayıb (claude auth login, codex login və ya gemini) — demo rejim', providers };
+    : { mode: 'mock', detail: `Demo rejim: ${PROVIDERS.filter(id => !off.has(id)).map(id => `${INFO[id].label} ${det[id]?.installed ? 'tapıldı, amma giriş edilməyib' : 'bu kompüterdə tapılmadı'}`).join('; ') || 'bütün abunəliklər söndürülüb'}. Ayarlar → Abunəlik bölməsində qoşun`, providers };
   return claudeState;
 }
+// Demo rejimdə qalıbsa dəqiqədə bir yenidən yoxlanır: istifadəçi öz terminalında giriş edibsə, ofis özü canlıya keçsin.
+setInterval(async () => {
+  if (FORCE_MOCK || claudeState.mode !== 'mock') return;
+  const was = claudeState.mode; await checkClaude().catch(() => {});
+  if (claudeState.mode !== was) { console.log(`   Rejim: ${claudeState.mode} — ${claudeState.detail}`); emit({ type: 'setup', company: WORLD.company, mode: claudeState.mode }); }
+}, 60000).unref();
 
 // İki növbə: real işlər (MAX_PARALLEL) və Ulduzgram (1). Sosial çağırışlar real işləri gözlətmir.
 // Növbə QUEUE_MAX-dan uzun olarsa və ya günlük limit dolarsa yeni iş 429 alır.
@@ -242,7 +248,8 @@ const release = (source = 'work') => { const p = poolFor(source), n = p.waiting.
 /* ---------------- heyət: kim işləyir ---------------- */
 // Komanda kiçik başlayır (START_STAFF); Rəhbər işə götürür və çıxarır. Vəziyyət OUT/heyet.json-da.
 const EDITION = 'private'; // köhnə müştərilər üçün staff cavabında qalır
-const EXCLUDED = new Set();
+const EXCLUDED = new Set(OFF_IDS);
+const offStaff = t => !t || EXCLUDED.has(t.id) || offRole(t.role, (t.skills || []).join(' ')); // bu ofisdə olmayan vəzifə
 const STAFF_FILE = path.join(OUT, 'heyet.json');
 // left: son çıxarılanlar; mood: əhval {v, at, why}; exp: görülən iş sayı; past: əvvəl işləyib-çıxanlar {id: {fired}}
 const staff = { hired: [], left: [], mood: {}, exp: {}, past: {} };
@@ -427,7 +434,7 @@ function experienceBlock(agent, short = false) {
   }
   return '\n' + lines.join('\n');
 }
-staff.hired = staff.hired.filter(id => TEAM.some(t => t.id === id) && !EXCLUDED.has(id));
+staff.hired = staff.hired.filter(id => { const t = TEAM.find(x => x.id === id); return t && !offStaff(t); });
 const isHired = id => staff.hired.includes(id);
 // Yazmalar növbə ilə gedir və hər biri əvvəl müvəqqəti fayla, sonra rename ilə: eyni anda iki writeFile
 // (məs. iş bitəndə təcrübə sayı və çıxarma) faylı qarışdırırdı, köhnə vəziyyət yenisinin üstünə düşürdü.
@@ -439,7 +446,7 @@ const saveStaff = () => (staffWrite = staffWrite.then(async () => {
 }).catch(() => {}));
 const staffView = () => ({
   edition: EDITION, hired: staff.hired,
-  candidates: TEAM.filter(t => !isHired(t.id) && !EXCLUDED.has(t.id) && !staff.market[t.id]?.claimed).map(t => t.id),
+  candidates: TEAM.filter(t => !isHired(t.id) && !offStaff(t) && !staff.market[t.id]?.claimed).map(t => t.id),
   market: Object.fromEntries(Object.entries(staff.market).map(([id, m]) => [id, { claimed: !!m.claimed, at: m.at }])),
   left: staff.left.slice(-5), mood: moodView(), resign: resignView(), skills: skillsView(), studying: [...studying],
   exp: Object.fromEntries(TEAM.map(t => [t.id, { n: staff.exp[t.id] || 0, level: levelOf(t.id) }])),
@@ -1479,7 +1486,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/market' && req.method === 'GET') {
       const room = Math.max(0, SEAT_CAPACITY - TEAM.length);
       if (!birja.enabled()) return json(res, 200, { enabled: false, candidates: [], room });
-      try { return json(res, 200, { enabled: true, candidates: await birja.list(), room }); }
+      try { return json(res, 200, { enabled: true, candidates: (await birja.list()).filter(c => !offRole(c.cv?.role, (c.cv?.skills || []).join(' '))), room }); }
       catch (e) { return json(res, 200, { enabled: true, error: e.message, candidates: [], room }); }
     }
     if (url.pathname === '/api/market/hire' && req.method === 'POST') {
@@ -1489,6 +1496,7 @@ const server = http.createServer(async (req, res) => {
       // ad toqquşması: əvvəl yoxla, sonra götür (götürmək geri qaytarılmır)
       const list = await birja.list().catch(() => []);
       const c0 = list.find(c => c.id === id);
+      if (c0 && offRole(c0.cv?.role, (c0.cv?.skills || []).join(' '))) return json(res, 403, { error: 'Bu vəzifə üzrə işə qəbul yoxdur' });
       const want = String(name || c0?.cv?.name || '').trim();
       if (c0 && TEAM.some(t => t.name.toLocaleLowerCase('az') === want.toLocaleLowerCase('az'))) return json(res, 409, { error: `Ofisdə artıq ${want} adlı işçi var: başqa ad verin`, needName: true });
       // götürmək geri qaytarılmır: ad və yer əvvəlcədən yoxlanılır ki, səhv ad namizədi hər iki ofis üçün itirməsin
@@ -1709,7 +1717,7 @@ const server = http.createServer(async (req, res) => {
       const { id, market = false, reference = '', showCompany = true } = await body(req); const agent = byId[id];
       if (!agent) return json(res, 404, { error: 'Belə adam yoxdur' });
       if (sAct === 'hire') {
-        if (EXCLUDED.has(id)) return json(res, 403, { error: 'Bu versiyada bu vəzifəyə işçi götürülmür' });
+        if (offStaff(agent)) return json(res, 403, { error: 'Bu vəzifə üzrə işə qəbul yoxdur' });
         if (isHired(id)) return json(res, 409, { error: `${agent.name} artıq bizdə işləyir` });
         if (staff.market[id]?.claimed) return json(res, 409, { error: `${agent.name} artıq başqa şirkətdə işləyir` });
         if (staff.market[id]?.cand) { birja.withdraw(staff.market[id].cand).catch(() => {}); delete staff.market[id]; } // geri götürüldü: birjadan çəkilir

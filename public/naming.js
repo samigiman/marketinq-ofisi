@@ -130,6 +130,11 @@ export const FLOORS = ['palid', 'qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta
 export const PROFILE_FIELDS = { kind: 40, about: 800, city: 40, place: 140, story: 1200, clients: 400, brand: 400 };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const SAFE = s => !/[<>{}`]/.test(s);
+// Bu ofisdə olmayan vəzifələr: vəzifə adı və bacarıqlar bu siyahıya düşürsə işçi əlavə olunmur və işə götürülmür.
+// Yoxlama hər yerdə eynidir: ayarlar, birjadan gələn namizəd, köhnə nüsxədən qalan işçi.
+const OFF_ROLE = /(^|[^a-zəıöüçşğ])(ppc|sem|cpc|cpm|ads?|adwords|smm\s*ads)($|[^a-zəıöüçşğ])|reklam|advert|digital|dijital|d[iı]c[iı]tal|rəqəmsal|reqemsal|targ[ei]t|tarqet|hədəfləm|performance|performans|media\s*ba[yi]|media\s*buy|paid|ödənişli|trafik|traffic|arbitraj/i;
+export const OFF_IDS = ['digital', 'target', 'ppc'];
+export const offRole = (...texts) => texts.some(t => OFF_ROLE.test(String(t || '').toLowerCase()));
 export const ASSIGN = ['auto', ...PROVIDERS];
 
 export function validateSetup(input, team, depts = null) {
@@ -149,7 +154,7 @@ export function validateSetup(input, team, depts = null) {
     const e = {};
     const name = clean(s?.name), role = clean(s?.role);
     if (name) { if (!NAME_RE.test(name)) errors.push(`staff.${id}.name`); else e.name = name; }
-    if (role) { if (role.length < 2 || role.length > 60 || /[<>{}`]/.test(role)) errors.push(`staff.${id}.role`); else e.role = role; }
+    if (role) { if (role.length < 2 || role.length > 60 || /[<>{}`]/.test(role) || offRole(role)) errors.push(`staff.${id}.role`); else e.role = role; }
     if (s?.gender === 'f' || s?.gender === 'm') e.gender = s.gender;
     if (s?.dept) { if (deptOk(s.dept)) e.dept = s.dept; else errors.push(`staff.${id}.dept`); }
     if (s?.look) { const l = checkLook(s.look); if (!l) errors.push(`staff.${id}.look`); else if (Object.keys(l).length) e.look = l; }
@@ -172,11 +177,11 @@ export function validateSetup(input, team, depts = null) {
     const e = { id };
     const name = clean(x?.name), role = clean(x?.role), bio = clean(x?.bio), skills = clean(x?.skills);
     if (!NAME_RE.test(name)) errors.push(`extra.${i}.name`); else e.name = name;
-    if (role.length < 2 || role.length > 60 || !SAFE(role)) errors.push(`extra.${i}.role`); else e.role = role;
+    if (role.length < 2 || role.length > 60 || !SAFE(role) || offRole(role)) errors.push(`extra.${i}.role`); else e.role = role;
     e.gender = x?.gender === 'm' ? 'm' : 'f';
     e.dept = x?.dept && deptOk(x.dept) ? x.dept : (depts ? Object.keys(depts)[0] : 'lead');
     if (bio.length > 300 || !SAFE(bio)) errors.push(`extra.${i}.bio`); else if (bio) e.bio = bio;
-    if (skills.length > 120 || !SAFE(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
+    if (skills.length > 120 || !SAFE(skills) || offRole(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
     if (x?.look) { const l = checkLook(x.look); if (!l) errors.push(`extra.${i}.look`); else if (Object.keys(l).length) e.look = l; }
     if (x?.traits) { const tr = checkTraits(x.traits); if (!tr) errors.push(`extra.${i}.traits`); else if (tr.length) e.traits = tr; }
     { const ab = checkAbout({ city: x?.city, age: x?.age }); if (ab === null) errors.push(`extra.${i}.about`); else Object.assign(e, ab); }
@@ -257,7 +262,7 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
   for (const t of TEAM) {
     const s = cfg.staff?.[t.id]; if (!s) continue;
     if (s.name && s.name !== t.name) { swaps.push([t.name, s.name]); t.name = s.name; }
-    if (s.role) t.role = s.role;
+    if (s.role && !offRole(s.role)) t.role = s.role;
     if (s.gender) t.gender = s.gender;
     if (s.dept) t.dept = s.dept;
     if (s.look) t.look = { ...t.look, ...s.look };
@@ -273,7 +278,7 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
   }
   // yeni işçilər: komandaya əlavə olunur (işə götürülməyiblər, Rəhbər istəsə götürür)
   for (const x of cfg.extra || []) {
-    if (!x?.name || !x?.role) continue;
+    if (!x?.name || !x?.role || offRole(x.role, x.skills)) continue;
     TEAM.push({ id: x.id, name: x.name, role: x.role, dept: x.dept, gender: x.gender, extra: true, screen: 'text', look: lookFor(x.id, x.gender),
       tasks: [`${x.role}: gündəlik iş`, 'Komanda ilə görüş', 'Həftəlik plan'], skills: (x.skills || x.role).split(/[,;]/).map(v => v.trim()).filter(Boolean).slice(0, 5),
       __orig: { name: x.name, role: x.role, gender: x.gender, dept: x.dept } });

@@ -3,7 +3,7 @@ export const DEPTS = {
   lead:     { name: 'Rəhbərlik & Strategiya', short: 'STRATEGİYA', color: '#3d6fb6' },
   creative: { name: 'Kreativ & Dizayn',       short: 'KREATİV',    color: '#ee6c4d' },
   content:  { name: 'Kontent & SMM',          short: 'KONTENT & SMM', color: '#8e6cf0' },
-  perf:     { name: 'Performans & Dijital',   short: 'PERFORMANS', color: '#14a38b' },
+  perf:     { name: 'SEO & Analitika',        short: 'ANALİTİKA',  color: '#14a38b' },
   sound:    { name: 'Səs studiyası',          short: 'SƏS STUDİYASI', color: '#e8a33d' },
 };
 

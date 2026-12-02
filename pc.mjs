@@ -9,7 +9,7 @@
 // Codex: öz sandbox-u (workspace-write) yazmağı qovluqla məhdudlaşdırır, amma oxumağı yox.
 // Ona görə Codex yalnız CODEX=1 ilə açılır; yoxsa engine: 'codex' olan personaj da Claude ilə işləyir.
 
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
 import { mkdir, readdir, stat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
