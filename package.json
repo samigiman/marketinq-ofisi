@@ -5,12 +5,14 @@
   "type": "module",
   "description": "3D marketinq ofisi: personajlar yaddaşı olan canlı Claude agentləridir (Three.js + Claude Code CLI + Ruflo)",
   "scripts": {
-    "start": "node server.mjs",
-    "app": "node server.mjs --open",
-    "demo": "MOCK=1 node server.mjs",
-    "test": "BIRJA_URL=off node --test test/*.test.mjs",
+    "start": "node start.mjs",
+    "app": "node start.mjs --open",
+    "demo": "MOCK=1 node start.mjs",
+    "install-app": "node install-app.mjs",
+    "stop": "node launch.mjs --stop",
+    "test": "BIRJA_URL=off UPDATE_CHECK=0 node --test test/*.test.mjs",
     "lint": "npx --yes eslint@9 .",
-    "test:coverage": "BIRJA_URL=off node --test --experimental-test-coverage test/*.test.mjs"
+    "test:coverage": "BIRJA_URL=off UPDATE_CHECK=0 node --test --experimental-test-coverage test/*.test.mjs"
   },
   "engines": {
     "node": ">=20"

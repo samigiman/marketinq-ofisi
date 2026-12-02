@@ -21,14 +21,19 @@ A 3D office in the browser. Each staff member is an AI agent that runs on the pe
 4. **The wizard does the rest.** Tell the person to follow its four steps: company, subscriptions, look, team.
    - On the subscriptions step each service has one button: Install, then Sign in. The sign-in opens the service's own page in the browser.
    - **Never ask for, type or store their passwords, tokens or API keys.** They sign in themselves.
-5. **Install as an app (optional).** In Chrome or Edge: menu → "Install app" (or the install icon in the address bar). In Safari on macOS: File → Add to Dock. After that it opens in its own window with the company's name.
-6. **Phone (optional).** See "Telefondan idarə" in README.md. Remote access is off by default and needs a password the person creates.
+5. **Make it start without a terminal.** Run `npm run install-app` (after the wizard, so the icon gets the company's name). It creates an app icon that starts the office in the background and opens it; tell the person where the icon is. Add `-- --login` only if they want it to start with the computer. After this they never need the terminal: stop the `npm run app` process you started and open the office once with the new icon to check it works.
+6. **Install as a browser app (optional).** In Chrome or Edge: menu → "Install app" (or the install icon in the address bar). In Safari on macOS: File → Add to Dock. After that it opens in its own window with the company's name.
+7. **Phone (optional).** See "Telefondan idarə" in README.md. Remote access is off by default and needs a password the person creates.
+
+## Updating later
+
+When the person asks to update: the office shows "Yeniləmə var" at the top left and its "Yenilə" button does everything. By hand: `git pull`, then `npm ci`, then restart with `npm start`. Their settings, staff and memory live in `outputs/` and `yaddas/`, which git does not touch. Never delete those folders and never run `git reset --hard` or `git clean` to "fix" an update; if `git pull` refuses, tell the person what it says.
 
 If something fails, read `docs/TROUBLESHOOTING.md` first.
 
 ## Rules for you while installing
 
-- **Use only `npm ci` / `npm start` / `npm run app`.** Do not run the server with `sudo` and do not change file permissions outside the repo.
+- **Use only `npm ci` / `npm start` / `npm run app` / `npm run install-app` / `npm run stop`.** Do not run the server with `sudo` and do not change file permissions outside the repo.
 - **Do not add `CLAUDE.md` or `GEMINI.md` files to this repository.** Staff agents run in a folder inside the repo. Claude and Gemini would load those files into every staff member's prompt and break their characters. Put notes in this file or under `docs/` instead.
 - **Do not publish or tunnel the office to the internet unless the person asks for it.** If they ask, follow the "Telefondan idarə" section of README.md, which requires a password.
 - **Port 5180 is the default.** If it is busy, start with `PORT=5181 npm run app`.

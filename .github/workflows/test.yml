@@ -16,6 +16,7 @@ concurrency:
 # BIRJA_URL=off: testlər ortaq iş birjasına (Cloudflare) heç vaxt müraciət etmir.
 env:
   BIRJA_URL: 'off'
+  UPDATE_CHECK: '0' # testlər yeniləmə üçün şəbəkəyə çıxmır
 
 jobs:
   test:

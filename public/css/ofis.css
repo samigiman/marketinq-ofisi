@@ -570,3 +570,26 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
   #ivDlg .iv-who .tags,#ivDlg .sugg{display:none}
   #pResign .res-t{display:none}
 }
+
+/* ---------------- yeniləmə (js/update.js): nişan, pəncərə, Ofis panelindəki versiya sətri ---------------- */
+.upd-chip{display:inline-flex;align-items:center;flex:none;min-height:var(--hit);border-radius:var(--r)}
+.upd-chip .chip{gap:var(--s1);white-space:nowrap}
+.upd-chip:hover .chip{background:var(--bg-raised)}
+.tbtn{display:inline-flex;align-items:center;min-height:var(--hit);padding:0 var(--s1);border-radius:var(--r);font-size:var(--fs-2);color:var(--acc);text-decoration:underline;text-underline-offset:2px}
+.tbtn[disabled]{opacity:.55;cursor:default}
+#updDlg .upd-notes{margin:var(--s3) 0;padding-left:var(--s4);overflow-wrap:anywhere}
+#updDlg .upd-notes li+li{margin-top:var(--s1)}
+#updDlg .upd-why{margin-top:var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--wait);border-radius:var(--r);background:var(--wait-soft);color:var(--wait)}
+#updDlg .upd-s{margin-top:var(--s3);color:var(--ink-2)}
+#updDlg .upd-s:empty{display:none}
+#updDlg .upd-bad{color:var(--err)}
+#updDlg .acts{align-items:center;flex-wrap:wrap}
+#updDlg .acts .tbtn{margin-right:auto}
+.ver{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s2);min-height:var(--hit);margin:0;font-size:var(--fs-1);color:var(--ink-2)}
+.ver .tbtn{font-size:var(--fs-1)}
+.off-page{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:var(--s5);background:var(--bg);color:var(--ink-2);font-size:var(--fs-3);text-align:center}
+.off-page p{margin:0}
+@media (max-width:900px){
+  .upd-chip{min-width:var(--hit);justify-content:center}
+  .upd-chip .chip{font-size:0;gap:0;padding:0 var(--s1)}
+}

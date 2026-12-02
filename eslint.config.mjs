@@ -2,7 +2,7 @@
 // təkrarlanan açar, əlçatmaz kod, const-un dəyişdirilməsi). Üslub qaydaları yoxdur.
 //   npx eslint@9 .
 const node = ['process', 'console', 'Buffer', 'URL', 'URLSearchParams', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'queueMicrotask',
-  'fetch', 'AbortController', 'TextDecoder', 'TextEncoder', 'structuredClone', 'performance', 'globalThis', 'Response', 'Request', 'Headers', 'FormData', 'Blob', '__dirname', '__filename', 'require', 'module', 'crypto'];
+  'fetch', 'AbortController', 'TextDecoder', 'TextEncoder', 'structuredClone', 'performance', 'globalThis', 'Response', 'Request', 'Headers', 'FormData', 'Blob', '__dirname', '__filename', 'require', 'module', 'crypto', 'AbortSignal'];
 const browser = ['window', 'document', 'navigator', 'location', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'ResizeObserver', 'MutationObserver',
   'IntersectionObserver', 'EventSource', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'getComputedStyle', 'matchMedia',
   'Image', 'Audio', 'OffscreenCanvas', 'ImageData', 'DOMParser', 'XMLSerializer', 'btoa', 'atob', 'alert', 'prompt', 'innerWidth', 'innerHeight', 'devicePixelRatio', 'screen',
