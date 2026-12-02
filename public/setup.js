@@ -605,7 +605,7 @@ function home() {
   const hired = base().filter(m => m.hired).length;
   const co = [st.company.trim() || view.defaults.company, clean(st.profile.kind), clean(st.profile.city)].filter(Boolean).join(' · ');
   const drive = view.docs === false ? '' : st.drive ? t('homeDrive', st.drive.folderName) : t('homeNoDrive');
-  const decor = st.look.decor ? `, ${lowerAz(t('decor'))}: ${lowerAz(t(LOOK_PRE.decor + st.look.decor))}` : '';
+  const decor = st.look.decor ? `, ${lowerAz(t('decor'))}: ${t(LOOK_PRE.decor + st.look.decor)}` : '';
   const rows = [
     ['tag', co, drive],
     ['monitor', subs.length ? subs.join(', ') : t('homeNoSub'), ''],
@@ -1082,7 +1082,7 @@ function paintPreview() {
   const any = view.providers.some(p => usable(p.id));
   const kind = clean(st.profile.kind), city = clean(st.profile.city);
   const last = st.home || st.step === STEPS.length - 1;
-  const decNow = decorFor(st.look), decTxt = st.look.decor ? t('pvDecor', lowerAz(t(LOOK_PRE.decor + st.look.decor))) + (st.look.decor === 'auto' && !decNow ? ` (${t('pvDecorOff')})` : '') : '';
+  const decNow = decorFor(st.look), decTxt = st.look.decor ? t('pvDecor', t(LOOK_PRE.decor + st.look.decor)) + (st.look.decor === 'auto' && !decNow ? ` (${t('pvDecorOff')})` : '') : '';
   const sum = last ? `<dl class="pv-sum">
       <dt>${t('pvSumSubs')}</dt><dd>${any ? view.providers.filter(p => usable(p.id)).map(p => esc(p.label)).join(', ') : t('demo')}</dd>
       <dt>${t('pvSumLook')}</dt><dd>${esc(lookTxt())}</dd>
