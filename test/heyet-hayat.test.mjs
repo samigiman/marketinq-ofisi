@@ -91,3 +91,28 @@ test('qeybət: söhbət yanlarında olmayan üçüncü həmkar haqqındadır, o 
     assert.ok('about' in plain);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('öyrənmə: bacarıq yaranır, təkrar öyrənmək və iş səviyyəni artırır, kompüterdə qeyd görünür, məşğul olanda rədd', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir, { MOCK_DELAY: '5' });
+  try {
+    assert.equal((await post(s.base, '/api/study', { agentId: 'seo' })).status, 409, 'işləməyən öyrənmir');
+    assert.equal((await post(s.base, '/api/study', { agentId: 'yoxdur' })).status, 400);
+    const r = await post(s.base, '/api/study', { agentId: 'designer', topic: 'Tipoqrafiya <b>əsasları</b>' });
+    assert.equal(r.status, 200); assert.equal((await r.json()).topic, 'Tipoqrafiya bəsasları/b');
+    assert.equal((await post(s.base, '/api/study', { agentId: 'designer' })).status, 409, 'eyni anda iki dəfə olmaz');
+    assert.ok((await get(s.base, '/api/staff')).studying.includes('designer'));
+    const st = await until(async () => { const v = await get(s.base, '/api/staff'); return v.skills.designer.length && !v.studying.length && v; });
+    const k = st.skills.designer[0];
+    assert.equal(k.level, 2); assert.equal(k.xp, 2); assert.ok(k.summary.length > 20); assert.match(k.file, /^bacariqlar\/[a-z0-9-]+\.md$/);
+    // mövzu verilməyəndə peşəsinin bacarıq siyahısından seçilir; iki dəfə öyrənəndə səviyyə artır
+    await post(s.base, '/api/study', { agentId: 'designer', topic: 'Tipoqrafiya <b>əsasları</b>' });
+    const st2 = await until(async () => { const v = await get(s.base, '/api/staff'); return !v.studying.length && v.skills.designer[0].xp >= 4 && v; });
+    assert.equal(st2.skills.designer.length, 1, 'eyni mövzu yeni bacarıq yaratmır'); assert.equal(st2.skills.designer[0].level, 2);
+    await post(s.base, '/api/study', { agentId: 'designer' });
+    const st3 = await until(async () => { const v = await get(s.base, '/api/staff'); return !v.studying.length && v.skills.designer.length === 2 && v; });
+    assert.ok(st3.skills.designer.some(x => x.name !== k.name));
+    assert.equal(st3.exp.designer.level, 'təcrübəli', 'öyrənmə təcrübə səviyyəsinə sayılır');
+    const mem = await readFile(path.join(dir, 'yaddas', 'designer.jsonl'), 'utf8'); assert.match(mem, /mövzusunu öyrəndim/);
+    const log = await get(s.base, '/api/pc?id=designer'); assert.match(JSON.stringify(log), /brauzer: axtarış/);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

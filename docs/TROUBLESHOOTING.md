@@ -95,7 +95,7 @@ Uzaq giriş yalnız Ulduzgram-a baxmaq üçündür. Mesajın mətni səbəbi gö
 | Cavab | Mesaj | Səbəb və həll |
 |---|---|---|
 | `401` | `Şifrə lazımdır` | Şifrə yoxdur və ya səhvdir. İstifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. |
-| `403` | `Bağlıdır: SOCIAL_PASSWORD təyin edilməyib` | Server şifrəsiz açılıb. Yenidən başladın: `SOCIAL_PASSWORD="$(cat ~/.marketinq-sosial-sifre)" npm start`. Şifrəni `openssl rand -base64 33 > ~/.marketinq-sosial-sifre` ilə yaradın. |
+| `403` | `Bağlıdır: şifrə təyin edilməyib` | Hələ şifrə yoxdur. Ofis paneli → «Telefondan giriş» → «Şifrə yarat». |
 | `403` | `İnternetdən yalnız sosial şəbəkəyə baxmaq olar` | Uzaq sorğu yalnız `GET` ilə və Ulduzgram ünvanlarına (`/`, `/sosial.html`, `/api/social/*`) icazəlidir. Ofisin idarəsi yalnız bu kompüterdən işləyir. |
 | `403` | `Başqa saytdan sorğu qəbul edilmir` | Başqa saytdan gələn POST rədd olunur (CSRF qoruması). Ofisi yalnız `http://localhost:5180` ünvanından istifadə edin. |
 | `429` | `Çox cəhd. Bir az sonra yenidən yoxlayın` | Eyni ünvandan 5 yanlış şifrədən sonra gözləmə 30 saniyədən başlayır, hər uğursuz cəhddə ikiqat artır, 15 dəqiqədə dayanır. Cavabdakı `Retry-After` başlığı qalan saniyəni göstərir. Serveri yenidən başlatmaq sayğacı sıfırlayır. |

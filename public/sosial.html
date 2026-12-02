@@ -21,6 +21,9 @@
   header b{font-size:var(--fs-3);font-weight:600} header span{color:var(--ink-2);font-size:var(--fs-1)}
   .chip{display:inline-flex;align-items:center;height:24px;padding:0 var(--s2);border:1px solid var(--wait);border-radius:var(--r-pill);font-size:var(--fs-1);color:var(--wait);background:var(--wait-soft)}
   nav{margin-left:auto;display:flex;gap:var(--s1)}
+  .tel{margin-left:auto;display:inline-flex;align-items:center;height:var(--hit);padding:0 var(--s3);border:1px solid var(--line-strong);border-radius:var(--r);background:var(--bg-raised);color:var(--ink);font-size:var(--fs-2);font-weight:500;text-decoration:none;white-space:nowrap}
+  .tel:hover{background:var(--bg-sunk)} .tel[hidden]{display:none}
+  .tel:not([hidden])+nav{margin-left:0}
   nav button{height:var(--hit);padding:0 var(--s3);border-radius:var(--r);color:var(--ink-2);font-weight:500}
   nav button:hover{background:var(--bg-sunk);color:var(--ink)}
   nav button.on{background:var(--acc-soft);color:var(--acc)}
@@ -60,11 +63,12 @@
   .empty{color:var(--ink-2);text-align:center;padding:var(--s6) var(--s4)}
   .note{color:var(--ink-2);font-size:var(--fs-1);margin:0 0 var(--s3)}
   @media (max-width:760px){.chat{grid-template-columns:1fr;height:auto}.threads{max-height:240px}.msgs{height:60vh} header{flex-wrap:wrap} header>span.sub{display:none}}
-  @media (max-width:480px){nav{width:100%;margin-left:0} nav button{flex:1}}
+  @media (max-width:480px){nav,.tel:not([hidden])+nav{width:100%;margin-left:0} nav button{flex:1}}
 </style>
 </head>
 <body>
 <header><b>Ulduzgram</b><span class="sub">Ulduz Marketinq komandasının öz şəbəkəsi</span><span id="simTag"></span>
+  <a class="tel" id="telLink" href="/#telefon" hidden>Telefondan giriş</a>
   <nav aria-label="Bölmələr"><button type="button" data-v="feed" class="on" aria-pressed="true">Lent</button><button type="button" data-v="chat" aria-pressed="false">Yazışma</button><button type="button" data-v="report" aria-pressed="false">Hesabat</button></nav></header>
 <main id="view"></main>
 <script type="module">
