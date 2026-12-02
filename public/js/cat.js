@@ -47,7 +47,7 @@ function decide() {
   if (r < 0.3 && !slept) { go(CAT_BED.x, CAT_BED.z); near = 'bed'; slept = true; return; }
   slept = false;
   if (r < 0.3) { const p = pick(POIS.filter(poiOpen)); near = null; go(p.x, p.z); }
-  else if (r < 0.65 && people.length) { const a = pick(people); near = a; go(a.seat.x + rand(-0.6, 0.6), a.seat.z + (a.seat.rot === 0 ? -0.7 : 0.7)); }
+  else if (r < 0.65 && people.length) { const a = pick(people); near = a; go(a.seat.x + rand(-0.6, 0.6), a.seat.z + (a.seat.rot === 0 ? -1 : 1)); }
   else { const p = pick(POIS.filter(poiOpen)); near = null; go(p.x + rand(-0.6, 0.6), p.z + rand(-0.6, 0.6)); }
 }
 export function updateCat(dt) {
@@ -60,7 +60,7 @@ export function updateCat(dt) {
     else {
       const tg = path[0], dx = tg.x - pos.x, dz = tg.y - pos.y, d = Math.hypot(dx, dz), step = 1.1 * dt;
       if (d > 0.001) rot += wrapA(Math.atan2(dx, dz) - rot) * Math.min(1, dt * 8);
-      if (d <= step) { pos.set(tg.x, tg.y); path.shift(); } else pos.add(new THREE.Vector2(dx / d * step, dz / d * step));
+      if (d <= step) { pos.set(tg.x, tg.y); path.shift(); } else { pos.x += dx / d * step; pos.y += dz / d * step; }
     }
   } else if ((timer -= dt) <= 0) decide();
   const walking = state === 'walk' && path.length;
