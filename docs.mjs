@@ -7,7 +7,7 @@
 //  - qalan bütün connector alətləri --disallowedTools ilə gizlədilir (həm təhlükəsizlik, həm də 250+ alətin təsviri
 //    konteksti doldurmasın deyə: onlarsız ~280k token, onlarla ~15k);
 //  - hook-lar söndürülür, boş qovluqda işləyir, sessiya saxlanmır.
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';

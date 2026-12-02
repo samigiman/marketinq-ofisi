@@ -21,7 +21,7 @@ function paintBadge() {
   b.className = 'mode ' + cls;
   b.innerHTML = `<i></i>${t}`;
   b.title = live.mode === 'offline' ? 'Server işləmir: npm start ilə başladın. Yalnız animasiya gedir.'
-    : live.mode === 'mock' ? 'Server işləyir, Claude çağırılmır: cavablar nümunədir.' : live.detail;
+    : live.mode === 'mock' ? `Cavablar nümunədir. ${live.detail || ''}`.trim() : live.detail;
 }
 
 async function post(url, data) {

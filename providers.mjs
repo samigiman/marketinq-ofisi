@@ -8,7 +8,7 @@
 //  - Gemini: alətlər, MCP, uzantılar və kontekst faylları söndürülür (bax: geminiArgs).
 // Persona: Codex və Gemini öz qaydalarına görə birbaşa soruşulanda özünü insan kimi təqdim etmir. Ona görə onlara oyun dürüst
 // şəkildə interaktiv hekayə kimi təqdim olunur (oyunçu personajların uydurma olduğunu bilir) və model personajı səsləndirir.
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { track, stopProc } from './proc.mjs';
@@ -83,6 +83,7 @@ export function createProviders({ env = () => process.env, workDir, gemini: gemi
     p.on('close', code => { clearTimeout(t); resolve({ code, out }); });
   });
 
+  const unknownCmd = s => s.code === -2 || (/unknown (command|option|argument)|unrecognized (sub)?command|invalid (sub)?command|usage:/i.test(s.out) && !/not logged in|log ?in required/i.test(s.out));
   async function detectOne(id) {
     await ready;
     const bin = INFO[id].bin;
@@ -90,13 +91,17 @@ export function createProviders({ env = () => process.env, workDir, gemini: gemi
     if (v.code === -1) return { installed: false, loggedIn: false, version: null, detail: 'quraşdırılmayıb' };
     const version = lastLine(v.out).slice(0, 60) || null;
     if (id === 'claude') {
-      const s = await probe(bin, ['auth', 'status']);
+      const s = await probe(bin, ['auth', 'status'], 30000);
       const loggedIn = s.code === 0 && !/not logged in|"loggedIn"\s*:\s*false/i.test(s.out);
+      // Köhnə versiyada "auth status" əmri yoxdur və ya cavab gecikir: girişi yoxlamaq olmur. Demo rejimdə saxlamaq əvəzinə
+      // qoşulu sayılır; giriş həqiqətən yoxdursa ilk işdə aydın xəta çıxacaq.
+      if (!loggedIn && unknownCmd(s)) return { installed: true, loggedIn: true, unverified: true, version, detail: 'giriş yoxlanmadı, ilk işdə bəlli olacaq' };
       return { installed: true, loggedIn, version, detail: loggedIn ? 'girişli' : 'giriş yoxdur' };
     }
     if (id === 'codex') {
-      const s = await probe(bin, ['login', 'status']);
+      const s = await probe(bin, ['login', 'status'], 30000);
       const loggedIn = s.code === 0 && /logged in/i.test(s.out) && !/not logged in/i.test(s.out);
+      if (!loggedIn && unknownCmd(s)) return { installed: true, loggedIn: true, unverified: true, version, detail: 'giriş yoxlanmadı, ilk işdə bəlli olacaq' };
       return { installed: true, loggedIn, version, detail: loggedIn ? lastLine(s.out).slice(0, 80) : 'giriş yoxdur' };
     }
     // Gemini-nin ayrıca "status" əmri yoxdur: girişi saxlanmış OAuth faylı və ya API açarı mühit dəyişəni göstərir.

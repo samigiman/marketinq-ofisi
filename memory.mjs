@@ -19,7 +19,7 @@
 //  - backfill(): Ruflo hazır olmayanda (ilk model yüklənməsi) və ya Ruflo xətasında yalnız JSONL-ə düşən xatirələr
 //    sonradan Ruflo-ya köçürülür. Ruflo-da olduğu bilinən id-lər <id>.rf.json-dadır ({ ids, at, sync }).
 
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
 import { appendFile, readFile, writeFile, mkdir, rename, link, readdir, stat } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
