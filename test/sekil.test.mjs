@@ -123,3 +123,17 @@ test('Ulduzgram şəkli: yalnız JPEG, yalnız mövcud təzə posta və bir dəf
     assert.equal((await (await fetch(s.base + '/api/social/feed')).json()).find(x => x.id === p.id).img, true);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('şirkətin Drive qovluğu: siyahı (demo), ayar saxlanır, göndərilən şəkil həmin qovluğa yazılır', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-sekil-')); const s = await startServer(dir);
+  try {
+    const l = await (await fetch(s.base + '/api/setup/drive')).json();
+    assert.equal(l.demo, true); assert.ok(l.folders.length >= 2 && l.folders.every(f => f.id && f.name));
+    const set = await (await post(s.base, '/api/setup', { done: true, company: 'My Group', drive: { folderId: '1AbCdEfGhIjKlMnOpQrStUv', folderName: 'My Group işləri', auto: true } })).json();
+    assert.deepEqual(set.drive, { folderId: '1AbCdEfGhIjKlMnOpQrStUv', folderName: 'My Group işləri', auto: true });
+    const r = await (await post(s.base, '/api/image', { agentId: 'designer', brief: 'Poster', kind: 'vector' })).json();
+    const done = await until(async () => (await (await fetch(s.base + '/api/images')).json()).images.find(i => i.id === r.image.id && i.status === 'done'));
+    assert.match((await (await post(s.base, '/api/image/drive', { id: done.id })).json()).folder, /^My Group işləri \/ /);
+    assert.equal((await post(s.base, '/api/setup', { done: true, drive: { folderId: 'x' } })).status, 400);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

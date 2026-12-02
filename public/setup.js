@@ -1,10 +1,12 @@
 // Ayarlar sehrbazı: 4 addım (şirkət, abunəlik, görünüş, komanda) və sağda canlı "ofisiniz" önizləməsi.
+// İlk açılış: yalnız şirkətin adı lazımdır, 1-ci addımdan «Sonra tamamlayaram» ilə ofis açılır. Ayarı olan ofis: icmal səhifəsi, hər bölməyə birbaşa keçid.
+// Drive: GET /api/setup/drive (?q=) şirkətin iş qovluğunu seçmək üçün qovluq siyahısı.
 // Məlumat: GET /api/setup (vəziyyət), POST /api/setup/recheck (girişləri yenidən yoxla), POST /api/setup (saxla),
 // /api/setup/connect (quraşdır / daxil ol), /api/setup/logo (yüklə, bax, sil).
 // POST /api/setup bütün ayarları əvəz edir: ona görə həmişə tam ayar göndərilir (profil, görünüş, yeni işçilər öz id-ləri ilə, abunəliklər,
 // işçilərin görünüşü və xasiyyəti). Sehrbazın tanımadığı sahələr köhnə ayardan olduğu kimi saxlanılır.
 // Yoxlama serverdəki ilə eynidir (naming.js validateSetup), xəta açarları da eynidir.
-import { validateSetup, PROFILE_FIELDS, WALLS, FLOORS, FURNITURE, APPEARANCE, TRAITS, lookFor } from './naming.js';
+import { validateSetup, PROFILE_FIELDS, WALLS, FLOORS, FURNITURE, CHAIRS, PLANTS, ART, LIGHT, DECOR, APPEARANCE, TRAITS, lookFor, decorFor } from './naming.js';
 import { TEAM as TEAM0 } from './team.js';
 import { icon as icon0, esc, hash, initials } from './js/util.js';
 
@@ -25,15 +27,26 @@ const DEF_ACCENT = '#1f5f4a'; // tokens.css --acc
 const ACCENTS = ['#1f5f4a', '#245a8d', '#a63d2a', '#8a6512', '#1f6f78', '#3b4045'];
 const INK_DARK = '#1d211f';
 // js/office.js ilə eyni rənglər: masa çaları
-const DESK = { tebii: ['#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20'], ag: ['#ece6da', '#e4dccb'] };
+const DESK = { tebii: ['#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20'], ag: ['#ece6da', '#e4dccb'], qara: ['#2e2f31', '#232425'] };
+const CHAIR = { yasil: '#3f6b57', boz: '#7f858a', goy: '#36546b', qirmizi: '#a63d2a', bej: '#cdbfa6', qara: '#2b2e33' };
+const PLANT_N = { az: 1, orta: 2, cox: 4 };
 const DESK_MIX = ['#9a7650', '#8f6c4c', '#e4dccb', '#b7c8bd'];
 // Hazır interyer üslubları: bir kliklə divar, döşəmə, mebel və rəng
 const STYLES = [
-  { id: 'studio', wall: 'isti', floor: 'palid', furniture: 'tebii', accent: '#1f5f4a' },
-  { id: 'minimal', wall: 'ag', floor: 'kafel', furniture: 'ag', accent: '#3b4045' },
-  { id: 'loft', wall: 'kerpic', floor: 'qoz', furniture: 'tund', accent: '#8a6512' },
-  { id: 'industrial', wall: 'beton', floor: 'beton', furniture: 'tund', accent: '#1f6f78' },
+  { id: 'studio', wall: 'isti', floor: 'palid', furniture: 'tebii', accent: '#1f5f4a', chairs: 'yasil', plants: 'orta', art: 'afisa', light: 'isti' },
+  { id: 'minimal', wall: 'ag', floor: 'kafel', furniture: 'ag', accent: '#3b4045', chairs: 'boz', plants: 'az', art: 'sade', light: 'neytral' },
+  { id: 'loft', wall: 'kerpic', floor: 'qoz', furniture: 'tund', accent: '#8a6512', chairs: 'qara', plants: 'orta', art: 'afisa', light: 'isti' },
+  { id: 'industrial', wall: 'beton', floor: 'beton', furniture: 'tund', accent: '#1f6f78', chairs: 'boz', plants: 'az', art: 'yox', light: 'soyuq' },
+  { id: 'yasil', wall: 'yasil', floor: 'palid', furniture: 'tebii', accent: '#1f5f4a', chairs: 'bej', plants: 'cox', art: 'sade', light: 'neytral' },
+  { id: 'tund', wall: 'tund', floor: 'tund-taxta', furniture: 'qara', accent: '#8a6512', chairs: 'qara', plants: 'az', art: 'afisa', light: 'isti' },
+  { id: 'skandi', wall: 'ag', floor: 'ag-taxta', furniture: 'ag', accent: '#245a8d', chairs: 'bej', plants: 'cox', art: 'sade', light: 'soyuq' },
+  { id: 'deniz', wall: 'goy', floor: 'ag-taxta', furniture: 'tebii', accent: '#245a8d', chairs: 'goy', plants: 'orta', art: 'afisa', light: 'neytral' },
 ];
+const STYLE_KEYS = ['wall', 'floor', 'furniture', 'accent', 'chairs', 'plants', 'art', 'light'];
+// Görünüş açarları: siyahıdan seçilənlər (rəng və loqo ayrıca). Mətn açarının ön şəkilçisi: t('w_isti'), t('c_boz') və s.
+const LOOK_LISTS = { wall: WALLS, floor: FLOORS, furniture: FURNITURE, chairs: CHAIRS, plants: PLANTS, art: ART, light: LIGHT, decor: DECOR };
+const LOOK_PRE = { wall: 'w_', floor: 'f_', furniture: 'm_', chairs: 'c_', plants: 'pl_', art: 'ar_', light: 'li_', decor: 'dc_' };
+const LOOK_SET = ['accent', ...Object.keys(LOOK_LISTS)];
 const LOOK_KEYS = Object.keys(APPEARANCE);
 
 // util.js-də olmayan bir neçə ikon (eyni üslub: 24 px, 1.5 xətt)
@@ -56,8 +69,19 @@ const T = {
     steps: ['Şirkət', 'Abunəlik', 'Görünüş', 'Komanda'],
     stepOf: (i, n) => `Addım ${i} / ${n}`, hasErr: 'səhv var', toOffice: 'Ofisə qayıt',
     back: 'Geri', nextTo: s => `Növbəti: ${s}`, saveNow: 'Saxla və ofisi aç',
-    hero: 'Bu, sizin ofisinizdir. Ona şirkətinizin adını və loqosunu verin, abunəliyinizi qoşun, komandanı tanıyın.',
-    heroNote: 'Hamısını sonra bu səhifədə dəyişmək olar.', skipNew: 'Standart ayarlarla aç',
+    hero: 'Şirkətinizin adını yazın və ofisi açın.', heroNote: 'Qalan hər şeyin hazır ayarı var: istədiyiniz vaxt bu səhifədə tamamlayarsınız.',
+    onlyName: 'yalnız şirkətin adı lazımdır', optional: 'istəyə görə',
+    later: 'Sonra tamamlayaram, ofisi aç', laterNeed: 'Şirkətin adını yazın: ondan sonra ofisi dərhal aça bilərsiniz.',
+    laterOk: 'Qalan addımlar istəyə görədir. İndi açsanız, ofis hazır ayarlarla açılır; hamısını sonra Ayarlardan dəyişmək olar.',
+    homeLead: 'Nəyi dəyişmək istəyirsiniz? Bölməni açın, dəyişin və saxlayın.', homeEdit: 'Dəyiş', homeEditL: s => `${s}: dəyiş`, allSettings: 'Bütün ayarlar',
+    homeNoDrive: 'Drive qovluğu seçilməyib', homeDrive: n => `Drive qovluğu: ${n}`, homeNoSub: 'Abunəlik qoşulmayıb: demo rejim', homeDirty: 'Saxlanmamış dəyişiklik var.',
+    moreN: n => (n ? `${n} sahə dolub` : 'boşdur'),
+    drvH: 'Şirkətin iş qovluğu (Google Drive)', drvP: 'İşçilər şirkətinizin sənədlərinə buradan baxır, hazır işləri də bura göndərir.',
+    drvPick: 'Drive-dan qovluq seç', drvLoading: 'Qovluqlar axtarılır…', drvLoadingP: 'Bir dəqiqəyə qədər çəkə bilər. Gözləmək istəməsəniz, ləğv edin: qalan ayarlar işləyir.',
+    drvCancel: 'Ləğv et', drvCancelled: 'Axtarış ləğv edildi', drvSearch: 'Qovluğun adı ilə axtar', drvSearchPh: 'məs. Marketinq', drvFind: 'Axtar',
+    drvList: 'Qovluqlar', drvDemo: 'nümunə', drvEmpty: 'Qovluq tapılmadı. Başqa adla axtarın.', drvFound: n => `${n} qovluq tapıldı`,
+    drvChoose: 'Seç', drvChooseL: n => `${n}: bu qovluğu seç`, drvChosen: n => `Seçildi: ${n}`, drvChange: 'Dəyiş', drvRemove: 'Sil', drvRemoved: 'Qovluq silindi',
+    drvAuto: 'Hər tapşırıqda əvvəl bu qovluğa baxılsın', drvClose: 'Bağla', drvFail: 'Drive cavab vermədi. Yenidən cəhd edin.', eDrive: 'Bu qovluq qəbul olunmadı. Başqasını seçin.',
     // 1. şirkət
     coH: 'Şirkətiniz', company: 'Şirkətin adı', companyPh: 'Şirkətinizin adı, məs. Microsoft',
     companyHint: 'Ofisin divarındakı lövhədə və başlıqda görünür.', companyDef: n => `Boş qalsa: ${n}.`,
@@ -80,7 +104,8 @@ const T = {
     // 2. abunəlik
     aiH: 'Abunəliyinizi qoşun',
     aiLead: 'Komanda sizin Claude, ChatGPT və ya Gemini abunəliyinizlə işləyir. Biri kifayətdir. Giriş həmin xidmətin öz səhifəsində olur: bu sayt şifrənizi görmür və saxlamır.',
-    noneOn: 'Hələ heç biri qoşulmayıb. Ofis demo rejimdə açılacaq: işçilər gəzir və danışır, amma cavablar nümunədir. Sonra qayıdıb qoşmaq olar.',
+    noneOn: 'Hələ heç biri qoşulmayıb. Aşağıdakı düymə ilə başlayın. Qoşmasanız, ofis demo rejimdə açılır: işçilər gəzir və danışır, amma cavablar nümunədir.',
+    aiOk: n => `${n} qoşulub. Komanda işə hazırdır.`, aiRec: 'Buradan başlayın', aiOthers: n => `Başqa abunəliklər (${n})`,
     recheck: 'Yenidən yoxla', rechecking: 'Yoxlanılır…', recheckDone: 'Yoxlanıldı', recheckFail: 'Server cavab vermədi',
     stNoInstall: 'Qoşulmayıb', stNoLogin: 'Giriş lazımdır', stOk: 'Qoşulub', stOff: 'Söndürülüb',
     stLimit: t => `Limit dolub, ${t}-dək`, stPause: t => `Fasilə, ${t}-dək`,
@@ -112,23 +137,35 @@ const T = {
     use: 'İstifadə et', up: n => `${n}: sırada yuxarı`, down: n => `${n}: sırada aşağı`,
     runs: 'İndi kim harada işləyəcək', runsNone: 'Heç kim', runsDemo: 'Qoşulu abunəlik yoxdur: hamı demo rejimdədir.',
     // 3. görünüş
-    lookH: 'Ofisin görünüşü', lookLead: 'Hazır üslubu seçin, sonra istədiyinizi ayrıca dəyişin. Önizləmədə dərhal görünür.',
-    styleH: 'İnteryer üslubu', style_studio: 'İsti studiya', style_minimal: 'Ağ minimal', style_loft: 'Loft kərpic', style_industrial: 'Beton sənaye',
-    styleD_studio: 'Suvaq, palıd, təbii taxta', styleD_minimal: 'Ağ divar, kafel, ağ mebel', styleD_loft: 'Kərpic, qoz, tünd taxta', styleD_industrial: 'Beton, beton, tünd taxta',
-    accent: 'Əsas rəng', accentHint: 'Stullarda, afişalarda və işarələrdə görünür.', custom: 'Öz rənginiz',
+    lookH: 'Ofisin görünüşü', lookLead: 'Hazır üslubu seçin. İstəsəniz, aşağıdakı bölmələrdə hər hissəni ayrıca dəyişin. Önizləmədə dərhal görünür.',
+    styleH: 'Hazır üslublar', style_studio: 'İsti studiya', style_minimal: 'Ağ minimal', style_loft: 'Loft kərpic', style_industrial: 'Beton sənaye',
+    style_yasil: 'Yaşıl ofis', style_tund: 'Tünd studiya', style_skandi: 'Skandinav ağ', style_deniz: 'Dəniz göyü',
+    styleD_studio: 'Suvaq, palıd, yaşıl stullar', styleD_minimal: 'Ağ divar, kafel, boz stullar', styleD_loft: 'Kərpic, qoz, qara stullar', styleD_industrial: 'Beton, soyuq işıq, afişasız',
+    styleD_yasil: 'Yaşıl divar, çox bitki', styleD_tund: 'Tünd divar, qara mebel', styleD_skandi: 'Ağ taxta, bej stullar, çox bitki', styleD_deniz: 'Göy divar, ağ taxta',
+    gWalls: 'Divar və döşəmə', gFurn: 'Mebel', gGreen: 'Bitki və divar', gLight: 'İşıq', gDecor: 'Bayram bəzəyi', gBrand: 'Loqo və rəng', sumStd: 'standart', sumLogo: 'loqo var',
+    accent: 'Əsas rəng', accentHint: 'Afişalarda və işarələrdə görünür. Stul rəngi seçilməyibsə, önizləmədə stullar da bu rəngdədir.', custom: 'Öz rənginiz',
     acc_0: 'Meşə yaşılı', acc_1: 'Göy', acc_2: 'Terrakota', acc_3: 'Xardal', acc_4: 'Firuzəyi', acc_5: 'Qrafit',
     contrast: (ink, r) => `${ink} yazı ilə kontrast ${r}:1`, inkWhite: 'ağ', inkDark: 'tünd',
     lowContrast: 'Bu rəngdə yazı zəif oxunur. Bir az tünd və ya açıq rəng seçin.',
-    wall: 'Divar', floor: 'Döşəmə', furniture: 'Mebel',
-    w_isti: 'İsti suvaq', w_ag: 'Ağ', w_kerpic: 'Kərpic', w_beton: 'Beton',
-    f_palid: 'Palıd', f_qoz: 'Qoz', f_beton: 'Beton', f_kafel: 'Kafel',
-    m_tebii: 'Təbii taxta', m_tund: 'Tünd taxta', m_ag: 'Ağ',
+    wall: 'Divar', floor: 'Döşəmə', furniture: 'Masalar', chairs: 'Stullar', plants: 'Bitkilər', art: 'Divardakı şəkillər', light: 'İşığın tonu', decor: 'Bayram bəzəyi',
+    w_isti: 'İsti suvaq', w_ag: 'Ağ', w_kerpic: 'Kərpic', w_beton: 'Beton', w_yasil: 'Yaşıl', w_goy: 'Göy', w_tund: 'Tünd',
+    f_palid: 'Palıd', f_qoz: 'Qoz', f_beton: 'Beton', f_kafel: 'Kafel', 'f_ag-taxta': 'Ağ taxta', 'f_tund-taxta': 'Tünd taxta',
+    m_tebii: 'Təbii taxta', m_tund: 'Tünd taxta', m_ag: 'Ağ', m_qara: 'Qara',
+    c_yasil: 'Yaşıl', c_boz: 'Boz', c_goy: 'Göy', c_qirmizi: 'Qırmızı', c_bej: 'Bej', c_qara: 'Qara',
+    pl_az: 'Az', pl_orta: 'Orta', pl_cox: 'Çox', ar_afisa: 'Afişalar', ar_sade: 'Sadə çərçivələr', ar_yox: 'Yoxdur',
+    li_isti: 'İsti', li_neytral: 'Neytral', li_soyuq: 'Soyuq',
+    dc_: 'Yoxdur', dc_auto: 'Təqvimə görə', 'dc_yeni-il': 'Yeni il', dc_novruz: 'Novruz', 'dc_ad-gunu': 'Ad günü',
+    decorAutoHint: 'Təqvimə görə: Yeni il və Novruz vaxtı özü bəzənir.', pvDecor: n => `Bayram bəzəyi: ${n}`, pvDecorOff: 'indi bayram vaxtı deyil',
     lookReset: 'Standart görünüşə qaytar', lookResetDone: 'Standart görünüşə qaytarıldı', lookUnset: 'Seçilməyən hissə ofisdə indiki kimi qalır.',
     // 4. komanda
-    teamH: 'Komandanız', teamLead: 'Adları, vəzifələri və şöbələri dəyişin, hər kəsə görünüş və xasiyyət seçin. Adlar təkrarlanmamalıdır: işçilər bir-birini adla tanıyır.',
+    teamH: 'Komandanız', teamLead: 'Sətrə basın: ad, vəzifə, şəhər, yaş, görünüş və xasiyyət açılır. Adlar təkrarlanmamalıdır: işçilər bir-birini adla tanıyır.',
+    city: 'Şəhər', age: 'Yaş', agePh: 'məs. 30', cityPh: 'məs. Gəncə', aboutL: 'Haqqında',
+    aboutPhStd: 'Hazır tərcümeyi-halı qalır. Dəyişmək üçün yazın.', aboutPhNew: (c, r) => `Boş qalsa: «${c} komandasında ${r} işləyir.»`,
+    renamedHint: 'Adı dəyişdiniz: şəhəri və qısa məlumatı yazın, yoxsa neytral qalacaq.',
+    eCity: 'Yalnız hərf, ən çox 40 simvol.', eAge: 'Yaş 18 ilə 75 arasında olmalıdır.',
     hiredH: n => `İşdə olanlar (${n})`, notHired: n => `Hələ işə götürülməyənlər (${n})`,
     name: 'Ad', gender: 'Cins', female: 'Qadın', male: 'Kişi', role: 'Vəzifə', dept: 'Şöbə', sub: 'Abunəlik', auto: 'Avtomatik',
-    now: 'İndi', demo: 'demo', reset: 'Sıfırla', resetL: n => `${n}: standart ad, cins, vəzifə, şöbə və görünüş`, orig: (n, r) => `Standart: ${n}, ${r}`,
+    now: 'İndi', demo: 'demo', reset: 'Sıfırla', resetL: n => `${n}: standart ad, cins, vəzifə, şöbə, məlumat və görünüş`, orig: (n, r) => `Standart: ${n}, ${r}`,
     hiredChip: 'işdədir', candChip: 'namizəd',
     charH: 'Görünüş və xasiyyət', moreCard: 'Ətraflı',
     skin: 'Dəri', hair: 'Saç rəngi', hstyle: 'Saç düzümü', accs: 'Aksesuar', top: 'Geyim rəngi',
@@ -167,8 +204,19 @@ const T = {
     steps: ['Company', 'Subscription', 'Look', 'Team'],
     stepOf: (i, n) => `Step ${i} of ${n}`, hasErr: 'has errors', toOffice: 'Back to the office',
     back: 'Back', nextTo: s => `Next: ${s}`, saveNow: 'Save and open the office',
-    hero: 'This is your office. Name it after the business, add the logo, connect your subscription and meet the team.',
-    heroNote: 'You can change all of it later on this page.', skipNew: 'Open with default settings',
+    hero: 'Type your company name and open the office.', heroNote: 'Everything else has a ready default: finish it on this page whenever you like.',
+    onlyName: 'only the company name is needed', optional: 'optional',
+    later: 'Finish later, open the office', laterNeed: 'Type the company name: after that you can open the office right away.',
+    laterOk: 'The other steps are optional. If you open now, the office starts with ready defaults; you can change everything later in Settings.',
+    homeLead: 'What would you like to change? Open a section, edit it and save.', homeEdit: 'Edit', homeEditL: s => `Edit: ${s}`, allSettings: 'All settings',
+    homeNoDrive: 'No Drive folder chosen', homeDrive: n => `Drive folder: ${n}`, homeNoSub: 'No subscription connected: demo mode', homeDirty: 'There are unsaved changes.',
+    moreN: n => (n ? `${n} ${n === 1 ? 'field' : 'fields'} filled` : 'empty'),
+    drvH: 'Company work folder (Google Drive)', drvP: 'The staff read your company documents here and send finished work to it.',
+    drvPick: 'Choose a folder from Drive', drvLoading: 'Looking for folders…', drvLoadingP: 'This can take up to a minute. If you would rather not wait, cancel: the rest of the settings still work.',
+    drvCancel: 'Cancel', drvCancelled: 'Search cancelled', drvSearch: 'Search by folder name', drvSearchPh: 'e.g. Marketing', drvFind: 'Search',
+    drvList: 'Folders', drvDemo: 'sample', drvEmpty: 'No folder found. Try another name.', drvFound: n => `${n} ${n === 1 ? 'folder' : 'folders'} found`,
+    drvChoose: 'Choose', drvChooseL: n => `Choose the folder ${n}`, drvChosen: n => `Chosen: ${n}`, drvChange: 'Change', drvRemove: 'Remove', drvRemoved: 'Folder removed',
+    drvAuto: 'Look in this folder first on every task', drvClose: 'Close', drvFail: 'Drive did not answer. Try again.', eDrive: 'This folder was not accepted. Choose another one.',
     coH: 'The company', company: 'Company name', companyPh: 'Company name, e.g. Microsoft',
     companyHint: 'Shown on the office wall sign and in the header.', companyDef: n => `If empty: ${n}.`,
     logo: 'Logo', logoDrop: 'Drop your logo here', logoOr: 'or', logoPick: 'Choose a file', logoChange: 'Choose another file',
@@ -189,7 +237,8 @@ const T = {
     p_kind: 'Field', count: (n, m) => `${n} / ${m}`,
     aiH: 'Connect your subscription',
     aiLead: 'The team works on your own Claude, ChatGPT or Gemini subscription. One is enough. Sign-in happens on that service’s own page: this site never sees or stores your password.',
-    noneOn: 'None is connected yet. The office will open in demo mode: the staff walk and talk, but the answers are samples. You can come back and connect one later.',
+    noneOn: 'None is connected yet. Start with the button below. If you skip this, the office opens in demo mode: the staff walk and talk, but the answers are samples.',
+    aiOk: n => `${n} is connected. The team is ready to work.`, aiRec: 'Start here', aiOthers: n => `Other subscriptions (${n})`,
     recheck: 'Check again', rechecking: 'Checking…', recheckDone: 'Checked', recheckFail: 'The server did not answer',
     stNoInstall: 'Not connected', stNoLogin: 'Sign-in needed', stOk: 'Connected', stOff: 'Turned off',
     stLimit: t => `Limit reached until ${t}`, stPause: t => `Paused until ${t}`,
@@ -220,22 +269,34 @@ const T = {
     stratSpr: 'Evenly', stratSprD: 'The staff at work are shared evenly between connected subscriptions.',
     use: 'Use', up: n => `Move ${n} up`, down: n => `Move ${n} down`,
     runs: 'Who will work where', runsNone: 'Nobody', runsDemo: 'No subscription is connected: everyone is in demo mode.',
-    lookH: 'Office look', lookLead: 'Pick a ready style, then change any part on its own. The preview updates right away.',
-    styleH: 'Interior style', style_studio: 'Warm studio', style_minimal: 'White minimal', style_loft: 'Brick loft', style_industrial: 'Concrete industrial',
-    styleD_studio: 'Plaster, oak, natural wood', styleD_minimal: 'White wall, tile, white furniture', styleD_loft: 'Brick, walnut, dark wood', styleD_industrial: 'Concrete, concrete, dark wood',
-    accent: 'Main colour', accentHint: 'Used on chairs, posters and markers.', custom: 'Your own colour',
+    lookH: 'Office look', lookLead: 'Pick a ready style. If you like, change any part on its own in the sections below. The preview updates right away.',
+    styleH: 'Ready styles', style_studio: 'Warm studio', style_minimal: 'White minimal', style_loft: 'Brick loft', style_industrial: 'Concrete industrial',
+    style_yasil: 'Green office', style_tund: 'Dark studio', style_skandi: 'Scandinavian white', style_deniz: 'Sea blue',
+    styleD_studio: 'Plaster, oak, green chairs', styleD_minimal: 'White wall, tile, grey chairs', styleD_loft: 'Brick, walnut, black chairs', styleD_industrial: 'Concrete, cool light, no posters',
+    styleD_yasil: 'Green wall, many plants', styleD_tund: 'Dark wall, black furniture', styleD_skandi: 'White wood, beige chairs, many plants', styleD_deniz: 'Blue wall, white wood',
+    gWalls: 'Wall and floor', gFurn: 'Furniture', gGreen: 'Plants and wall art', gLight: 'Light', gDecor: 'Holiday decor', gBrand: 'Logo and colour', sumStd: 'default', sumLogo: 'logo added',
+    accent: 'Main colour', accentHint: 'Used on posters and markers. If no chair colour is chosen, the chairs in the preview use it too.', custom: 'Your own colour',
     acc_0: 'Forest green', acc_1: 'Blue', acc_2: 'Terracotta', acc_3: 'Mustard', acc_4: 'Teal', acc_5: 'Graphite',
     contrast: (ink, r) => `Contrast with ${ink} text ${r}:1`, inkWhite: 'white', inkDark: 'dark',
     lowContrast: 'Text is hard to read on this colour. Pick a slightly darker or lighter one.',
-    wall: 'Wall', floor: 'Floor', furniture: 'Furniture',
-    w_isti: 'Warm plaster', w_ag: 'White', w_kerpic: 'Brick', w_beton: 'Concrete',
-    f_palid: 'Oak', f_qoz: 'Walnut', f_beton: 'Concrete', f_kafel: 'Tile',
-    m_tebii: 'Natural wood', m_tund: 'Dark wood', m_ag: 'White',
+    wall: 'Wall', floor: 'Floor', furniture: 'Desks', chairs: 'Chairs', plants: 'Plants', art: 'Wall art', light: 'Light tone', decor: 'Holiday decor',
+    w_isti: 'Warm plaster', w_ag: 'White', w_kerpic: 'Brick', w_beton: 'Concrete', w_yasil: 'Green', w_goy: 'Blue', w_tund: 'Dark',
+    f_palid: 'Oak', f_qoz: 'Walnut', f_beton: 'Concrete', f_kafel: 'Tile', 'f_ag-taxta': 'White wood', 'f_tund-taxta': 'Dark wood',
+    m_tebii: 'Natural wood', m_tund: 'Dark wood', m_ag: 'White', m_qara: 'Black',
+    c_yasil: 'Green', c_boz: 'Grey', c_goy: 'Blue', c_qirmizi: 'Red', c_bej: 'Beige', c_qara: 'Black',
+    pl_az: 'Few', pl_orta: 'Some', pl_cox: 'Many', ar_afisa: 'Posters', ar_sade: 'Plain frames', ar_yox: 'None',
+    li_isti: 'Warm', li_neytral: 'Neutral', li_soyuq: 'Cool',
+    dc_: 'None', dc_auto: 'By the calendar', 'dc_yeni-il': 'New Year', dc_novruz: 'Novruz', 'dc_ad-gunu': 'Birthday',
+    decorAutoHint: 'By the calendar: the office decorates itself for New Year and Novruz.', pvDecor: n => `Holiday decor: ${n}`, pvDecorOff: 'no holiday right now',
     lookReset: 'Back to the default look', lookResetDone: 'Back to the default look', lookUnset: 'Anything not chosen stays as it is in the office.',
-    teamH: 'Your team', teamLead: 'Change names, job titles and departments, and pick a look and character for each person. Names must be different: the staff know each other by name.',
+    teamH: 'Your team', teamLead: 'Press a row to open the name, job title, city, age, look and character. Names must be different: the staff know each other by name.',
+    city: 'City', age: 'Age', agePh: 'e.g. 30', cityPh: 'e.g. Ganja', aboutL: 'About',
+    aboutPhStd: 'The ready-made bio stays. Type here to change it.', aboutPhNew: (c, r) => `If empty: “Works as ${r} in the ${c} team.”`,
+    renamedHint: 'You changed the name: add the city and a short note, otherwise they stay neutral.',
+    eCity: 'Letters only, 40 characters at most.', eAge: 'Age must be between 18 and 75.',
     hiredH: n => `At work (${n})`, notHired: n => `Not hired yet (${n})`,
     name: 'Name', gender: 'Gender', female: 'Female', male: 'Male', role: 'Job title', dept: 'Department', sub: 'Subscription', auto: 'Automatic',
-    now: 'Now', demo: 'demo', reset: 'Reset', resetL: n => `${n}: default name, gender, job title, department and look`, orig: (n, r) => `Default: ${n}, ${r}`,
+    now: 'Now', demo: 'demo', reset: 'Reset', resetL: n => `${n}: default name, gender, job title, department, details and look`, orig: (n, r) => `Default: ${n}, ${r}`,
     hiredChip: 'at work', candChip: 'candidate',
     charH: 'Look and character', moreCard: 'More',
     skin: 'Skin', hair: 'Hair colour', hstyle: 'Hairstyle', accs: 'Accessory', top: 'Clothes colour',
@@ -277,12 +338,15 @@ const SI = name => STEPS.indexOf(name);
 const PKEYS = Object.keys(PROFILE_FIELDS);
 const MORE_KEYS = ['about', 'city', 'place', 'story', 'clients', 'brand'];
 const LONG = new Set(['about', 'story', 'clients', 'brand', 'place']); // çoxsətirli sahələr (sayğacla)
-const STAFF_OWN = ['name', 'role', 'gender', 'dept', 'look', 'traits']; // sehrbazın idarə etdiyi işçi sahələri
-const LOOK_OWN = ['accent', 'wall', 'floor', 'furniture', 'logo'];
+const STAFF_OWN = ['name', 'role', 'gender', 'dept', 'look', 'traits', 'about']; // sehrbazın idarə etdiyi işçi sahələri
+const EXTRA_OWN = ['id', 'name', 'role', 'gender', 'dept', 'bio', 'skills', 'look', 'traits', 'city', 'age'];
+const LOOK_OWN = [...LOOK_SET, 'logo'];
+const noLook = () => Object.fromEntries(LOOK_SET.map(k => [k, '']));
 let view = null, exSeq = 0, initial = null;
 const st = {
-  step: 0, company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
-  profile: {}, kindOther: false, look: { accent: '', wall: '', floor: '', furniture: '' }, lookKeep: {},
+  step: 0, home: false, seen: new Set(), company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
+  profile: {}, kindOther: false, look: noLook(), lookKeep: {},
+  drive: null, drv: { state: 'idle', list: [], demo: false, error: '', q: '', since: 0 }, // Drive qovluğu: seçilən və seçim pəncərəsinin vəziyyəti
   hasLogo: false, logoSrc: '', logoMsg: '', logoBusy: false,
   extra: [], jobs: {}, connMsg: {}, open: {}, ikMsg: {},
 };
@@ -308,6 +372,7 @@ function fromView(v) {
     st.staff[m.id] = {
       name: s.name || m.original.name, role: s.role || m.original.role, gender: s.gender || m.gender || defGender(m.id), dept: s.dept || m.original.dept,
       assign: m.assign || 'auto', lk: okLook(s.look), traits: okTraits(s.traits), keep: omit(s, STAFF_OWN),
+      city: s.about?.city || '', age: s.about?.age ? String(s.about.age) : '', bio: s.about?.bio || '', wasRenamed: !!s.name && s.name !== m.original.name,
     };
   }
   const known = v.providers.map(p => p.id);
@@ -318,13 +383,16 @@ function fromView(v) {
   st.profile = Object.fromEntries(PKEYS.map(k => [k, pr[k] || '']));
   st.kindOther = !!st.profile.kind && kindIndex(st.profile.kind) < 0;
   const lk = cfg.look || v.look || {};
-  st.look = { accent: lk.accent || '', wall: lk.wall || '', floor: lk.floor || '', furniture: lk.furniture || '' };
+  st.look = Object.fromEntries(LOOK_SET.map(k => [k, (k === 'accent' ? lk.accent : LOOK_LISTS[k].includes(lk[k]) && lk[k]) || '']));
+  const dr = cfg.drive || v.drive;
+  st.drive = dr?.folderId ? { folderId: dr.folderId, folderName: dr.folderName || '', auto: dr.auto === true } : null;
   st.lookKeep = omit(lk, LOOK_OWN);
   st.hasLogo = !!v.hasLogo;
   st.extra = (cfg.extra || v.extra || []).map(x => ({
     key: ++exSeq, id: x.id, name: x.name || '', role: x.role || '', gender: x.gender === 'm' ? 'm' : 'f', dept: x.dept || v.depts[0]?.id || '',
-    bio: x.bio || '', skills: x.skills || '', lk: okLook(x.look), traits: okTraits(x.traits),
+    bio: x.bio || '', skills: x.skills || '', city: x.city || '', age: x.age ? String(x.age) : '', lk: okLook(x.look), traits: okTraits(x.traits), keep: omit(x, EXTRA_OWN),
   }));
+  st.home = !v.needsSetup;
   st.jobs = v.connect || {};
   L = cfg.lang || (v.config ? 'az' : (navigator.language || '').toLowerCase().startsWith('az') ? 'az' : 'en');
   initial = payload();
@@ -332,6 +400,19 @@ function fromView(v) {
 }
 const kindIndex = k => { const l = lowerAz(clean(k)); return [T.az.kinds, T.en.kinds].map(a => a.findIndex(x => lowerAz(x) === l)).find(i => i >= 0) ?? -1; };
 
+// İşçinin öz məlumatı (şəhər, yaş, haqqında): yalnız dolu sahələr. Yaş rəqəm deyilsə olduğu kimi gedir ki, yoxlama səhvi göstərsin.
+function aboutOf(o) {
+  const city = clean(o.city), age = clean(o.age), bio = clean(o.bio);
+  return { ...(city ? { city } : {}), ...(age ? { age: /^\d+$/.test(age) ? +age : age } : {}), ...(bio ? { bio } : {}) };
+}
+// Şəhər / yaş / haqqında səhvi: server bir açar qaytarır (…about), hansı sahənin səhv olduğunu burada ayırırıq.
+function aboutErrs(out, pre, o, bioMax) {
+  const c = clean(o.city), g = clean(o.age), b = clean(o.bio), n = Object.keys(out).length;
+  if (c && (c.length > 40 || !/^[\p{L}][\p{L} .'-]*$/u.test(c))) out[pre + 'city'] = t('eCity');
+  if (g && !(/^\d+$/.test(g) && +g >= 18 && +g <= 75)) out[pre + 'age'] = t('eAge');
+  if (bioMax && b && (b.length > bioMax || /[<>{}`]/.test(b))) out[pre + 'bio'] = t('eText', bioMax);
+  if (Object.keys(out).length === n) out[pre + 'city'] = t('eCity');
+}
 // Göndəriləcək tam ayar. Ad, vəzifə, cins və şöbə əsl dəyərlə müqayisə olunur: yalnız fərqli olan yazılır.
 // Profil, görünüş və yeni işçilər həmişə tam göndərilir (saxlama bütün ayarı əvəz edir).
 function payload() {
@@ -344,21 +425,24 @@ function payload() {
     if (s.dept && s.dept !== m.original.dept) e.dept = s.dept;
     if (Object.keys(s.lk).length) e.look = { ...s.lk };
     if (s.traits.length) e.traits = [...s.traits];
+    const about = aboutOf(s); if (Object.keys(about).length) e.about = about;
     if (Object.keys(e).length) staff[m.id] = e;
   }
   const assign = Object.fromEntries(Object.entries(st.staff).filter(([, s]) => s.assign !== 'auto').map(([id, s]) => [id, s.assign]));
   const company = st.company.trim(), boss = st.boss.trim();
   const profile = Object.fromEntries(PKEYS.map(k => [k, clean(st.profile[k])]).filter(([, v]) => v));
   const look = { ...st.lookKeep };
-  for (const k of ['accent', 'wall', 'floor', 'furniture']) if (st.look[k]) look[k] = st.look[k];
+  for (const k of LOOK_SET) if (st.look[k]) look[k] = st.look[k];
   if (st.hasLogo) look.logo = true;
   const extra = st.extra.map(x => ({
-    ...(x.id ? { id: x.id } : {}), name: clean(x.name), role: clean(x.role), gender: x.gender, dept: x.dept, bio: clean(x.bio), skills: clean(x.skills),
+    ...(x.keep || {}), ...(x.id ? { id: x.id } : {}), name: clean(x.name), role: clean(x.role), gender: x.gender, dept: x.dept, bio: clean(x.bio), skills: clean(x.skills),
+    ...omit(aboutOf(x), ['bio']),
     ...(Object.keys(x.lk).length ? { look: { ...x.lk } } : {}), ...(x.traits.length ? { traits: [...x.traits] } : {}),
   }));
   return {
     lang: L, ...(company && company !== view.defaults.company ? { company } : {}), ...(boss && boss !== view.defaults.boss ? { boss } : {}),
     staff, profile, look, extra,
+    ...(st.drive?.folderId ? { drive: { folderId: st.drive.folderId, folderName: st.drive.folderName, ...(st.drive.auto ? { auto: true } : {}) } } : {}),
     // birja ünvanı server mühitindən gəlmirsə həmişə göndərilir: boş ünvan birjanı söndürür
     ...(view.birja?.fromEnv ? {} : { birja: { url: clean(st.birja) } }),
     providers: { assign, order: [...st.order], disabled: [...st.off], strategy: st.strategy, models: { ...(view.config?.providers?.models || {}) } }, done: true,
@@ -376,6 +460,9 @@ function mapServer(keys) {
     if (k === 'company') out.company = t('eCompany');
     else if (k === 'boss') out.boss = t('eName');
     else if (k === 'birja.url') out[k] = t('eBirja');
+    else if (k === 'drive') out.drive = t('eDrive');
+    else if ((m = k.match(/^staff\.([^.]+)\.about$/)) && st.staff[m[1]]) aboutErrs(out, `${m[1]}.`, st.staff[m[1]], 400);
+    else if ((m = k.match(/^extra\.(\d+)\.about$/)) && st.extra[+m[1]]) aboutErrs(out, `extra.${st.extra[+m[1]].key}.`, st.extra[+m[1]], 0);
     else if (k === 'extra.count') out['extra.count'] = t('eCount', view.room);
     else if ((m = k.match(/^profile\.(\w+)$/))) out[k] = t('eText', PROFILE_FIELDS[m[1]] || 0);
     else if ((m = k.match(/^look\.(\w+)$/))) out[k] = m[1] === 'accent' ? t('eAccent') : t('eLook');
@@ -404,7 +491,7 @@ function validate() {
   return errs;
 }
 function stepOfKey(k) {
-  if (k === 'company' || k === 'boss' || k.startsWith('profile.')) return SI('company');
+  if (k === 'company' || k === 'boss' || k === 'drive' || k.startsWith('profile.')) return SI('company');
   if (k.startsWith('look.')) return SI('look');
   return SI('team'); // işçilər, yeni işçilər, birja (Əlavə ayarlar komanda addımındadır)
 }
@@ -447,6 +534,8 @@ function fig(pk, cls = '') {
 }
 
 /* ---------------- çəkmə ---------------- */
+// Addım "hazırdır" işarəsi uydurulmur: şirkət = ad yazılıb, abunəlik = ən azı biri qoşulub, qalanları = baxılıb.
+const stepDone = i => (i === 0 ? !!st.company.trim() || !view.needsSetup : i === 1 ? view.providers.some(p => usable(p.id)) : !view.needsSetup || st.seen.has(i));
 function paintChrome() {
   document.documentElement.lang = L;
   document.title = t('title');
@@ -458,15 +547,20 @@ function paintChrome() {
   const back = $('suToOffice'); back.hidden = !!view?.needsSetup; back.textContent = t('toOffice');
   if (!view) { $('suSteps').innerHTML = ''; return; }
   const bad = new Set(Object.keys(st.errors).map(stepOfKey));
-  $('suSteps').innerHTML = t('steps').map((name, i) => `<li><button type="button" data-step="${i}"${i === st.step ? ' aria-current="step"' : ''} class="${i < st.step ? 'done' : ''}${bad.has(i) ? ' bad' : ''}">
-    <span class="n" aria-hidden="true">${bad.has(i) ? '!' : i < st.step ? icon('check', 14) : i + 1}</span><span class="l">${esc(name)}</span>${bad.has(i) ? `<span class="sr">, ${t('hasErr')}</span>` : ''}</button></li>`).join('');
+  const cur = i => !st.home && i === st.step;
+  $('suSteps').innerHTML = t('steps').map((name, i) => `<li><button type="button" data-step="${i}"${cur(i) ? ' aria-current="step"' : ''} class="${stepDone(i) && !cur(i) ? 'done' : ''}${bad.has(i) ? ' bad' : ''}">
+    <span class="n" aria-hidden="true">${bad.has(i) ? '!' : stepDone(i) && !cur(i) ? icon('check', 14) : i + 1}</span><span class="l">${esc(name)}</span>${bad.has(i) ? `<span class="sr">, ${t('hasErr')}</span>` : ''}</button></li>`).join('');
 }
 
 const PAGES = { company, ai, look, team };
+// Addımın başlığı: qayıdan istifadəçi üçün icmala keçid, ilk açılışda nəyin məcburi olduğu.
+const kicker = () => `${view.needsSetup ? '' : `<p class="su-crumb"><button type="button" class="su-linkbtn" data-home>${icon('arrowl', 16)}${t('allSettings')}</button></p>`}
+  <p class="su-kicker">${t('stepOf', st.step + 1, STEPS.length)}${view.needsSetup ? ` · ${t(st.step === 0 ? 'onlyName' : 'optional')}` : ''}</p>`;
 function render(focus = false) {
+  if (!st.home) st.seen.add(st.step);
   paintChrome();
   const main = $('suMain');
-  main.innerHTML = `<p class="su-kicker">${t('stepOf', st.step + 1, STEPS.length)}</p>` + PAGES[STEPS[st.step]]();
+  main.innerHTML = st.home ? home() : kicker() + PAGES[STEPS[st.step]]();
   wire();
   paintErrors();
   paintPreview();
@@ -483,14 +577,49 @@ function rerender(fallback) {
   const fb = [fallback, inCard && `cs-${inCard}`, inCard && `cb-${inCard}`, inCard && `ph-${inCard}`].find(x => x && $(x));
   if (fb) $(fb).focus({ preventScroll: true });
 }
+// Aşağı düymələr. Əsas düymə həmişə növbəti nə olacağını deyir. İlk açılışda ad yazılan kimi «Sonra tamamlayaram» yolu açılır.
 function nav() {
-  const i = st.step, last = i === STEPS.length - 1;
+  const i = st.step, last = i === STEPS.length - 1, first = view.needsSetup, named = !!st.company.trim(), dis = st.busy ? ' disabled' : '';
   const prev = i > 0 ? `<button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button>` : '';
-  const save = !last && !view.needsSetup ? `<button type="button" class="btn su-ghost" data-save>${t('saveNow')}</button>` : '';
+  const side = last ? '' : first
+    ? `<button type="button" class="btn su-ghost" id="suLater" data-save aria-describedby="suLaterH"${named && !st.busy ? '' : ' disabled'}>${t('later')}</button>`
+    : `<button type="button" class="btn su-ghost" data-save${dis}>${t('saveNow')}</button>`;
   const next = last
-    ? `<button type="button" class="btn primary su-cta" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('open')}${st.busy ? '' : icon('arrowr', 18)}</button>`
+    ? `<button type="button" class="btn primary su-cta" id="suSave"${dis}>${st.busy ? t('saving') : first ? t('open') : t('saveNow')}${st.busy ? '' : icon('arrowr', 18)}</button>`
     : `<button type="button" class="btn primary" data-go="1">${t('nextTo', t('steps')[i + 1])}${icon('arrowr', 16)}</button>`;
-  return `<div class="su-nav"><div class="su-nav-l">${prev}</div><div class="su-nav-r">${save}${next}</div></div>
+  return `<div class="su-nav"><div class="su-nav-l">${prev}</div><div class="su-nav-r">${side}${next}</div></div>
+    ${first && !last ? `<p class="small muted su-later" id="suLaterH">${named ? t('laterOk') : t('laterNeed')}</p>` : ''}
+    <p class="su-status" id="suMsg" role="status">${esc(st.msg)}</p>`;
+}
+function syncLater() {
+  const b = $('suLater'); if (!b) return;
+  const named = !!st.company.trim();
+  b.disabled = !named || st.busy; $('suLaterH').textContent = named ? t('laterOk') : t('laterNeed');
+}
+
+/* ---------------- icmal (ayarı olan ofis) ---------------- */
+// Qayıdan istifadəçi addım-addım keçmir: dörd bölmənin qısa vəziyyəti və hər birinə birbaşa keçid.
+const lookTxt = () => ['wall', 'floor', 'furniture', 'chairs'].map(k => st.look[k] && t(LOOK_PRE[k] + st.look[k])).filter(Boolean).join(', ') || t('pvStd');
+function home() {
+  const subs = view.providers.filter(p => usable(p.id)).map(p => p.label);
+  const hired = base().filter(m => m.hired).length;
+  const co = [st.company.trim() || view.defaults.company, clean(st.profile.kind), clean(st.profile.city)].filter(Boolean).join(' · ');
+  const drive = view.docs === false ? '' : st.drive ? t('homeDrive', st.drive.folderName) : t('homeNoDrive');
+  const decor = st.look.decor ? `, ${lowerAz(t('decor'))}: ${t(LOOK_PRE.decor + st.look.decor)}` : '';
+  const rows = [
+    ['tag', co, drive],
+    ['monitor', subs.length ? subs.join(', ') : t('homeNoSub'), ''],
+    ['image', lookTxt() + decor, ''],
+    ['users', t('pvTeam', hired, st.extra.length), ''],
+  ];
+  const dirty = JSON.stringify(payload()) !== JSON.stringify(initial);
+  return `<h1 tabindex="-1">${t('title')}</h1><p class="su-lead">${t('homeLead')}</p>
+    <ul class="su-home">${rows.map(([ic, a, b], i) => `<li><button type="button" class="su-hrow" data-step="${i}" aria-label="${esc(t('homeEditL', t('steps')[i]))}">
+      <span class="su-hrow-ic" aria-hidden="true">${icon(ic, 22)}</span>
+      <span class="su-hrow-t"><b>${esc(t('steps')[i])}</b><span class="small muted">${esc(a)}</span>${b ? `<span class="small muted">${esc(b)}</span>` : ''}</span>
+      <span class="su-hrow-a" aria-hidden="true">${t('homeEdit')}${icon('arrowr', 16)}</span></button></li>`).join('')}</ul>
+    <div class="su-nav"><div class="su-nav-l"><a class="btn" href="/">${icon('arrowl', 16)}${t('toOffice')}</a></div>
+      <div class="su-nav-r">${dirty ? `<span class="small muted">${t('homeDirty')}</span>` : ''}<button type="button" class="btn primary su-cta" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('saveNow')}${st.busy ? '' : icon('arrowr', 18)}</button></div></div>
     <p class="su-status" id="suMsg" role="status">${esc(st.msg)}</p>`;
 }
 
@@ -518,24 +647,95 @@ function pfield(k) {
     : `<input type="text" id="pf-${k}" data-pf="${k}" maxlength="${max}" placeholder="${esc(t(`p_${k}Ph`))}" value="${esc(v)}" aria-describedby="${errId(ek)}"${k === 'city' ? ' autocomplete="address-level2"' : ' autocomplete="off"'}>`;
   return `<div class="su-f${long ? ' wide' : ''}"><div class="su-fl"><label for="pf-${k}">${t(`p_${k}`)}</label>${long ? `<span class="su-count" id="pc-${k}">${t('count', v.length, max)}</span>` : ''}</div>${input}${errP(ek)}</div>`;
 }
+// Şirkətin Drive qovluğu: seçilmiş qovluq (Dəyiş / Sil, «hər tapşırıqda bax») və seçim siyahısı (axtarış, yüklənmə, ləğv, xəta).
+function driveBlock() {
+  const d = st.drive, v = st.drv;
+  const chosen = d ? `<div class="su-drv-c"><span class="su-drv-ic" aria-hidden="true">${icon('folder', 22)}</span><b class="su-drv-n" id="drvName" tabindex="-1">${esc(d.folderName)}</b>
+      <span class="su-drv-a"><button type="button" class="btn sm" id="drvChange"${v.state === 'loading' ? ' disabled' : ''}>${t('drvChange')}</button><button type="button" class="btn sm su-quiet" id="drvRemove">${icon('trash', 16)}${t('drvRemove')}</button></span></div>
+    <label class="su-check su-drv-auto"><input type="checkbox" id="drvAuto"${d.auto ? ' checked' : ''}> ${t('drvAuto')}</label>` : '';
+  let pick = '';
+  if (v.state === 'loading') pick = `<div class="su-drv-p"><p class="su-cst" id="drvSt" tabindex="-1" role="status"><span class="su-spin" aria-hidden="true"></span><b>${t('drvLoading')}</b> <span class="muted" data-since="${v.since}"></span></p>
+      <p class="small muted su-cp">${t('drvLoadingP')}</p><div class="su-drv-f"><button type="button" class="btn" id="drvCancel">${t('drvCancel')}</button></div></div>`;
+  else if (v.state === 'list' || v.state === 'error') pick = `<div class="su-drv-p">
+      <div class="su-drv-s"><label class="sr-only" for="drvQ">${t('drvSearch')}</label><input type="text" id="drvQ" maxlength="60" autocomplete="off" placeholder="${esc(t('drvSearchPh'))}" value="${esc(v.q)}"><button type="button" class="btn" id="drvFind">${t('drvFind')}</button></div>
+      ${v.state === 'error' ? `<p class="su-drv-e" id="drvErr">${esc(v.error)}</p>`
+        : `<p class="su-drv-h"><b id="drvListH">${t('drvList')}</b>${v.demo ? `<span class="chip">${t('drvDemo')}</span>` : ''}</p>
+        ${v.list.length ? `<ul class="su-drv-l" aria-labelledby="drvListH">${v.list.map((f, i) => `<li><button type="button" class="su-drv-i" data-drv="${i}" aria-label="${esc(t('drvChooseL', f.name))}"${d?.folderId === f.id ? ' aria-current="true"' : ''}>
+          ${icon(d?.folderId === f.id ? 'check' : 'folder', 18)}<span class="su-drv-n">${esc(f.name)}</span><span class="su-drv-go" aria-hidden="true">${t('drvChoose')}</span></button></li>`).join('')}</ul>`
+          : `<p class="small muted">${t('drvEmpty')}</p>`}`}
+      <div class="su-drv-f"><button type="button" class="btn sm su-quiet" id="drvClose">${t('drvClose')}</button></div></div>`;
+  else if (!d) pick = `<button type="button" class="btn" id="drvPick">${icon('folder', 18)}${t('drvPick')}</button>`;
+  return `${chosen}${pick}${errP('drive')}`;
+}
+let drvAbort = null, drvTick = null;
+function paintDrive(focusId) {
+  const box = $('suDrive'); if (!box) return;
+  box.innerHTML = driveBlock(); wireDrive(); paintErrors(); tickElapsed();
+  if (focusId) [focusId].flat().map($).find(Boolean)?.focus({ preventScroll: true });
+}
+async function loadDrive(q = '') {
+  drvAbort?.abort();
+  const ac = drvAbort = new AbortController();
+  st.drv = { ...st.drv, state: 'loading', q, error: '', since: Date.now() };
+  paintDrive('drvSt'); say(t('drvLoading'));
+  clearInterval(drvTick); drvTick = setInterval(tickElapsed, 1000);
+  let next;
+  try {
+    const r = await fetch('/api/setup/drive' + (q ? `?q=${encodeURIComponent(q)}` : ''), { cache: 'no-store', signal: ac.signal });
+    const j = await r.json().catch(() => ({}));
+    next = !r.ok || j.error ? { state: 'error', error: L === 'az' && j.error ? String(j.error) : t('drvFail'), list: [] }
+      : { state: 'list', list: (Array.isArray(j.folders) ? j.folders : []).filter(f => f?.id && f?.name).map(f => ({ id: String(f.id), name: String(f.name) })), demo: !!j.demo };
+  } catch { next = { state: 'error', error: t('drvFail'), list: [] }; }
+  if (ac !== drvAbort) return; // ləğv olunub və ya yeni axtarış başlayıb
+  drvAbort = null; clearInterval(drvTick);
+  st.drv = { ...st.drv, ...next };
+  paintDrive('drvQ');
+  say(next.state === 'error' ? next.error : next.list.length ? t('drvFound', next.list.length) : t('drvEmpty'));
+}
+function closeDrive(msg) {
+  drvAbort?.abort(); drvAbort = null; clearInterval(drvTick);
+  st.drv = { ...st.drv, state: 'idle' };
+  paintDrive(['drvChange', 'drvPick']); if (msg) say(msg);
+}
+function wireDrive() {
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  on('drvPick', () => loadDrive('')); on('drvChange', () => loadDrive(''));
+  on('drvCancel', () => closeDrive(t('drvCancelled'))); on('drvClose', () => closeDrive(''));
+  on('drvFind', () => loadDrive(clean($('drvQ').value)));
+  on('drvRemove', () => { st.drive = null; if (st.errors.drive) st.errors = validate(); closeDrive(t('drvRemoved')); });
+  const q = $('drvQ'); if (q) q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); loadDrive(clean(q.value)); } };
+  const a = $('drvAuto'); if (a) a.onchange = () => { st.drive.auto = a.checked; };
+  document.querySelectorAll('[data-drv]').forEach(b => (b.onclick = () => {
+    const f = st.drv.list[+b.dataset.drv]; if (!f) return;
+    st.drive = { folderId: f.id, folderName: f.name, auto: st.drive?.auto || false };
+    st.drv = { ...st.drv, state: 'idle' };
+    if (st.errors.drive) st.errors = validate();
+    paintDrive('drvChange'); say(t('drvChosen', f.name));
+  }));
+}
+const moreCount = () => (st.boss.trim() ? 1 : 0) + MORE_KEYS.filter(k => clean(st.profile[k])).length;
 function company() {
   const def = view.defaults, ki = kindIndex(st.profile.kind);
   const kindChip = (i, lab) => `<label class="su-pill"><input type="radio" name="kind" value="${i}" data-kind${(i === 'other' ? st.kindOther : !st.kindOther && ki === i) ? ' checked' : ''}><span>${esc(lab)}</span></label>`;
-  const moreBad = MORE_KEYS.some(k => st.errors[`profile.${k}`]);
-  return `${view.needsSetup ? `<div class="su-hero"><p class="su-hero-t">${t('hero')}</p><p class="su-hero-n">${t('heroNote')} <button type="button" class="su-linkbtn" id="suSkip">${t('skipNew')}</button></p></div>` : ''}
+  const moreBad = !!st.errors.boss || MORE_KEYS.some(k => st.errors[`profile.${k}`]);
+  const drive = view.docs === false ? '' : `<section class="su-sec" aria-labelledby="drvH"><h2 class="su-h2" id="drvH">${t('drvH')}</h2>
+      <p class="su-dhint muted" id="drvP">${t('drvP')}</p><div class="su-drv" id="suDrive">${driveBlock()}</div></section>`;
+  return `${view.needsSetup ? `<div class="su-hero"><p class="su-hero-t">${t('hero')}</p><p class="su-hero-n">${t('heroNote')}</p></div>` : ''}
     <h1 tabindex="-1">${t('coH')}</h1>
     <div class="su-f su-big"><label for="fCompany">${t('company')}</label>
       <input type="text" id="fCompany" data-f="company" maxlength="40" autocomplete="organization" placeholder="${esc(t('companyPh'))}" value="${esc(st.company)}" aria-describedby="hCompany ${errId('company')}">
-      <p class="hint small muted" id="hCompany">${t('companyHint')}${def.company ? ` ${esc(t('companyDef', def.company))}` : ''}</p>${errP('company')}</div>
+      <p class="hint small muted" id="hCompany">${t('companyHint')}${def.company && !view.needsSetup ? ` ${esc(t('companyDef', def.company))}` : ''}</p>${errP('company')}</div>
     <section class="su-sec" aria-labelledby="logoH"><h2 class="su-h2" id="logoH">${t('logo')}</h2><div id="suLogo">${logoBlock()}</div></section>
     <fieldset class="su-sec su-pills-f"><legend class="su-h2">${t('kindH')}</legend>
       <div class="su-pills">${t('kinds').map((k, i) => kindChip(i, k)).join('')}${kindChip('other', t('kindOther'))}</div>
       <div class="su-f su-other"${st.kindOther ? '' : ' hidden'} id="kindOtherBox"><label for="pf-kind">${t('kindOtherL')}</label>
         <input type="text" id="pf-kind" data-pf="kind" maxlength="${PROFILE_FIELDS.kind}" autocomplete="off" placeholder="${esc(t('kindOtherPh'))}" value="${esc(st.kindOther ? st.profile.kind : '')}" aria-describedby="${errId('profile.kind')}"></div>
       ${errP('profile.kind')}</fieldset>
-    <div class="su-f su-sec su-half"><label for="fBoss">${t('boss')}</label><input type="text" id="fBoss" data-f="boss" maxlength="24" autocomplete="given-name" placeholder="${esc(def.boss)}" value="${esc(st.boss)}" aria-describedby="hBoss ${errId('boss')}">
-      <p class="hint small muted" id="hBoss">${t('bossHint')}</p>${errP('boss')}</div>
-    ${disc('more', t('more'), `<p class="small muted su-dhint">${t('moreHint')}</p><div class="su-form">${MORE_KEYS.map(pfield).join('')}</div>`, { force: moreBad, cls: 'su-sec' })}
+    ${drive}
+    ${disc('more', `${t('more')}<span class="su-dsum" id="moreN">${t('moreN', moreCount())}</span>`, `<p class="small muted su-dhint">${t('moreHint')}</p>
+      <div class="su-f su-half su-gap"><label for="fBoss">${t('boss')}</label><input type="text" id="fBoss" data-f="boss" maxlength="24" autocomplete="given-name" placeholder="${esc(def.boss)}" value="${esc(st.boss)}" aria-describedby="hBoss ${errId('boss')}">
+        <p class="hint small muted" id="hBoss">${t('bossHint')}</p>${errP('boss')}</div>
+      <div class="su-form">${MORE_KEYS.map(pfield).join('')}</div>`, { force: moreBad, cls: 'su-sec' })}
     ${nav()}`;
 }
 
@@ -558,12 +758,14 @@ function hintOf(p, j) {
   return { text: L === 'az' && h ? h : t('failed') };
 }
 // Bir plitənin qoşulma bölməsi: vəziyyətə görə bir əsas düymə (Quraşdır / Daxil ol) və ya mesaj.
+let mainTile = null;
 function connBlock(p) {
   const id = p.id, j = st.jobs[id], msg = st.connMsg[id];
   if (envOff(p)) return '';
   const status = (txt, extra = '') => `<p class="su-cst" id="cs-${id}" tabindex="-1" role="status">${txt}</p>${extra}`;
   const link = j?.url && safeUrl(j.url) ? `<p class="su-clink"><a href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">${t('noBrowser')}${icon('external', 14)}</a></p>` : '';
-  const btn = (action, cls = 'primary') => `<button type="button" class="btn ${cls}" id="cb-${id}" data-conn="${action}" data-id="${id}" aria-label="${esc(action === 'install' ? t('installL', p.label) : t('loginL', p.label))}">${action === 'install' ? t('install') : t('login')}</button>`;
+  const pc = id === mainTile ? 'primary' : ''; // bir vurğulu düymə: yalnız «buradan başlayın» plitəsində
+  const btn = (action, cls = pc) => `<button type="button" class="btn ${cls}" id="cb-${id}" data-conn="${action}" data-id="${id}" aria-label="${esc(action === 'install' ? t('installL', p.label) : t('loginL', p.label))}">${action === 'install' ? t('install') : t('login')}</button>`;
   const note = msg ? `<p class="small su-cmsg">${esc(msg)}</p>` : '';
   if (j?.status === 'running') {
     const secs = `<span class="muted" data-since="${j.startedAt || Date.now()}"></span>`;
@@ -576,14 +778,14 @@ function connBlock(p) {
   if (relevant && j.status === 'error') {
     const h = hintOf(p, j);
     return status(`<span class="su-bad">${esc(h.text)}</span>`, `${h.cmd ? `<dl class="su-cmds su-fix">${cmdRow(t('cmdInstall'), h.cmd)}</dl>` : ''}
-      <div class="su-cact"><button type="button" class="btn primary" id="cb-${id}" data-conn="${j.action}" data-id="${id}" aria-label="${esc(t('retryL', p.label))}">${icon('refresh', 16)}${t('retry')}</button></div>
+      <div class="su-cact"><button type="button" class="btn ${pc}" id="cb-${id}" data-conn="${j.action}" data-id="${id}" aria-label="${esc(t('retryL', p.label))}">${icon('refresh', 16)}${t('retry')}</button></div>
       ${j.log ? `<details class="su-log"><summary>${t('log')}</summary><pre>${esc(j.log.slice(-1200))}</pre></details>` : ''}${note}`);
   }
   if (relevant && j.action === 'login' && (j.status === 'manual' || (j.status === 'done' && id === 'gemini'))) {
     return status(esc(j.status === 'manual' ? t('geminiManual') : t('geminiP')), `<div class="su-cact">${btn('login', '')}</div>${note}`);
   }
   if (relevant && j.action === 'login' && j.status === 'done') return status(t('loginNotDone'), `${link}<div class="su-cact">${btn('login')}</div>${note}`);
-  return `<div class="su-cact">${btn(p.installed ? 'login' : 'install', isOff(id) ? '' : 'primary')}</div>${note}`;
+  return `<div class="su-cact">${btn(p.installed ? 'login' : 'install')}</div>${note}`;
 }
 // Kim harada işləyir: serverdəki providerOrder ilə eyni qayda (əl ilə seçilən, yoxsa qoşulanlar arasında növbə ilə).
 function runsPreview() {
@@ -626,14 +828,21 @@ function wireKeys() {
   document.querySelectorAll('[data-ikdel]').forEach(b => (b.onclick = () => saveKey(b.dataset.ikdel, true)));
   document.querySelectorAll('.su-key-f input').forEach(i => (i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveKey(i.id.slice(3), false); } }));
 }
+// Bir növbəti addım: heç biri qoşulmayıbsa bir vurğulu plitə (qalanları bağlı bölmədə), qoşulubsa yaşıl təsdiq və «Növbəti».
 function ai() {
   const any = view.providers.some(p => usable(p.id));
+  const ordered = st.order.map(P), on = ordered.filter(p => usable(p.id));
+  const cand = ordered.filter(p => !envOff(p));
+  const start = any ? null : cand.find(p => st.jobs[p.id]?.status === 'running') || cand.find(p => !st.off.has(p.id)) || cand[0] || null;
+  mainTile = start?.id || null;
+  const shown = any ? on : start ? [start] : ordered, rest = ordered.filter(p => !shown.includes(p));
+  const restBusy = rest.some(p => ['running', 'error', 'manual'].includes(st.jobs[p.id]?.status));
   const tile = p => {
     const id = p.id, full = p.mode === 'computer', ok = p.installed && p.loggedIn && !isOff(id);
-    return `<li class="su-tile${ok ? ' ok' : ''}${isOff(id) ? ' off' : ''}" data-p="${id}">
+    return `<li class="su-tile${ok ? ' ok' : ''}${isOff(id) ? ' off' : ''}${id === mainTile ? ' rec' : ''}" data-p="${id}">
       <div class="su-tile-h"><span class="su-tile-ic" aria-hidden="true">${icon(full ? 'monitor' : 'chat', 22)}</span>
         <div class="su-tile-t"><h2 id="ph-${id}" tabindex="-1">${esc(p.label)}</h2><span class="small muted">${esc(p.plan)}${p.version ? ` · ${t('version')} ${esc(p.version)}` : ''}</span></div>
-        ${chipFor(p)}</div>
+        <span class="su-tile-ch">${id === mainTile ? `<span class="chip ok">${t('aiRec')}</span>` : ''}${chipFor(p)}</span></div>
       <p class="su-cap">${full ? t('capFull') : t('capText')}</p>
       ${envOff(p) ? `<p class="small muted">${t('envOff')}</p>` : ''}
       <div class="su-conn">${connBlock(p)}</div>
@@ -655,8 +864,9 @@ function ai() {
     <p class="su-h3">${t('runs')}</p>
     ${anyRun ? `<ul class="su-runs">${Object.entries(runs).map(([id, names]) => `<li><b>${esc(label(id))}:</b> ${names.length ? names.map(esc).join(', ') : t('runsNone')}</li>`).join('')}</ul>` : `<p class="small muted">${t('runsDemo')}</p>`}`;
   return `<h1 tabindex="-1">${t('aiH')}</h1><p class="su-lead">${t('aiLead')}</p>
-    ${any ? '' : `<p class="su-note warn" id="suNone">${t('noneOn')}</p>`}
-    <ul class="su-tiles">${view.providers.map(tile).join('')}</ul>
+    ${any ? `<p class="su-note ok" id="suAiOk">${icon('check', 18)}<span>${esc(t('aiOk', on.map(p => p.label).join(', ')))}</span></p>` : `<p class="su-note warn" id="suNone">${t('noneOn')}</p>`}
+    <ul class="su-tiles${shown.length === 1 ? ' one' : ''}">${shown.map(tile).join('')}</ul>
+    ${rest.length ? disc('aiRest', t('aiOthers', rest.length), `<ul class="su-tiles">${rest.map(tile).join('')}</ul>`, { force: restBusy, cls: 'su-airest' }) : ''}
     <div class="su-bar"><button type="button" class="btn sm" id="suRecheck">${icon('refresh', 16)}${t('recheck')}</button><span class="small muted" id="suRecheckSt" role="status"></span></div>
     ${disc('route', t('route'), routeBody, { cls: 'su-sec' })}
     ${disc('imgkey', t('ikH'), `<p class="su-dhint">${t('ikP')}</p><ul class="su-keys">${IK.map(([id, name]) => keyRow(id, name)).join('')}</ul>`, { cls: 'su-sec' })}
@@ -668,24 +878,42 @@ function contrastHtml() {
   const acc = st.look.accent || DEF_ACCENT, k = inkFor(acc), r = Math.floor(k.r * 10) / 10;
   return `<span class="su-mini" style="background:${acc}" aria-hidden="true"></span><span>${esc(acc)} · ${t('contrast', k.name, r)}</span>${k.r < 4.5 ? `<span class="su-bad">${t('lowContrast')}</span>` : ''}`;
 }
-const styleOn = s => ['wall', 'floor', 'furniture', 'accent'].every(k => st.look[k] === s[k]);
+const styleOn = s => STYLE_KEYS.every(k => st.look[k] === s[k]);
+const lookVal = (k, v) => t(LOOK_PRE[k] + v);
+// Bölmələr: başlıqda indiki seçimin qısa xülasəsi görünür (bağlı olanda da nə seçildiyi bilinsin).
+const GROUPS = { walls: ['wall', 'floor'], furn: ['furniture', 'chairs'], green: ['plants', 'art'], light: ['light'], decor: ['decor'], brand: ['accent'] };
+function lookSum(g) {
+  if (g === 'decor') return lookVal('decor', st.look.decor);
+  if (g === 'brand') { const i = ACCENTS.indexOf(st.look.accent); return [st.hasLogo && t('sumLogo'), st.look.accent && (i >= 0 ? t('acc_' + i) : st.look.accent)].filter(Boolean).join(', ') || t('sumStd'); }
+  return GROUPS[g].map(k => st.look[k] && lookVal(k, st.look[k])).filter(Boolean).join(', ') || t('sumStd');
+}
+const paintLookSums = () => Object.keys(GROUPS).forEach(g => { const el = $(`ds-${g}`); if (el) el.textContent = lookSum(g); });
 function look() {
-  const tile = (group, val, swCls, lab, style = '') => `<label class="su-card"><input type="radio" name="lk-${group}" value="${val}" data-look="${group}"${st.look[group] === val ? ' checked' : ''}>
-    <span class="su-sw ${swCls}"${style} aria-hidden="true"></span><span class="su-cardl">${lab}</span></label>`;
+  const tile = (group, val, swCls, style = '') => `<label class="su-card"><input type="radio" name="lk-${group}" value="${val}" data-look="${group}"${st.look[group] === val ? ' checked' : ''}>
+    <span class="su-sw ${swCls}"${style} aria-hidden="true"></span><span class="su-cardl">${lookVal(group, val)}</span></label>`;
+  const pills = k => `<div class="su-pills">${LOOK_LISTS[k].map(v => `<label class="su-pill"><input type="radio" name="lk-${k}" value="${v}" data-look="${k}"${st.look[k] === v ? ' checked' : ''}><span>${lookVal(k, v)}</span></label>`).join('')}</div>`;
+  const group = (k, body, hint = '') => `<fieldset class="su-group"><legend>${t(k)}</legend>${hint}${body}${errP('look.' + k)}</fieldset>`;
+  const sec = (g, body) => disc(`lk-${g}`, `${t('g' + g[0].toUpperCase() + g.slice(1))}<span class="su-dsum" id="ds-${g}">${esc(lookSum(g))}</span>`, body, { cls: 'su-lg', force: GROUPS[g].some(k => st.errors['look.' + k]) });
   const presetIdx = ACCENTS.indexOf(st.look.accent);
   const styles = STYLES.map(s => `<label class="su-style"><input type="radio" name="lk-style" value="${s.id}" data-style${styleOn(s) ? ' checked' : ''}>
-      ${room({ wall: s.wall, floor: s.floor, furniture: s.furniture, accent: s.accent }, 'mini')}
+      ${room(s, 'mini')}
       <span class="su-style-t"><b>${t('style_' + s.id)}</b><span class="small muted">${t('styleD_' + s.id)}</span></span></label>`).join('');
   return `<h1 tabindex="-1">${t('lookH')}</h1><p class="su-lead">${t('lookLead')}</p>
     <fieldset class="su-group"><legend>${t('styleH')}</legend><div class="su-styles">${styles}</div></fieldset>
-    <fieldset class="su-group"><legend>${t('accent')}</legend><p class="hint small muted" id="hAccent">${t('accentHint')}</p>
+    <div class="su-lgs">
+    ${sec('walls', group('wall', `<div class="su-cards">${WALLS.map(w => tile('wall', w, 'sw-w-' + w)).join('')}</div>`)
+      + group('floor', `<div class="su-cards">${FLOORS.map(f => tile('floor', f, 'sw-f-' + f)).join('')}</div>`))}
+    ${sec('furn', group('furniture', `<div class="su-cards">${FURNITURE.map(f => tile('furniture', f, 'sw-m', ` style="--d1:${DESK[f][0]};--d2:${DESK[f][1]}"`)).join('')}</div>`)
+      + group('chairs', `<div class="su-cards su-cards6">${CHAIRS.map(c => tile('chairs', c, 'sw-c', ` style="background:${CHAIR[c]}"`)).join('')}</div>`))}
+    ${sec('green', group('plants', pills('plants')) + group('art', pills('art')))}
+    ${sec('light', group('light', pills('light')))}
+    ${sec('decor', group('decor', pills('decor'), `<p class="hint small muted">${t('decorAutoHint')}</p>`))}
+    ${sec('brand', `<section class="su-group" aria-labelledby="logoH"><h2 class="su-legend" id="logoH">${t('logo')}</h2><div id="suLogo">${logoBlock()}</div></section>
+      <fieldset class="su-group"><legend>${t('accent')}</legend><p class="hint small muted" id="hAccent">${t('accentHint')}</p>
       <div class="su-accents">${ACCENTS.map((c, i) => `<label class="su-acc" title="${esc(t('acc_' + i))}"><input type="radio" name="lk-accent" value="${c}" data-accent${presetIdx === i ? ' checked' : ''}><span class="su-dot" style="background:${c}" aria-hidden="true"></span><span class="sr-only">${esc(t('acc_' + i))}</span></label>`).join('')}
         <label class="su-acc su-own"><input type="color" id="fAccent" value="${esc(st.look.accent || DEF_ACCENT)}" aria-describedby="hAccent suPrevC ${errId('look.accent')}"><span class="small">${t('custom')}</span></label></div>
-      <p class="su-contrast small" id="suPrevC">${contrastHtml()}</p>${errP('look.accent')}</fieldset>
-    <fieldset class="su-group"><legend>${t('wall')}</legend><div class="su-cards">${WALLS.map(w => tile('wall', w, 'sw-w-' + w, t('w_' + w))).join('')}</div>${errP('look.wall')}</fieldset>
-    <fieldset class="su-group"><legend>${t('floor')}</legend><div class="su-cards">${FLOORS.map(f => tile('floor', f, 'sw-f-' + f, t('f_' + f))).join('')}</div>${errP('look.floor')}</fieldset>
-    <fieldset class="su-group"><legend>${t('furniture')}</legend><div class="su-cards su-cards3">${FURNITURE.map(f => tile('furniture', f, 'sw-m', t('m_' + f), ` style="--d1:${DESK[f][0]};--d2:${DESK[f][1]}"`)).join('')}</div>${errP('look.furniture')}</fieldset>
-    <section class="su-group" aria-labelledby="logoH"><h2 class="su-legend" id="logoH">${t('logo')}</h2><div id="suLogo">${logoBlock()}</div></section>
+      <p class="su-contrast small" id="suPrevC">${contrastHtml()}</p>${errP('look.accent')}</fieldset>`)}
+    </div>
     <p class="su-lookreset small muted">${t('lookUnset')} <button type="button" class="btn sm" id="suLookReset">${t('lookReset')}</button></p>
     ${nav()}`;
 }
@@ -729,37 +957,71 @@ const charDisc = pk => {
 const genderSeg = (pk, name, cur, attrs) => `<fieldset class="su-seg"><legend class="sr-only">${t('gender')}</legend>
   <label><input type="radio" name="${name}" value="f" ${attrs}${cur === 'f' ? ' checked' : ''}><span>${t('female')}</span></label>
   <label><input type="radio" name="${name}" value="m" ${attrs}${cur === 'm' ? ' checked' : ''}><span>${t('male')}</span></label></fieldset>`;
+// Şəhər, yaş və «haqqında» üçün nə işlənəcək (boş qalanda): ad dəyişibsə şirkətin şəhəri və neytral cümlə, dəyişməyibsə hazır həyat hekayəsi.
+const cityNow = () => clean(st.profile.city) || 'Bakı';
+const renamed = m => clean(st.staff[m.id].name) !== m.original.name;
+function aboutPh(m) {
+  const s = st.staff[m.id], rn = renamed(m);
+  const cityReal = rn ? cityNow() : s.wasRenamed ? '' : m.city || '';
+  return { cityReal, city: cityReal || t('cityPh'), age: m.age ? String(m.age) : t('agePh'),
+    bio: rn ? t('aboutPhNew', st.company.trim() || view.defaults.company, clean(s.role) || m.original.role) : t('aboutPhStd'), hint: rn && !clean(s.city) && !clean(s.bio) };
+}
+const mOf = pk => view.team.find(m => m.id === pk);
+function rowSub(pk) {
+  const o = who(pk), x = pk.startsWith('x-');
+  return [clean(o.role) || (x ? '' : mOf(pk).original.role), clean(o.city) || (x ? cityNow() : aboutPh(mOf(pk)).cityReal)].filter(Boolean).join(' · ');
+}
+// Yığcam sətir (avatar, ad, vəzifə, şəhər): basanda tam redaktor açılır. Səhv varsa açıq gəlir.
+function prow(pk, chip, body, force) {
+  const key = `p-${pk}`;
+  return `<li class="su-pr${pk.startsWith('x-') ? ' su-xpr' : ''}"><details data-open="${key}"${st.open[key] || force ? ' open' : ''}>
+    <summary><span class="su-av" id="av-${pk}">${fig(pk)}</span><span class="su-pr-t"><b id="pt-${pk}">${esc(nameOf(pk))}</b><span class="small muted" id="ps-${pk}">${esc(rowSub(pk))}</span></span>${chip}${icon('chevron', 18)}</summary>
+    <div class="su-pe">${body}</div></details></li>`;
+}
+function paintRow(pk) {
+  const a = $(`pt-${pk}`), b = $(`ps-${pk}`); if (a) a.textContent = nameOf(pk); if (b) b.textContent = rowSub(pk);
+  if (pk.startsWith('x-')) return;
+  const ph = aboutPh(mOf(pk)), set = (id, v) => { const el = $(id); if (el) el.placeholder = v; };
+  set(`c-${pk}`, ph.city); set(`a-${pk}`, ph.age); set(`b-${pk}`, ph.bio);
+  const h = $(`ah-${pk}`); if (h) h.hidden = !ph.hint;
+}
+const txt = (id, lab, attrs, val, ek, extra = '') => `<div class="su-f"><label for="${id}">${lab}</label><input type="text" id="${id}" ${attrs} autocomplete="off" value="${esc(val)}" aria-describedby="${errId(ek)}${extra}">${errP(ek)}</div>`;
 function card(m) {
-  const s = st.staff[m.id], id = m.id, now = m.runsOn ? label(m.runsOn) : t('demo');
+  const s = st.staff[m.id], id = m.id, now = m.runsOn ? label(m.runsOn) : t('demo'), ph = aboutPh(m);
   const moreBody = `<p class="small muted">${esc(t('orig', m.original.name, m.original.role))}</p><p class="small muted">${t('now')}: ${esc(now)}</p>
     <div class="su-f"><label for="p-${id}">${t('sub')}</label><select id="p-${id}" data-s="assign" data-id="${id}">${provOptions(id)}</select></div>`;
-  return `<li class="su-pc" data-id="${id}">
-    <div class="su-pc-h"><span class="su-av" id="av-${id}">${fig(id)}</span>
-      <div class="su-f su-pc-n"><label for="n-${id}" class="sr-only">${t('name')}</label><input type="text" id="n-${id}" data-s="name" data-id="${id}" maxlength="24" autocomplete="off" value="${esc(s.name)}" aria-describedby="${errId(id + '.name')}">${errP(id + '.name')}</div>
-      ${m.hired ? `<span class="chip ok">${t('hiredChip')}</span>` : ''}</div>
-    <div class="su-f"><label for="r-${id}">${t('role')}</label><input type="text" id="r-${id}" data-s="role" data-id="${id}" maxlength="60" autocomplete="off" value="${esc(s.role)}" aria-describedby="${errId(id + '.role')}">${errP(id + '.role')}</div>
+  return prow(id, m.hired ? `<span class="chip ok">${t('hiredChip')}</span>` : '', `
+    <div class="su-pe-4">
+      ${txt(`n-${id}`, t('name'), `data-s="name" data-id="${id}" maxlength="24"`, s.name, `${id}.name`)}
+      ${txt(`r-${id}`, t('role'), `data-s="role" data-id="${id}" maxlength="60"`, s.role, `${id}.role`)}
+      ${txt(`c-${id}`, t('city'), `data-s="city" data-id="${id}" maxlength="40" placeholder="${esc(ph.city)}"`, s.city, `${id}.city`, ` ah-${id}`)}
+      ${txt(`a-${id}`, t('age'), `data-s="age" data-id="${id}" maxlength="2" inputmode="numeric" placeholder="${esc(ph.age)}"`, s.age, `${id}.age`)}
+    </div>
+    <p class="small su-pe-hint" id="ah-${id}"${ph.hint ? '' : ' hidden'}>${t('renamedHint')}</p>
     <div class="su-pc-row"><div class="su-f"><label for="d-${id}">${t('dept')}</label><select id="d-${id}" data-s="dept" data-id="${id}" aria-describedby="${errId(id + '.dept')}">${deptOptions(s.dept)}</select>${errP(id + '.dept')}</div>
       <div class="su-f"><span class="su-flab" aria-hidden="true">${t('gender')}</span>${genderSeg(id, `g-${id}`, s.gender, `data-s="gender" data-id="${id}"`)}</div></div>
+    <div class="su-f"><div class="su-fl"><label for="b-${id}">${t('aboutL')}</label><span class="su-count" id="bc-${id}">${t('count', s.bio.length, 400)}</span></div>
+      <textarea id="b-${id}" data-s="bio" data-id="${id}" maxlength="400" rows="2" placeholder="${esc(ph.bio)}" aria-describedby="bc-${id} ${errId(id + '.bio')}">${esc(s.bio)}</textarea>${errP(id + '.bio')}</div>
     ${charDisc(id)}
     ${disc(`more-${id}`, t('moreCard'), moreBody, { cls: 'su-cdisc' })}
-    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-reset="${id}" aria-label="${esc(t('resetL', m.original.name))}">${icon('refresh', 14)}${t('reset')}</button></div>
-  </li>`;
+    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-reset="${id}" aria-label="${esc(t('resetL', m.original.name))}">${icon('refresh', 14)}${t('reset')}</button></div>`, hasErr(`${id}.`));
 }
 function exCard(x, i) {
   const k = x.key, pk = `x-${k}`, ek = f => `extra.${k}.${f}`, title = clean(x.name) || t('exNew', i + 1);
-  return `<li class="su-pc su-xpc" data-x="${k}">
-    <div class="su-pc-h"><span class="su-av" id="av-${pk}">${fig(pk)}</span>
-      <div class="su-f su-pc-n"><label for="xn-${k}">${t('name')}</label><input type="text" id="xn-${k}" data-x="${k}" data-xf="name" maxlength="24" autocomplete="off" placeholder="${esc(t('exNew', i + 1))}" value="${esc(x.name)}" aria-describedby="${errId(ek('name'))}">${errP(ek('name'))}</div>
-      <span class="chip">${t('candChip')}</span></div>
-    <div class="su-f"><label for="xr-${k}">${t('role')}</label><input type="text" id="xr-${k}" data-x="${k}" data-xf="role" maxlength="60" autocomplete="off" value="${esc(x.role)}" aria-describedby="${errId(ek('role'))}">${errP(ek('role'))}</div>
+  return prow(pk, `<span class="chip">${t('candChip')}</span>`, `
+    <div class="su-pe-4">
+      ${txt(`xn-${k}`, t('name'), `data-x="${k}" data-xf="name" maxlength="24" placeholder="${esc(t('exNew', i + 1))}"`, x.name, ek('name'))}
+      ${txt(`xr-${k}`, t('role'), `data-x="${k}" data-xf="role" maxlength="60"`, x.role, ek('role'))}
+      ${txt(`xc-${k}`, t('city'), `data-x="${k}" data-xf="city" maxlength="40" placeholder="${esc(cityNow())}"`, x.city, ek('city'))}
+      ${txt(`xa-${k}`, t('age'), `data-x="${k}" data-xf="age" maxlength="2" inputmode="numeric" placeholder="${esc(t('agePh'))}"`, x.age, ek('age'))}
+    </div>
     <div class="su-pc-row"><div class="su-f"><label for="xd-${k}">${t('dept')}</label><select id="xd-${k}" data-x="${k}" data-xf="dept">${deptOptions(x.dept)}</select></div>
       <div class="su-f"><span class="su-flab" aria-hidden="true">${t('gender')}</span>${genderSeg(pk, `xg-${k}`, x.gender, `data-x="${k}" data-xf="gender"`)}</div></div>
     <div class="su-f"><div class="su-fl"><label for="xb-${k}">${t('bio')}</label><span class="su-count" id="xbc-${k}">${t('count', x.bio.length, 300)}</span></div>
       <textarea id="xb-${k}" data-x="${k}" data-xf="bio" maxlength="300" rows="2" placeholder="${esc(t('bioPh'))}" aria-describedby="xbc-${k} ${errId(ek('bio'))}">${esc(x.bio)}</textarea>${errP(ek('bio'))}</div>
     <div class="su-f"><label for="xs-${k}">${t('skills')}</label><input type="text" id="xs-${k}" data-x="${k}" data-xf="skills" maxlength="120" autocomplete="off" placeholder="${esc(t('skillsPh'))}" value="${esc(x.skills)}" aria-describedby="${errId(ek('skills'))}">${errP(ek('skills'))}</div>
     ${charDisc(pk)}
-    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-xdel="${k}" aria-label="${esc(t('exRemoveL', title))}">${icon('x', 14)}${t('exRemove')}</button></div>
-  </li>`;
+    <div class="su-pc-f"><button type="button" class="btn sm su-quiet" data-xdel="${k}" aria-label="${esc(t('exRemoveL', title))}">${icon('x', 14)}${t('exRemove')}</button></div>`, hasErr(`extra.${k}.`));
 }
 function team() {
   const all = base(), hired = all.filter(m => m.hired), rest = all.filter(m => !m.hired);
@@ -769,13 +1031,13 @@ function team() {
       <p class="hint small muted" id="hBirja">${t('birjaHint')}</p>${errP('birja.url')}</div>`, { force: !!st.errors['birja.url'], cls: 'su-sec' });
   return `<h1 tabindex="-1">${t('teamH')}</h1><p class="su-lead">${t('teamLead')}</p>
     <h2 class="su-h2">${t('hiredH', hired.length)}</h2>
-    <ul class="su-grid">${hired.map(card).join('')}</ul>
-    ${rest.length ? disc('notHired', t('notHired', rest.length), `<ul class="su-grid">${rest.map(card).join('')}</ul>`, { force: restBad, cls: 'su-sec su-more' }) : ''}
+    <ul class="su-plist">${hired.map(card).join('')}</ul>
+    ${rest.length ? disc('notHired', t('notHired', rest.length), `<ul class="su-plist">${rest.map(card).join('')}</ul>`, { force: restBad, cls: 'su-sec su-more' }) : ''}
     <section class="su-sec" aria-labelledby="exH">
       <h2 class="su-h2" id="exH" tabindex="-1">${t('exH')}</h2>
       <p class="small muted su-exp"><b id="exRoom">${t('exRoom', left)}</b> ${t('exP')}</p>
-      <ul class="su-grid">${st.extra.map(exCard).join('')}
-        ${left ? `<li class="su-addli"><button type="button" class="su-add" id="suAdd">${icon('plus', 22)}<span>${t('exAdd')}</span><span class="small muted">${t('exRoom', left)}</span></button></li>` : ''}</ul>
+      ${st.extra.length ? `<ul class="su-plist">${st.extra.map(exCard).join('')}</ul>` : ''}
+      ${left ? `<button type="button" class="btn su-add" id="suAdd">${icon('plus', 18)}${t('exAdd')}</button>` : ''}
       ${errP('extra.count')}
     </section>
     ${birja}
@@ -784,15 +1046,28 @@ function team() {
 
 /* ---------------- önizləmə ---------------- */
 // Otaq: divar (lövhə: loqo + ad böyük hərflə, afişa vurğu rəngində), personajlar, masalar, döşəmə.
+// Bayram bəzəyi: kiçik, tanınan şəkil (Yeni il: nöqtəli küknar; Novruz: lentli səməni; ad günü: şarlar).
+const DECOR_SVG = {
+  'yeni-il': '<path fill="#6b4e3d" d="M13 42h4v7h-4z"/><path fill="#2f6b4f" d="M15 5 23 20H7zM15 14l10 18H5zM15 24l12 20H3z"/><circle cx="15" cy="5" r="2.2" fill="#d9a441"/><g fill="#c0392b"><circle cx="12" cy="18" r="1.6"/><circle cx="19" cy="28" r="1.6"/><circle cx="9" cy="38" r="1.6"/></g><g fill="#d9a441"><circle cx="18" cy="17" r="1.4"/><circle cx="11" cy="29" r="1.4"/><circle cx="21" cy="39" r="1.4"/><circle cx="15" cy="34" r="1.4"/></g>',
+  novruz: '<path fill="#4f9a4a" d="M7 44V27l2 4 1.5-6L12 31l1.5-7L15 31l1.5-7L18 31l1.5-6L21 31l2-4v17z"/><path fill="#c0392b" d="M6 36h18v3.2H6z"/><path fill="#c0392b" d="m15 37.6-4-3.2v6.4zM15 37.6l4-3.2v6.4z"/><ellipse cx="15" cy="45.5" rx="13.5" ry="3" fill="#efe9dc" stroke="#b9b4a8" stroke-width=".8"/>',
+  'ad-gunu': '<g fill="none" stroke="#4a504c" stroke-width=".7"><path d="M8 19 15 48M16 15 15 48M23 21 15 48"/></g><ellipse cx="8" cy="12" rx="5.2" ry="6.8" fill="#c0392b"/><ellipse cx="16" cy="8" rx="5.2" ry="6.8" fill="#d9a441"/><ellipse cx="23" cy="14" rx="5.2" ry="6.8" fill="#36546b"/>',
+};
+// Otaq: divar (lövhə: loqo + ad böyük hərflə, afişa və ya çərçivə), bitkilər, bayram bəzəyi, personajlar, masalar və stullar, döşəmə, işıq çaları.
 function room(lk, cls = '', people = '') {
-  const wall = lk.wall || 'isti', floor = lk.floor || 'palid', acc = lk.accent || DEF_ACCENT;
-  const desks = lk.furniture ? DESK[lk.furniture] : DESK_MIX;
-  const sign = cls === 'mini' ? '' : `<div class="pv-sign" style="color:${wall === 'kerpic' ? '#f4ede2' : '#34312b'}">${st.hasLogo && st.logoSrc ? `<img src="${esc(st.logoSrc)}" alt="">` : ''}<span>${esc((st.company.trim() || view.defaults.company).toUpperCase())}</span></div>`;
+  const wall = lk.wall || 'isti', floor = lk.floor || 'palid', acc = lk.accent || DEF_ACCENT, mini = cls === 'mini';
+  const desks = lk.furniture ? DESK[lk.furniture] : DESK_MIX, chair = CHAIR[lk.chairs] || acc;
+  const dark = wall === 'kerpic' || wall === 'tund';
+  const sign = mini ? '' : `<div class="pv-sign" style="color:${dark ? '#f4ede2' : '#34312b'}">${st.hasLogo && st.logoSrc ? `<img src="${esc(st.logoSrc)}" alt="">` : ''}<span>${esc((st.company.trim() || view.defaults.company).toUpperCase())}</span></div>`;
+  const ink = inkFor(acc).ink, art = lk.art || 'afisa';
+  const wallArt = art === 'yox' ? '' : art === 'sade' ? '<span class="pv-poster pv-frame"></span><span class="pv-poster pv-frame f2"></span>'
+    : `<span class="pv-poster" style="background:${acc}"><i style="background:${ink}"></i><i style="background:${ink}"></i></span>`;
+  const plants = Array.from({ length: PLANT_N[lk.plants] ?? 2 }, (_, i) => `<span class="pv-plant p${i + 1}"></span>`).join('');
+  const dec = mini ? '' : decorFor(lk), light = lk.light === 'isti' || lk.light === 'soyuq' ? `<span class="pv-light li-${lk.light}"></span>` : '';
   return `<div class="pv-room ${cls}" aria-hidden="true">
-    <div class="pv-wall sw-w-${wall}">${sign}<span class="pv-poster" style="background:${acc}"><i style="background:${inkFor(acc).ink}"></i><i style="background:${inkFor(acc).ink}"></i></span><span class="pv-win"></span></div>
+    <div class="pv-wall sw-w-${wall}">${sign}${wallArt}<span class="pv-win"></span>${plants}${dec ? `<svg class="pv-decor" viewBox="0 0 30 50">${DECOR_SVG[dec]}</svg>` : ''}</div>
     <div class="pv-people">${people}</div>
-    <div class="pv-desks">${[0, 1, 2].map(i => `<span class="pv-desk" style="background:${desks[i % desks.length]}"><i style="background:${acc}"></i></span>`).join('')}</div>
-    <div class="pv-floor sw-f-${floor}"></div></div>`;
+    <div class="pv-desks">${[0, 1, 2].map(i => `<span class="pv-desk" style="background:${desks[i % desks.length]}"><i style="background:${chair}"></i></span>`).join('')}</div>
+    <div class="pv-floor sw-f-${floor}"></div>${light}</div>`;
 }
 function paintPreview() {
   const side = $('suSide'); if (!side || !view) return;
@@ -806,11 +1081,11 @@ function paintPreview() {
   }).join('');
   const any = view.providers.some(p => usable(p.id));
   const kind = clean(st.profile.kind), city = clean(st.profile.city);
-  const last = st.step === STEPS.length - 1;
-  const lookTxt = [st.look.wall && t('w_' + st.look.wall), st.look.floor && t('f_' + st.look.floor), st.look.furniture && t('m_' + st.look.furniture)].filter(Boolean).join(', ') || t('pvStd');
+  const last = st.home || st.step === STEPS.length - 1;
+  const decNow = decorFor(st.look), decTxt = st.look.decor ? t('pvDecor', t(LOOK_PRE.decor + st.look.decor)) + (st.look.decor === 'auto' && !decNow ? ` (${t('pvDecorOff')})` : '') : '';
   const sum = last ? `<dl class="pv-sum">
       <dt>${t('pvSumSubs')}</dt><dd>${any ? view.providers.filter(p => usable(p.id)).map(p => esc(p.label)).join(', ') : t('demo')}</dd>
-      <dt>${t('pvSumLook')}</dt><dd>${esc(lookTxt)}</dd>
+      <dt>${t('pvSumLook')}</dt><dd>${esc(lookTxt())}</dd>
       <dt>${t('pvSumNew')}</dt><dd>${st.extra.length ? st.extra.map(x => esc(clean(x.name) || '…')).join(', ') : t('pvNone')}</dd></dl>` : '';
   side.innerHTML = `<div class="pv">
     <div class="pv-top"><h2 id="pvH">${t('pvH')}</h2><span class="small muted">${t('pvLive')}</span></div>
@@ -819,6 +1094,7 @@ function paintPreview() {
     <div class="pv-meta">
       <p class="pv-co">${esc(st.company.trim() || view.defaults.company)}${kind || city ? `<span class="small muted">${esc([kind, city].filter(Boolean).join(' · '))}</span>` : ''}</p>
       <p class="small muted">${esc(t('pvBoss', st.boss.trim() || view.defaults.boss))} · ${esc(t('pvTeam', hired.length, st.extra.length))}</p>
+      ${decTxt ? `<p class="small muted">${esc(decTxt)}</p>` : ''}
     </div>
     <div class="pv-subs"><p class="pv-lab">${t('pvSubs')}</p><ul>${subs}</ul>${any ? '' : `<p class="small pv-demo">${t('pvDemo')}</p>`}</div>
     ${sum}</div>`;
@@ -841,9 +1117,9 @@ function recheckErrors() {
 function focusFirstError() {
   const k = Object.keys(st.errors).sort((a, b) => stepOfKey(a) - stepOfKey(b))[0]; if (!k) return false;
   const s = stepOfKey(k);
-  if (st.step !== s) { st.step = s; render(); }
+  if (st.home || st.step !== s) { st.home = false; st.step = s; render(); }
   const target = document.querySelector('#suMain [aria-invalid=true]') || document.querySelector('#suMain .su-err:not([hidden])'); // səhifədəki sıra ilə birinci
-  const d = target?.closest('details'); if (d) { d.open = true; if (d.dataset.open) st.open[d.dataset.open] = true; }
+  for (let d = target?.closest('details'); d; d = d.parentElement?.closest('details')) { d.open = true; if (d.dataset.open) st.open[d.dataset.open] = true; } // iç-içə bölmələrin hamısı
   if (target?.classList.contains('su-err')) target.setAttribute('tabindex', '-1');
   target?.focus(); target?.scrollIntoView({ block: 'center' });
   say(t('fixFirst'));
@@ -914,7 +1190,7 @@ async function fetchLogo() {
   if (!st.hasLogo) return;
   try { const r = await fetch('/api/setup/logo', { cache: 'no-store' }); if (r.ok) { setLogoSrc(new File([await r.arrayBuffer()], 'logo', { type: r.headers.get('content-type') || 'image/png' })); paintLogo(); paintPreview(); } } catch { /* loqo görünməsə də ayarlar işləyir */ }
 }
-const paintLogo = () => { const box = $('suLogo'); if (box) { box.innerHTML = logoBlock(); wireLogo(); } };
+const paintLogo = () => { const box = $('suLogo'); if (box) { box.innerHTML = logoBlock(); wireLogo(); } paintLookSums(); };
 async function uploadLogo(file) {
   if (!file) return;
   if (!LOGO_TYPES.includes(file.type)) { st.logoMsg = t('logoType'); paintLogo(); $('fLogo')?.focus(); say(st.logoMsg); return; }
@@ -950,6 +1226,7 @@ window.addEventListener('drop', e => e.preventDefault());
 
 /* ---------------- hadisələr ---------------- */
 function go(d) {
+  if (st.home) return;
   if (d > 0) {
     st.errors = validate();
     if (Object.keys(st.errors).some(k => stepOfKey(k) === st.step)) { paintChrome(); paintErrors(); focusFirstError(); return; }
@@ -998,7 +1275,7 @@ function move(id, d) {
 }
 function reset(id) {
   const m = view.team.find(x => x.id === id);
-  Object.assign(st.staff[id], { name: m.original.name, role: m.original.role, gender: defGender(id), dept: m.original.dept, lk: {}, traits: [] });
+  Object.assign(st.staff[id], { name: m.original.name, role: m.original.role, gender: defGender(id), dept: m.original.dept, lk: {}, traits: [], city: '', age: '', bio: '' });
   if (Object.keys(st.errors).length) st.errors = validate();
   render();
   document.querySelector(`[data-reset="${id}"]`)?.focus();
@@ -1007,7 +1284,8 @@ function reset(id) {
 function addExtra() {
   if (st.extra.length >= view.room) return;
   const k = ++exSeq;
-  st.extra.push({ key: k, name: '', role: '', gender: 'f', dept: view.depts[0]?.id || '', bio: '', skills: '', lk: {}, traits: [] });
+  st.extra.push({ key: k, name: '', role: '', gender: 'f', dept: view.depts[0]?.id || '', bio: '', skills: '', city: '', age: '', lk: {}, traits: [], keep: {} });
+  st.open[`p-x-${k}`] = true;
   if (Object.keys(st.errors).length) st.errors = validate();
   render(); $(`xn-${k}`)?.focus();
   say(t('exRoom', view.room - st.extra.length));
@@ -1027,13 +1305,13 @@ function setAccent(v, fromPicker = false) {
   const c = $('suPrevC'); if (c) c.innerHTML = contrastHtml();
   if (fromPicker) document.querySelectorAll('[data-accent]').forEach(r => { r.checked = r.value === v; });
   else if ($('fAccent')) $('fAccent').value = v || DEF_ACCENT;
-  syncStyles();
+  syncStyles(); paintLookSums();
   if (st.errors['look.accent']) recheckErrors();
   paintPreview();
 }
 const syncStyles = () => document.querySelectorAll('[data-style]').forEach(r => { r.checked = styleOn(STYLES.find(s => s.id === r.value)); });
 // Personaj dəyişəndə: kartdakı avatar və önizləmə yenilənir, forma yenidən çəkilmir (fokus qalır).
-function paintPerson(pk) { const av = $(`av-${pk}`); if (av) av.innerHTML = fig(pk); paintPreview(); }
+function paintPerson(pk) { const av = $(`av-${pk}`); if (av) av.innerHTML = fig(pk); paintRow(pk); paintPreview(); }
 function randomLook(pk) {
   const o = who(pk), r = a => a[Math.floor(Math.random() * a.length)];
   const styles = APPEARANCE.style.filter(s => o.gender === 'f' || (s !== 'long' && s !== 'bun'));
@@ -1068,12 +1346,15 @@ function wire() {
     if (c.checked) st.off.delete(c.dataset.use); else st.off.add(c.dataset.use);
     render(); document.querySelector(`[data-use="${c.dataset.use}"]`)?.focus();
   }));
-  main.querySelectorAll('[data-f]').forEach(i => (i.oninput = () => { st[i.dataset.f] = i.value; recheckErrors(); paintPreview(); }));
+  main.querySelectorAll('[data-home]').forEach(b => (b.onclick = () => { st.home = true; st.msg = ''; render(true); }));
+  main.querySelectorAll('[data-step]').forEach(b => (b.onclick = () => { st.home = false; st.step = +b.dataset.step; st.msg = ''; render(true); }));
+  const moreN = () => { const el = $('moreN'); if (el) el.textContent = t('moreN', moreCount()); };
+  main.querySelectorAll('[data-f]').forEach(i => (i.oninput = () => { st[i.dataset.f] = i.value; recheckErrors(); paintPreview(); syncLater(); moreN(); }));
   main.querySelectorAll('[data-pf]').forEach(i => (i.oninput = () => {
     const k = i.dataset.pf; st.profile[k] = i.value;
     if ($(`pc-${k}`)) $(`pc-${k}`).textContent = t('count', i.value.length, PROFILE_FIELDS[k]);
     if (st.errors[`profile.${k}`]) recheckErrors();
-    paintPreview();
+    paintPreview(); moreN();
   }));
   main.querySelectorAll('[data-kind]').forEach(r => (r.onchange = () => {
     const other = r.value === 'other', box = $('kindOtherBox'), inp = $('pf-kind');
@@ -1083,46 +1364,50 @@ function wire() {
   }));
   main.querySelectorAll('[data-s]').forEach(i => {
     const set = () => {
-      const s = st.staff[i.dataset.id]; s[i.dataset.s] = i.value;
-      if (i.dataset.s === 'gender' && i.value === 'm' && ['long', 'bun'].includes(s.lk.style)) delete s.lk.style;
+      const s = st.staff[i.dataset.id], f = i.dataset.s;
+      if (f === 'age') i.value = i.value.replace(/\D/g, '');
+      s[f] = i.value;
+      if (f === 'bio') $(`bc-${i.dataset.id}`).textContent = t('count', i.value.length, 400);
+      if (f === 'gender' && i.value === 'm' && ['long', 'bun'].includes(s.lk.style)) delete s.lk.style;
       recheckErrors();
-      if (['name', 'gender'].includes(i.dataset.s)) { paintPerson(i.dataset.id); if (i.dataset.s === 'gender') refreshChar(i.dataset.id); }
+      if (['name', 'gender'].includes(f)) { paintPerson(i.dataset.id); if (f === 'gender') refreshChar(i.dataset.id); } else paintRow(i.dataset.id);
     };
     if (i.type === 'radio' || i.tagName === 'SELECT') i.onchange = set; else i.oninput = set;
   });
   main.querySelectorAll('[data-xf]').forEach(i => {
     const set = () => {
       const x = st.extra.find(e => e.key === +i.dataset.x); if (!x) return;
+      if (i.dataset.xf === 'age') i.value = i.value.replace(/\D/g, '');
       x[i.dataset.xf] = i.value;
       if (i.dataset.xf === 'bio') $(`xbc-${x.key}`).textContent = t('count', i.value.length, 300);
       if (i.dataset.xf === 'gender' && i.value === 'm' && ['long', 'bun'].includes(x.lk.style)) delete x.lk.style;
       if (i.dataset.xf === 'name') document.querySelector(`[data-xdel="${x.key}"]`)?.setAttribute('aria-label', t('exRemoveL', clean(x.name) || t('exNew', st.extra.indexOf(x) + 1)));
       recheckErrors();
-      if (['name', 'gender'].includes(i.dataset.xf)) { paintPerson(`x-${x.key}`); if (i.dataset.xf === 'gender') refreshChar(`x-${x.key}`); }
+      if (['name', 'gender'].includes(i.dataset.xf)) { paintPerson(`x-${x.key}`); if (i.dataset.xf === 'gender') refreshChar(`x-${x.key}`); } else paintRow(`x-${x.key}`);
     };
     if (i.type === 'radio' || i.tagName === 'SELECT') i.onchange = set; else i.oninput = set;
   });
   main.querySelectorAll('[data-xdel]').forEach(b => (b.onclick = () => removeExtra(+b.dataset.xdel)));
   main.querySelectorAll('[data-strat]').forEach(r => (r.onchange = () => { st.strategy = r.value; }));
   main.querySelectorAll('[data-accent]').forEach(r => (r.onchange = () => setAccent(r.value)));
-  main.querySelectorAll('[data-look]').forEach(r => (r.onchange = () => { st.look[r.dataset.look] = r.value; syncStyles(); paintPreview(); }));
+  main.querySelectorAll('[data-look]').forEach(r => (r.onchange = () => { st.look[r.dataset.look] = r.value; syncStyles(); paintLookSums(); paintPreview(); }));
   main.querySelectorAll('[data-style]').forEach(r => (r.onchange = () => {
     const s = STYLES.find(x => x.id === r.value);
-    Object.assign(st.look, { wall: s.wall, floor: s.floor, furniture: s.furniture });
-    for (const g of ['wall', 'floor', 'furniture']) document.querySelectorAll(`[data-look="${g}"]`).forEach(x => { x.checked = x.value === st.look[g]; });
+    for (const k of STYLE_KEYS) if (k !== 'accent') st.look[k] = s[k];
+    document.querySelectorAll('[data-look]').forEach(x => { x.checked = x.value === st.look[x.dataset.look]; });
     setAccent(s.accent);
     document.querySelectorAll('[data-accent]').forEach(x => { x.checked = x.value === s.accent; });
     say(t('style_' + s.id));
   }));
   $('fAccent') && ($('fAccent').oninput = e => setAccent(e.target.value.toLowerCase(), true));
   $('suLookReset') && ($('suLookReset').onclick = () => {
-    st.look = { accent: '', wall: '', floor: '', furniture: '' };
+    st.look = noLook();
     render(); $('suLookReset')?.focus(); say(t('lookResetDone'));
   });
   $('suAdd') && ($('suAdd').onclick = addExtra);
   $('suRecheck') && ($('suRecheck').onclick = e => recheck(e.currentTarget));
   $('suSave') && ($('suSave').onclick = trySave);
-  $('suSkip') && ($('suSkip').onclick = () => save(view.config ? { ...initial, lang: L } : { done: true, lang: L }));
+  wireDrive();
   wireChar(main);
   wireKeys();
   wireLogo();
@@ -1136,7 +1421,7 @@ $('suMain').addEventListener('toggle', e => {
   st.open[d.dataset.open] = d.open;
   if (d.open && d.dataset.char) { const body = $(`chb-${d.dataset.char}`); if (!body.childElementCount) { body.innerHTML = charBody(d.dataset.char); wireChar(body); paintErrors(); } }
 }, true);
-$('suSteps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.step = +b.dataset.step; st.msg = ''; render(true); } });
+$('suSteps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.home = false; st.step = +b.dataset.step; st.msg = ''; render(true); } });
 document.querySelectorAll('[data-lang]').forEach(b => (b.onclick = () => {
   L = b.dataset.lang;
   if (!view) { load(); return; }

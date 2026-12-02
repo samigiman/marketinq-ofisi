@@ -86,6 +86,9 @@ const DOCS = process.env.DOCS !== '0';
 const SHARED = '_ofis';
 const router = createRouter({ file: path.join(OUT, 'marsrut.json'), team: TEAM });
 const docs = createDocs({ root: pc.root, model: process.env.DOCS_MODEL || 'sonnet', mock: () => claudeState.mode !== 'live' });
+// Şirkətin Drive qovluğu (sehrbazda seçilir): axtarış əvvəl ora baxır, göndərilən fayllar ora düşür.
+const driveFolder = () => (setup?.drive?.folderId && /^[A-Za-z0-9_-]{10,80}$/.test(setup.drive.folderId) && !setup.drive.folderId.startsWith('demo-') ? setup.drive.folderId : null);
+const driveName = () => (setup?.drive?.folderId ? setup.drive.folderName : `${WORLD.company} ofisi`);
 // Yeniləmə: git ilə yüklənibsə yeni versiya yoxlanır (UPDATE_CHECK=0 avtomatik yoxlamanı söndürür; düymə ilə yoxlamaq qalır).
 const updater = createUpdater({ root: ROOT, env: () => cleanEnv() });
 const BACKGROUND = process.env.OFIS_BACKGROUND === '1';
@@ -367,7 +370,7 @@ function worldRules(agent) {
   const p = PERSONAS[agent.id] || {};
   return [
     FICTION + '\n',
-    `Sən ${az(agent.name, 'san')}, ${p.age} yaşın var, ${p.from}dansan. ${WORLD.company} ${ORG().loc3} ${agent.role} işləyirsən (${DEPTS[agent.dept].name}).`,
+    `Sən ${az(agent.name, 'san')}, ${p.age} yaşın var${p.from ? `, əslən buradansan: ${p.from}` : ''}. ${WORLD.company} ${ORG().loc3} ${agent.role} işləyirsən (${DEPTS[agent.dept].name}).`,
     `Ofis: ${WORLD.place}.`,
     `\nSənin həyatın: ${p.bio}`,
     `İş haqqında fikrin: ${p.view}`,
@@ -609,6 +612,8 @@ for (const x of await readJsonl(TASKS_FILE)) taskMeta.set(x.file, x);
 // team: komanda tapşırığının id-si. job.promise iş bitəndə həll olunur.
 async function runTask(agentId, text, { useDocs = false, extra = '', team = null, revisionOf = null, merge = false } = {}) {
   const agent = byId[agentId]; if (!agent) throw new Error('Belə agent yoxdur');
+  // Şirkətin Drive qovluğu "hər işdə bax" ilə seçilibsə, tapşırıq əvvəl oradakı materiala baxır (yalnız Claude qoşuludursa)
+  if (!useDocs && !merge && !revisionOf && setup?.drive?.auto && setup.drive.folderId && DOCS && (claudeState.mode !== 'live' || prov.available('claude'))) useDocs = true;
   if (!isHired(agentId)) throw Object.assign(new Error(`${agent.name} bizdə işləmir`), { code: 409 });
   if (useDocs && !DOCS) throw Object.assign(new Error('Ortaq arxiv söndürülüb (DOCS=0)'), { code: 409 });
   if (useDocs && claudeState.mode === 'live' && !prov.available('claude')) throw Object.assign(new Error('Ortaq arxiv (Drive, Canva) yalnız Claude abunəliyi ilə işləyir'), { code: 409 });
@@ -623,7 +628,7 @@ async function runTask(agentId, text, { useDocs = false, extra = '', team = null
       if (useDocs) {
         emit({ type: 'job', phase: 'delta', jobId: job.id, agentId, chars: 0, tail: 'Ortaq qovluqda material axtarır…' });
         const seen = new Set();
-        material = await docs.find(text, { env: cleanEnv(), onResult: ev => cost.record({ source: 'docs', agentId, model: process.env.DOCS_MODEL || 'sonnet', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }), onStatus: src => {
+        material = await docs.find(text, { folderId: driveFolder(), env: cleanEnv(), onResult: ev => cost.record({ source: 'docs', agentId, model: process.env.DOCS_MODEL || 'sonnet', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }), onStatus: src => {
           if (seen.has(src)) return; seen.add(src);
           emit({ type: 'job', phase: 'delta', jobId: job.id, agentId, chars: 0, tail: `${src} qovluğuna baxır…` });
         } }).catch(e => `(Ortaq qovluq açılmadı: ${e.message.slice(0, 160)})`);
@@ -981,7 +986,7 @@ const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && ses
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
   '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
-const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js';
+const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js' || p === '/api/setup/drive';
 // Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
 function sameOriginRemote(req) {
   if (req.method === 'GET' || req.method === 'HEAD') return true;
@@ -1068,12 +1073,13 @@ async function setupView() {
   return {
     needsSetup: !setup?.done, config: setup, mode: claudeState.mode, lang: setup?.lang || 'az',
     depts: Object.entries(DEPTS).map(([id, d]) => ({ id, name: d.name })), room: Math.max(0, SEAT_CAPACITY - TEAM.filter(t => !t.extra).length),
-    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: birjaFromEnv() ? null : birjaUrl(), fromEnv: birjaFromEnv(), default: BIRJA_DEFAULT }, hasLogo: !!(await logoFile()), connect: connect.view(), images: images.view(),
+    profile: WORLD.profile || {}, look: WORLD.look || {}, extra: setup?.extra || [], birja: { enabled: birja.enabled(), url: birjaFromEnv() ? null : birjaUrl(), fromEnv: birjaFromEnv(), default: BIRJA_DEFAULT }, hasLogo: !!(await logoFile()), connect: connect.view(), images: images.view(), drive: setup?.drive || null, docs: DOCS,
     company: WORLD.company, boss: WORLD.boss, defaults: { company: WORLD.__orig?.company || WORLD.company, boss: WORLD.__orig?.boss || WORLD.boss },
     providers: PROVIDERS.map(id => ({ id, ...INFO[id], ...det[id], disabled: off.has(id), available: prov.available(id) && !off.has(id),
       mode: id === 'claude' ? 'computer' : 'text', model: setup?.providers?.models?.[id] || null })),
     team: TEAM.map(t => ({ id: t.id, name: t.name, role: t.role, gender: t.gender || null, dept: t.dept, hired: isHired(t.id), extra: !!t.extra,
       original: { name: t.__orig?.name || t.name, role: t.__orig?.role || t.role, dept: t.__orig?.dept || t.dept },
+      city: PERSONAS[t.id]?.from || '', age: PERSONAS[t.id]?.age || null, // indi qüvvədə olan (yer tutucu üçün)
       assign: setup?.providers?.assign?.[t.id] || 'auto', runsOn: providerOrder(t.id)[0] || null })),
   };
 }
@@ -1331,7 +1337,7 @@ const server = http.createServer(async (req, res) => {
       if (kind === 'sheet' && !content) return json(res, 422, { error: 'Bu nəticədə cədvəl yoxdur: Sheet üçün markdown cədvəli lazımdır' });
       const title = (md.match(/^#\s+(.+)$/m)?.[1] || path.basename(rel, '.md')).slice(0, 100);
       try {
-        const r = await docs.publish({ title, content, kind, folder: `${WORLD.company} ofisi`, env: cleanEnv(),
+        const r = await docs.publish({ title, content, kind, folder: `${WORLD.company} ofisi`, folderId: driveFolder(), env: cleanEnv(),
           onResult: ev => cost.record({ source: 'docs', model: process.env.DOCS_MODEL || 'sonnet', provider: 'claude', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }) });
         emit({ type: 'drive', file: rel, link: r.link, kind });
         return json(res, 200, r);
@@ -1685,12 +1691,22 @@ const server = http.createServer(async (req, res) => {
       const ext = e.png ? 'png' : 'svg', file = path.join(IMG_DIR, `${e.id}.${ext}`), sub = DEPTS[e.dept]?.name || 'Ümumi';
       const title = `${e.brief.slice(0, 70).replace(/[\\/:*?"<>|\n\r]/g, ' ').trim()} (${byId[e.agentId]?.name || 'ofis'}).${ext}`;
       try {
-        const r = await docs.publish({ title, folder: `${WORLD.company} ofisi`, sub, file: { path: file, sha256: createHash('sha256').update(await readFile(file)).digest('hex'), mime: ext === 'png' ? 'image/png' : 'image/svg+xml' }, env: cleanEnv(),
+        const r = await docs.publish({ title, folder: `${WORLD.company} ofisi`, folderId: driveFolder(), sub, file: { path: file, sha256: createHash('sha256').update(await readFile(file)).digest('hex'), mime: ext === 'png' ? 'image/png' : 'image/svg+xml' }, env: cleanEnv(),
           onResult: ev => cost.record({ source: 'docs', model: process.env.DOCS_MODEL || 'sonnet', provider: 'claude', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }) });
         if (r.link) { e.drive = r.link; saveImages(); }
         emit({ type: 'image', phase: 'drive', image: imageView(e) });
-        return json(res, 200, { ...r, folder: `${WORLD.company} ofisi / ${sub}` });
+        return json(res, 200, { ...r, folder: `${driveName()} / ${sub}` });
       } catch (err) { return json(res, 502, { error: err.message }); }
+    }
+    if (url.pathname === '/api/setup/drive' && req.method === 'GET') { // şirkətin iş qovluğunu seçmək üçün Drive qovluqları (yalnız oxuma)
+      if (!DOCS) return json(res, 409, { error: 'Drive əlaqəsi söndürülüb (DOCS=0)' });
+      if (claudeState.mode === 'live' && !prov.available('claude')) return json(res, 409, { error: 'Drive yalnız Claude abunəliyi ilə qoşulur: əvvəl Claude-u qoşun' });
+      const blocked = admission('docs'); if (blocked) return json(res, 429, { error: blocked.message });
+      try {
+        const list = await docs.folders({ query: url.searchParams.get('q') || '', env: cleanEnv(),
+          onResult: ev => cost.record({ source: 'docs', model: process.env.DOCS_MODEL || 'sonnet', provider: 'claude', usd: ev.total_cost_usd, usage: ev.usage, turns: ev.num_turns }) });
+        return json(res, 200, { folders: list, demo: claudeState.mode !== 'live' });
+      } catch (e) { return json(res, 502, { error: /connect|auth|denied|permission/i.test(e.message) ? 'Drive qoşulmayıb. Claude proqramında Google Drive bağlantısını açın, sonra yenidən yoxlayın' : e.message.slice(0, 200) }); }
     }
     if (url.pathname === '/api/setup/imagekey' && req.method === 'POST') { // yalnız bu kompüterdən; açar cavabda qayıtmır
       const { provider, key } = await body(req);
