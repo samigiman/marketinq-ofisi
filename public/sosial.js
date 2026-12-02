@@ -61,5 +61,7 @@ const render = () => { const t = document.activeElement?.dataset?.t; return (vie
 document.querySelectorAll('nav button').forEach(b => (b.onclick = () => { view = b.dataset.v; document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
 // Server demo və ya simulyasiya rejimindədirsə, yazılar və yazışmalar modelin yox, nümunədir: bunu bir dəfə göstər.
 fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => { if (h.mode !== 'live') $('#simTag').innerHTML = '<span class="chip" title="Yazılar və yazışmalar nümunədir">demo, nümunə məzmun</span>'; }).catch(() => {});
+// «Telefondan giriş» yalnız ofisin kompüterində görünür: telefondan açılanda server 403 qaytarır və düymə gizli qalır.
+fetch('/api/setup/remote', { cache: 'no-store' }).then(r => { if (r.ok) $('#telLink').hidden = false; }).catch(() => {});
 render();
 setInterval(() => { if (!document.hidden && !(view === 'chat' && window.getSelection()?.toString())) render(); }, 5000);

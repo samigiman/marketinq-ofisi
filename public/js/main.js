@@ -10,7 +10,7 @@ import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, se
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
-import { select, deselect, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam } from './ui.js';
+import { select, deselect, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam, studyEvent } from './ui.js';
 import { rand, pick, esc, clock } from './util.js';
 import { WORLD, START_STAFF } from '../team.js';
 import { live } from '../live.js';
@@ -94,6 +94,22 @@ live.sub('staff', ({ phase, agentId, back, mood, resigned }) => {
   if (phase === 'resign') { log(a, 'istefa ərizəsi yazdı'); toast(`${a.def.name} istefa ərizəsi yazdı`); }
   if (phase === 'kept') log(a, 'qaldı: ərizəsi geri götürüldü');
   renderTeam();
+});
+// öyrənmə: boş işçi öz kompüterində oxuyur, sonda yeni bacarıq jurnala düşür (panel: ui.js «Bacarıqlar»)
+live.sub('study', ev => {
+  const a = byId(ev.agentId);
+  studyEvent(ev);
+  if (!a) return;
+  if (ev.phase === 'start') {
+    log(a, `öyrənməyə başladı: ${esc(ev.topic)}`);
+    if (a.hired && a.mode === 'free') a.run(async () => { a.status = 'work'; a.anim = 'type'; a.say(`${ev.topic} haqqında oxuyur`); await a.sleep(9); }, 'free');
+  }
+  if (ev.phase === 'done' && ev.skill) {
+    const lv = `${ev.skill.name} (səviyyə ${+ev.skill.level || 1}/5)`;
+    const what = ev.skill?.fresh === false ? 'bacarığı artdı' : 'yeni bacarıq';
+    log(a, `${what}: ${esc(lv)}`); toast(`${a.def.name}: ${what}, ${lv}`);
+  }
+  if (ev.phase === 'error') log(a, `<span class="muted">öyrənmə alınmadı: ${esc(ev.error || '')}</span>`);
 });
 
 /* ---------------- dövr ---------------- */

@@ -104,9 +104,9 @@ export function createComputers({ team, projectRoot, emit }) {
   }
 
   async function runClaudePc(id, opts) {
-    const { model, system, prompt, onDelta, env, timeoutMs, signal, web } = opts;
+    const { model, system, prompt, onDelta = () => {}, env, timeoutMs, signal, web, tools } = opts; // tools: alət siyahısını daraltmaq (məs. öyrənmədə əmr işlətmək olmur)
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--restricted', '--tools', `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', claudeSettings(id),
+      '--restricted', '--tools', tools || `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', claudeSettings(id),
       ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
       '--permission-mode', 'acceptEdits', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
       '--no-session-persistence', '--model', model, '--system-prompt', system];
@@ -159,7 +159,7 @@ export function createComputers({ team, projectRoot, emit }) {
     busy.set(id, { since: Date.now(), engine });
     log(id, 'note', `iş başladı (${engine})`);
     try {
-      if (engine === 'codex') {
+      if (engine === 'codex' && !opts.tools) {
         try { return await runCodexPc(id, opts); }
         catch (e) { if (e.name === 'AbortError') throw e; log(id, 'err', `Codex işləmədi: ${e.message}. Claude ilə davam edirəm.`); }
       }

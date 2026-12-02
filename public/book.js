@@ -54,12 +54,20 @@ export const CHAPTERS = [
       <li><b>Tapşırıq:</b> iş vermək, bu gün görülən işlər, hazır nəticələr.</li>
       <li><b>Kompüter:</b> onun faylları və terminalı. Masasındakı monitora klik etsəniz böyük pəncərədə açılır.</li>
       <li><b>Yaddaş:</b> sizinlə söhbətlərdən və işlərdən yadında qalanlar.</li>
+      <li><b>Bacarıqlar:</b> özü öyrəndikləri, hər birinin səviyyəsi və qeydi.</li>
     </ul>
     <h3>Heyət</h3>
     <ul>
       <li><b>Müsahibə:</b> Komanda siyahısında namizədin yanındakı <b>Müsahibə</b> düyməsi. İşə götürməzdən əvvəl ona 20-yə qədər sual verə bilərsiniz. İşə götürsəniz, bu söhbət yadında qalır.</li>
       <li><b>İstefa:</b> yorğunluğu və narazılığı yığılan işçi ərizə yazır; ərizələr sağdakı Ofis panelində görünür. <b>Saxla</b> bassanız qalır və 3 gün yenidən yazmır. <b>Qəbul et</b> bassanız gedir, sonra onu yenidən işə götürmək olar. Direktor ərizə yazmır.</li>
       <li><b>Qeybət:</b> işçilər bəzən yanlarında olmayan həmkar haqqında danışır. Jurnalda görürsünüz, o isə bundan xəbər tutmur.</li>
+    </ul>
+    <h3>Öyrənmə və bacarıqlar</h3>
+    <ul>
+      <li>İşçilər boş vaxtında öz kompüterində internetdə araşdırır və öyrəndiyini qeyd kimi yazır. Qeyd kompüterindəki <code>bacariqlar/</code> qovluğunda qalır, sonrakı işlərində ondan istifadə edir.</li>
+      <li>Hər bacarığın 1-dən 5-ə qədər səviyyəsi var. Eyni mövzunu təkrar öyrənmək və o sahədə iş görmək səviyyəni artırır.</li>
+      <li>Panelindəki <b>Bacarıqlar</b> bölməsində mövzu yazıb <b>Öyrənsin</b> basa bilərsiniz; boş saxlasanız, peşəsinə uyğun mövzunu özü seçir.</li>
+      <li>Gündəlik limit var: ofis bir gündə yalnız bir neçə dəfə öyrənir. Bu, Claude abunəliyi ilə işləyən işçilərdə olur.</li>
     </ul>
     <h3>Klaviatura</h3>
     <dl class="bk-keys">
@@ -105,7 +113,7 @@ export const CHAPTERS = [
         Başqa ofislərin çıxardığı işçilər Komanda siyahısının sonunda, «Birjadan» bölməsindədir: <b>İşə götür</b> basırsınız, boş masa varsa o ofisə gəlir (adı ofisdəki kiminsə adı ilə eynidirsə, yeni ad soruşulur). Xarakterini siz verirsiniz: seçməsəniz təsadüfi iki xasiyyət alır, sonra Ayarlarda dəyişə bilərsiniz. Sizin göndərdiyiniz işçini başqa ofis götürsə, siyahıda «Başqa şirkətə keçənlər» altında görünür və onu artıq geri götürmək olmur.</li>
       <li><b>Drive-a göndərmək:</b> hazır işi açanda pəncərənin altında <b>Drive-a göndər</b> var: Sənəd (Doc) və ya Cədvəl (Sheet). Cədvəl üçün nəticədə cədvəl olmalıdır. Ofis Google Drive-da yalnız «${esc(WORLD.company)} ofisi» qovluğunda <b>yeni</b> fayl yaradır, mövcud fayllarınızı dəyişmir və silmir. Bu, Claude abunəliyi ilə işləyir.</li>
       <li><b>Şəkil hazırla:</b> işçinin panelində, «Tapşırıq» bölməsində. Nə lazım olduğunu yazırsınız, növü (<b>Vektor dizayn</b> və ya <b>Foto</b>) və formatı (Post 1:1, Story 9:16, Banner 16:9) seçirsiniz. Vektor dizaynı işçi özü çəkir: mətnli poster, banner, elan üçün uyğundur və SVG, PNG kimi yüklənir. Foto real görünüşlü şəkildir: ChatGPT abunəliyi və ya Ayarlardakı şəkil açarı (OpenAI, Gemini) ilə yaradılır, heç biri yoxdursa bu seçim bağlı olur. Hazır şəkillər aşağıdakı <b>İşlər</b> düyməsində, «Şəkillər» bölməsindədir, fayllar isə <code>outputs/sekiller/</code> qovluğunda. Şəkli açıb <b>Drive-a göndər</b> bassanız, o, Google Drive-da «${esc(WORLD.company)} ofisi / Şöbənin adı» qovluğuna düşür.</li>
-      <li><b>Telefondan idarə:</b> ilkin halda bağlıdır. Server <code>REMOTE_CONTROL=1</code> və ayrıca ofis şifrəsi (<code>OFFICE_PASSWORD</code>) ilə başladılsa, tunel linkindən telefonda şifrə ilə girib ofisə baxmaq, danışmaq, iş vermək, işə götürmək və çıxarmaq olur. Ayarlar, abunəliklər və Drive yalnız ofisin kompüterində qalır. Telefonda «Əsas ekrana əlavə et» seçsəniz, ofis proqram kimi açılır.</li>
+      <li><b>Telefondan giriş:</b> ilkin halda bağlıdır. Sağdakı Ofis panelinin sonunda <b>Telefondan giriş</b> var (Ulduzgram səhifəsinin başlığında da). Orada iki ayrı şifrə yaradılır: <b>Ulduzgram şifrəsi</b> ilə yalnız komandanın lentinə baxmaq olur (giriş adı <code>rehber</code>), <b>ofis şifrəsi</b> ilə telefondan ofisə baxmaq, danışmaq, iş vermək və işə götürmək olur. Şifrə bir dəfə göstərilir, ona görə dərhal yadda saxlayın. Sonra <b>Linki aç</b> basın və çıxan ünvanı telefona göndərin: link yalnız bu kompüter və ofis açıq olanda işləyir, ofis yenidən başlayanda yeni link yaranır. Ayarlar, abunəliklər və Drive yalnız ofisin kompüterində qalır. Telefonda «Əsas ekrana əlavə et» seçsəniz, ofis proqram kimi açılır.</li>
       <li><b>Yeniləmə:</b> yeni versiya çıxanda yuxarıda <b>Yeniləmə var</b> görünür. Ona basın: nə dəyişdiyini görəcəksiniz. <b>Yenilə</b> kodu endirir və ofis özü yenidən başlayır (<code>npm start</code> və ya <code>npm run app</code> ilə işə salınıbsa). Ayarlar, yaddaş və fayllar yerində qalır. Əl ilə yeniləmək üçün: <code>git pull</code>, sonra <code>npm ci</code>, sonra serveri yenidən başladın. Avtomatik yoxlamanı <code>UPDATE_CHECK=0</code> söndürür; Ofis panelinin sonundakı <b>Yeniləməni yoxla</b> ilə özünüz də yoxlaya bilərsiniz.</li>
       <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
     </ul>` },

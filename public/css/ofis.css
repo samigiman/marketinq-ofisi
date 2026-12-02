@@ -593,3 +593,57 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
   .upd-chip{min-width:var(--hit);justify-content:center}
   .upd-chip .chip{font-size:0;gap:0;padding:0 var(--s1)}
 }
+
+/* telefondan giriş (js/phone.js): Ofis panelinin sonundakı sətir və pəncərə */
+.ver[hidden],.tbtn[hidden]{display:none}
+.foot-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s3)}
+#telDlg{width:min(480px,calc(100% - 32px))}
+#telDlg h4{margin:0;font-size:var(--fs-2);font-weight:600}
+.tel-lead{color:var(--ink-2)}
+.tel-row{padding:var(--s3) 0;border-top:1px solid var(--line)}
+.tel-lead+.tel-row{margin-top:var(--s3)}
+.tel-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s1)}
+.tel-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-top:var(--s3)!important}
+.tel-a .btn.sm{min-height:var(--hit)}
+.tel-env{margin-top:var(--s2)!important;color:var(--wait)}
+.tel-pw{margin-bottom:var(--s3);padding:var(--s3);border:1px solid var(--acc);border-radius:var(--r);background:var(--acc-soft)}
+.tel-pw h4{margin-bottom:var(--s1)!important}
+.tel-user{font-weight:600}
+.tel-code{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0}
+.tel-code input{flex:1 1 260px;font-size:var(--fs-3);letter-spacing:.02em}
+.tel-code .btn,.tel-url .btn{flex:none;min-height:var(--hit)}
+.tel-once{font-weight:500}
+.tel-links{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s2)}
+.tel-links li{display:flex;flex-direction:column;min-width:0}
+.tel-url{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.tel-url a{flex:1;min-width:0;padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r);background:#fff;font-size:var(--fs-1);overflow-wrap:anywhere}
+.tel-row>.mk-err{margin-bottom:var(--s2)}
+.tel-row>.small.muted:last-child{margin-top:var(--s3)}
+
+/* bacarıqlar (işçi paneli) və komanda siyahısında səviyyə nişanı */
+.row .n .chip.lv{flex:none;margin-left:auto;height:20px;align-self:center}
+/* beş bölmə panelə sığsın: düymələr boş yeri bölüşür; dar paneldə (telefon üfüqi) zolaq sürüşür */
+#right .tabs{overflow-x:auto;scrollbar-width:none}
+#right .tabs::-webkit-scrollbar{display:none}
+#right .tabs button{flex:1 0 auto;padding:0 var(--s1)}
+.skl-top{margin:0 0 var(--s3);font-weight:500}
+.skl-list{list-style:none;margin:0 0 var(--s4);padding:0}
+.skl{padding:var(--s3) 0;border-top:1px solid var(--line)}
+.skl:last-child{border-bottom:1px solid var(--line)}
+.skl-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2)}
+.skl-h b{font-weight:600;margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.skl-m{display:inline-flex;gap:2px;flex:none}
+.skl-m i{width:12px;height:8px;border:1px solid var(--line-strong);background:var(--bg-raised)}
+.skl-m i.on{border-color:var(--acc);background:var(--acc)}
+.skl-s{margin:var(--s1) 0 0;font-size:var(--fs-2);color:var(--ink-2);overflow-wrap:anywhere}
+.skl-s.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.skl-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s2)}
+.skl-acts{display:flex;gap:var(--s2);margin-left:auto}
+.skl-f .tbtn{font-size:var(--fs-1)}
+.skl-empty{margin:0 0 var(--s4)}
+.skl-form fieldset{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);margin:0;padding:0;border:0;min-width:0}
+.skl-form input::placeholder{font-size:var(--fs-1)}
+.skl-form fieldset[disabled] input{background:var(--bg-sunk);color:var(--ink-3)}
+.skl-form .btn{flex:none}
+.skl-now{display:flex;align-items:center;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-2);overflow-wrap:anywhere}
+.skl-now .sdot{background:var(--acc)}
