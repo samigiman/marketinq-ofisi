@@ -10,6 +10,7 @@ import { validateSetup } from '../naming.js';
 import { live } from '../live.js';
 import { openBook } from '../book.js';
 import { imageBlock, wireImageBlock, showGallery } from './images.js';
+import { versionLine } from './update.js';
 
 const $ = id => document.getElementById(id);
 const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
@@ -453,7 +454,7 @@ function renderOffice() {
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><div class="feed-h"><h3 class="lab">Ofis jurnalı</h3><button class="btn sm" id="rTalk" type="button" title="İki boş işçi qısa söhbət edir">Kimsə söhbət etsin</button></div><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
     <section class="sec"><h3 class="lab">Ortaq yaddaş</h3><p class="hint" style="margin:0 0 8px">Ofisdə hamının bildiyi: sizin iradlarınız heç vaxt unudulmur, ofis xəbərləri isə zamanla solur.</p><div class="feed" id="sharedList"><div class="empty">Yüklənir…</div></div></section>
-    <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section></div>`;
+    <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section>${versionLine()}</div>`;
   resSig = ''; renderResign();
   loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
   $('rX').onclick = () => setRight(false);

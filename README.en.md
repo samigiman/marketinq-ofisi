@@ -118,6 +118,8 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
+| `UPDATE_CHECK` | on | `0` turns off the automatic check for a new version |
+| `UPDATE_CHECK_H` | `6` | Hours between checks |
 | `RESIGN` | on | `0` turns resignation letters off |
 | `RESIGN_AT` | `1` | Fatigue threshold; lower means letters come sooner |
 | `RESIGN_TAU_H` | `24` | Hours for fatigue to fade |
@@ -210,6 +212,10 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 ```
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
+
+**Run it like an app.** `npm run install-app` once: it creates an icon named after your office (macOS `~/Applications`, Windows Start menu and desktop, Linux app menu). Double-clicking it starts the office in the background and opens it; `-- --login` also starts it when you log in, `npm run stop` or "Ofisi söndür" stops it, `-- --remove` removes the icon. Background runs read settings from `.env` and log to `outputs/server.log`. The Windows and Linux launchers have not been tested on real machines yet.
+
+**Updating.** When a new version is out, "Yeniləmə var" appears at the top left: the dialog lists what changed and "Yenilə" pulls the code and restarts the office by itself (when started with `npm start` or `npm run app`). Your settings, staff, memory and files (`outputs/`, `yaddas/`) are untouched. It only fast-forwards from the remote you cloned from, only from the office computer, and refuses when there are local code changes. By hand: `git pull`, then `npm ci`, then restart. `UPDATE_CHECK=0` disables the automatic check.
 
 **Interviews, resignations, gossip.** Before hiring, the "Müsahibə" button lets you ask a candidate up to 20 questions; once hired they remember it. Staff build up slow-fading fatigue from returned work, colleagues being fired and back-to-back tasks; past a threshold they write a resignation letter that you either accept (they leave and can be rehired later) or decline (they stay and will not write again for 3 days). Some office talks are about an absent third colleague, who never learns of it.
 
