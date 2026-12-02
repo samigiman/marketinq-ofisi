@@ -2,7 +2,7 @@
 // Yalnız irəli (fast-forward) yeniləmə: yerli dəyişiklik varsa və ya budaq fərqlənibsə toxunmur və səbəbini deyir.
 // İstifadəçinin məlumatı (outputs/, yaddas/) git-də deyil, yeniləmə onlara dəymir.
 import { execFile } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const REASONS = {
@@ -58,7 +58,9 @@ export function createUpdater({ root, env = () => process.env, npm = 'npm', fetc
     const changed = (await git('diff', '--name-only', 'HEAD', '@{u}')).split('\n');
     const deps = changed.includes('package-lock.json') || changed.includes('package.json');
     await git('merge', '--ff-only', '--quiet', '@{u}');
-    if (deps) {
+    // kitabxana qovluğu yoxdursa və ya zədələnibsə (package.json-u oxuya bilmirik) yenidən qurulur
+    const haveLibs = !existsSync(path.join(root, 'package.json')) || !/"dependencies"\s*:\s*\{\s*"/.test(readFileSync(path.join(root, 'package.json'), 'utf8')) || existsSync(path.join(root, 'node_modules', '.package-lock.json'));
+    if (deps || !haveLibs) {
       try { await run(npm, ['ci', '--no-audit', '--no-fund'], 6 * 60 * 1000); }
       catch (e) {
         await git('reset', '--hard', '--quiet', before).catch(() => {}); // iş ağacı təmiz idi: yalnız bu yeniləmə geri qayıdır
@@ -68,7 +70,7 @@ export function createUpdater({ root, env = () => process.env, npm = 'npm', fetc
     }
     const to = await head('HEAD');
     state = { ...state, behind: 0, notes: [], current: to, latest: null, canUpdate: false, reason: null, checkedAt: Date.now() };
-    return { updated: true, from: s.current, to, deps, notes: s.notes };
+    return { updated: true, from: s.current, to, deps: deps || !haveLibs, notes: s.notes };
   }
 
   const view = () => ({ ...state, message: state.reason ? REASONS[state.reason] : state.error === 'offline' ? REASONS.offline : null });
