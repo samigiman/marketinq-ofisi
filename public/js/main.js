@@ -6,7 +6,7 @@
 import { snapAndSend } from './snap.js';
 import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
 import { screenMeshes, updateOffice } from './office.js';
-import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, tickTalk } from './agents.js';
+import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, tickTalk, heard } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
@@ -75,7 +75,7 @@ live.init().then(async () => {
 if (!bookSeen()) setTimeout(() => openBook('xos'), 900);
 // sosial şəbəkədə aktivlik: boş olan personaj bir az telefona baxır
 live.sub('social', ({ kind, agentId, post }) => {
-  if (kind === 'post' && post) setTimeout(() => snapAndSend(post), 1800); // telefonu çıxarıb çəkir
+  if (kind === 'post' && post) { setTimeout(() => snapAndSend(post), 1800); heard('post', agentId, post.text); } // telefonu çıxarıb çəkir; balonlar üçün yadda qalır
   const a = byId(agentId); if (!a?.hired || a.mode !== 'free') return;
   const t = { post: 'Ulduzgram-da post paylaşdı', comment: 'Ulduzgram-da şərh yazdı', like: 'Ulduzgram-a baxır', message: 'Ulduz Chat-da yazışır' }[kind];
   if (!t) return;
@@ -83,6 +83,8 @@ live.sub('social', ({ kind, agentId, post }) => {
 });
 // ofis daxili söhbət (server): iki nəfər yaxınlaşır, replikalar balonlarla növbə ilə gedir (agents.js playTalk)
 live.sub('talk', ev => playTalk(ev));
+// real tapşırıq: kiçik görüşlərdə və həmkarın masasına gedəndə balonda bu görünür (agents.js REAL)
+live.sub('job', ev => { if (ev.phase === 'start' && !ev.merge) heard('job', ev.agentId, ev.text); });
 window.playTalk = playTalk;
 // işə götürmə / çıxarma / istefa (başqa pəncərədən də gələ bilər)
 live.sub('staff', ({ phase, agentId, back, mood, resigned }) => {

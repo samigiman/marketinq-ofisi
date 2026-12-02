@@ -223,7 +223,7 @@ live.sub('job', ({ phase, jobId, agentId, text, team, revision, merge }) => {
   hooks.log(a, revision ? `“${esc(text)}” işini yenidən edir` : merge ? `komandanın hissələrini birləşdirir: “${esc(text)}”` : `komanda işində öz hissəsini götürdü: “${esc(text)}”`);
   workOn(a, jobId, text);
 });
-function workOn(a, jobId, text) {
+export function workOn(a, jobId, text) {
   a.run(async () => {
     const job = () => live.jobs.get(jobId);
     a.task = text; a.say(text);

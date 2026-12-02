@@ -508,9 +508,10 @@ function memoryBlock(recent, recalled, shared = []) {
   ].join('');
 }
 
-function chatSystem(agent, company, mem, activity) {
+function chatSystem(agent, company, mem, activity, where = null, order = '') {
   return [
     worldRules(agent),
+    bodyBlock(agent, where),
     activity ? `\nİndi etdiyin iş: ${activity}.` : '',
     experienceBlock(agent, true),
     mem,
@@ -518,8 +519,27 @@ function chatSystem(agent, company, mem, activity) {
     '\nSöhbət qaydası: Azərbaycan dilində, öz danışıq tərzində yaz. Qısa: 1–4 cümlə, canlı insan kimi.',
     'Hər cavabı "Nə lazımdır?" ilə bitirmə. Söhbətə qoşul: öz fikrini de, sual ver, lazım gələndə etiraz et.',
     'Hərəkəti *ulduzlar* arasında nadir hallarda, yalnız yerində olanda yaz.',
-    'Rəhbər iş tapşırsa, qısa fikrini de və "Tapşırıq" bölməsindən göndərməsini xahiş et. Uzun sənəd yazma.',
+    order ? `\nİndi baş verən (bunu artıq edirsən, cavabında təbii şəkildə de): ${order}` : '\nRəhbər iş tapşırsa, qısa fikrini de və işə başladığını de. Uzun sənəd yazma.',
+    'Heç vaxt "Tapşırıq bölməsindən göndərin", "paneldən", "düyməni basın" kimi şeylər demə: sən ofisdə adamsan, ekran yoxdur.',
   ].join('\n');
+}
+// Bədən və yer: işçi özünü ofisdə, öz bədənində görsün. Görünüş ayarlardan, yer və yanındakılar səhifədən gəlir.
+const COLOR_AZ = { '#1a1a1a': 'qara', '#2b1d14': 'tünd şabalıdı', '#4a2c1a': 'şabalıdı', '#9b5b34': 'kürən', '#c9a063': 'sarı', '#8a8f8a': 'çal', '#1f1a17': 'qara',
+  '#1f5f4a': 'yaşıl', '#36546b': 'göy', '#7a3e33': 'tünd qırmızı', '#b8862f': 'xardal rəngli', '#5b4b8a': 'bənövşəyi', '#2b2e33': 'qara', '#c0392b': 'qırmızı', '#e9e2d4': 'ağ' };
+const STYLE_AZ = { short: 'qısa saç', long: 'uzun saç', bun: 'topuz saç', curly: 'buruq saç', cap: 'papaq' };
+const ACC_AZ = { glasses: 'eynək taxırsan', headphones: 'boynunda qulaqlıq var', beret: 'bere qoyursan', tie: 'qalstuk taxırsan' };
+function bodyBlock(agent, where = {}) {
+  const lk = agent.look || {}, bits = [];
+  const hair = [COLOR_AZ[lk.hair], STYLE_AZ[lk.style]].filter(Boolean).join(' ');
+  if (hair) bits.push(hair);
+  if (ACC_AZ[lk.acc]) bits.push(ACC_AZ[lk.acc]);
+  if (COLOR_AZ[lk.top]) bits.push(`${COLOR_AZ[lk.top]} köynək geyinmisən`);
+  const w = where || {}, clean = v => String(v || '').replace(/[<>{}`]/g, '').slice(0, 60);
+  const place = [w.posture === 'sit' ? 'oturursan' : w.posture === 'walk' ? 'yeriyirsən' : w.posture === 'stand' ? 'ayaq üstəsən' : '', clean(w.zone) ? `(${clean(w.zone)})` : ''].filter(Boolean).join(' ');
+  const near = Array.isArray(w.near) ? w.near.map(clean).filter(Boolean).slice(0, 5) : [];
+  return [`\nSən ${WORLD.company} ofisindəsən, öz bədənindəsən${bits.length ? `: ${bits.join(', ')}` : ''}.`,
+    place ? `İndi ${place}.` : '', near.length ? `Yanında: ${near.join(', ')}.` : '', clean(w.holding) ? `Əlində: ${clean(w.holding)}.` : '',
+    'Ətrafını görürsən: həmkarlarını, masanı, mətbəxi, pişik Mırmırı. Lazım olanda bunlara təbii toxun, amma hər cavabda yox.'].filter(Boolean).join(' ');
 }
 
 function systemPrompt(agent, company, mem = '', skills = '', web = WEB, { computer = true } = {}) {
@@ -652,12 +672,106 @@ const MOCK_CHAT = [
 ];
 
 // Söhbət: qısa, xarakterli cavab; xatirələr Ruflo-dan gəlir.
-async function runChat(agent, message, history, activity, onDelta) {
-  if (claudeState.mode !== 'live') return fakeStream(MOCK_CHAT[Math.floor(Math.random() * MOCK_CHAT.length)] + ' _(demo)_', onDelta, Math.min(MOCK_DELAY, 35));
+async function runChat(agent, message, history, activity, onDelta, { where = null, order = '', mock = '' } = {}) {
+  if (claudeState.mode !== 'live') return fakeStream((mock || MOCK_CHAT[Math.floor(Math.random() * MOCK_CHAT.length)]) + ' _(demo)_', onDelta, Math.min(MOCK_DELAY, 35));
   const [company, recent, recalled, shared] = await Promise.all([companyContext(), memory.vivid(agent.id, 8), memory.recall(agent.id, message, 4), sharedMem(message)]);
   const convo = history.slice(-10).map(h => `${h.role === 'me' ? WORLD.boss : agent.name}: ${String(h.text).slice(0, 500)}`).join('\n');
   const prompt = `${convo ? `Bu söhbətin əvvəli:\n${convo}\n\n` : ''}${WORLD.boss}: ${message}\n\n${agent.name} olaraq cavab ver:`;
-  return runClaude({ model: CHAT_MODEL, system: chatSystem(agent, company, memoryBlock(recent, recalled, shared), activity), prompt, onDelta, timeoutMs: 90000, source: 'chat', agentId: agent.id });
+  return runClaude({ model: CHAT_MODEL, system: chatSystem(agent, company, memoryBlock(recent, recalled, shared), activity, where, order), prompt, onDelta, timeoutMs: 90000, source: 'chat', agentId: agent.id });
+}
+
+/* ---------------- Rəhbərin şifahi göstərişləri ---------------- */
+// Söhbətdə deyilən göstəriş (iş ver, X-ə ötür, X-i çıxart, iclas topla, X-dən soruş) ayrıca kiçik yoxlama ilə tanınır.
+// Göstərişi Rəhbərin öz mətnindən çıxarırıq (personanın cavabından yox): yaddaşa düşmüş kənar mətn ofisdə əmr verə bilməsin.
+// İşdən çıxarmaq və işə götürmək icra olunmur: Rəhbərə təsdiq kartı gedir (birja sualı hər dəfə soruşulur).
+const ORDER_ACTIONS = ['task', 'delegate', 'fire', 'hire', 'meeting', 'ask', 'none'];
+const leadIds = () => ['cmo', 'pm', 'marketer'];
+const findPerson = (txt, pool) => {
+  const t = String(txt || '').toLocaleLowerCase('az');
+  return pool.map(id => byId[id]).filter(Boolean).sort((a, b) => b.name.length - a.name.length)
+    .find(p => new RegExp(`(^|[^a-zəıöüçşğ])${p.name.toLocaleLowerCase('az').slice(0, Math.max(3, p.name.length - 1))}`, 'i').test(t))?.id || null;
+};
+// Demo və ehtiyat: sadə qaydalar (model çağırılmır)
+function orderByRules(agent, message) {
+  const m = String(message).toLocaleLowerCase('az'), all = TEAM.map(t => t.id);
+  const who = findPerson(m.replace(new RegExp(agent.name.toLocaleLowerCase('az'), 'g'), ' '), all.filter(id => id !== agent.id));
+  if (/(iclas|görüş|toplantı|yığışın|hamını topla|hamını yığ)/.test(m)) return { action: 'meeting' };
+  if (/(işdən çıxar|çıxart|qov |qovun|işdən azad)/.test(m)) return who ? { action: 'fire', target: who } : { action: 'none' };
+  if (/(işə götür|işə al|götürək)/.test(m)) return who ? { action: 'hire', target: who } : { action: 'none' };
+  if (who && /(soruş|danış|öyrən görək|xəbər al)/.test(m)) return { action: 'ask', target: who, text: message };
+  if (who && /(tapşır|ver |versin|hazırlasın|etsin|yazsın|ötür|çatdır|de ki)/.test(m)) return { action: 'delegate', target: who, text: message };
+  if (/(hazırla|yaz(ın)?\b|düzəlt|araşdır|tap\b|hesabla|plan qur|təklif ver|işlə\b|başla\b)/.test(m) && m.length > 8 && !/\?\s*$/.test(m)) return { action: 'task', text: message };
+  return { action: 'none' };
+}
+// Modelə yalnız mesaj göstərişə oxşayanda gedirik (həmkarın adı, əmr feli və ya iclas sözü): adi söhbət əlavə çağırış yaratmır.
+const ORDER_HINT = /(hazırla|yaz|düzəlt|araşdır|hesabla|tapşır|ötür|çatdır|de ki|soruş|xəbər al|çıxar|qov|işə götür|işə al|iclas|görüş|topla|yığ|başla|et(sin|in)?\b|ver(sin)?\b|göndər|bitir|plan)/i;
+const looksLikeOrder = (agent, message) => ORDER_HINT.test(message) || !!findPerson(String(message).toLocaleLowerCase('az').replace(new RegExp(agent.name.toLocaleLowerCase('az'), 'g'), ' '), TEAM.map(t => t.id).filter(id => id !== agent.id));
+async function classifyOrder(agent, message, history) {
+  if (claudeState.mode !== 'live') return orderByRules(agent, message);
+  if (!looksLikeOrder(agent, message)) return { action: 'none' };
+  const roster = TEAM.filter(t => isHired(t.id) || !offStaff(t)).map(t => `${t.id}: ${t.name} (${t.role}${isHired(t.id) ? '' : ', işdə deyil'})`).join('\n');
+  const convo = history.slice(-4).map(h => `${h.role === 'me' ? 'BOSS' : 'STAFF'}: ${String(h.text).slice(0, 200)}`).join('\n');
+  try {
+    const out = await runClaude({ model: CHAT_MODEL, timeoutMs: 40000, source: 'chat', agentId: agent.id,
+      system: 'You read one message the boss of a small office sent to a staff member and decide if it is an instruction. Output ONLY JSON: {"action":"task|delegate|fire|hire|meeting|ask|none","target":"<staff id or empty>","text":"<the work to do, rewritten as a short Azerbaijani task, or the question>"}.\ntask = the boss asks THIS person to produce some work themselves. delegate = the boss wants this person to give work to another named colleague. fire/hire = remove or add a named colleague. meeting = gather people for a meeting now. ask = this person should ask or talk to a named colleague about something. none = small talk, questions about them, opinions. Use ids only from the roster. If unsure, none.',
+      prompt: `Roster:\n${roster}\n\nStaff member: ${agent.id} (${agent.name}, ${agent.role})\n${convo ? `Recent chat:\n${convo}\n` : ''}BOSS: ${String(message).slice(0, 600)}` });
+    const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+    const action = ORDER_ACTIONS.includes(j.action) ? j.action : 'none', target = byId[j.target] ? j.target : null;
+    return { action, target, text: String(j.text || message).replace(/[<>{}`]/g, '').slice(0, 400) };
+  } catch { return orderByRules(agent, message); }
+}
+// Göstərişi yoxla və icra et (və ya təsdiqə göndər). Nəticə: { action, status, target, text, say, jobId? }
+async function carryOrder(agent, o) {
+  const T = o.target && byId[o.target], isLead = leadIds().includes(agent.id) || agent.id === leadOf();
+  const out = { action: o.action, target: o.target || null, text: o.text || '', status: 'none', say: '' };
+  try {
+    if (o.action === 'task') {
+      const job = await runTask(agent.id, o.text || 'Rəhbərin tapşırığı'); out.jobId = job.id; out.status = 'started';
+      out.say = `işə başlayırsan: "${o.text}"`;
+    } else if (o.action === 'delegate' || (o.action === 'ask' && T && isLead && /hazırla|yaz|et|tapşır/i.test(o.text))) {
+      if (!T || T.id === agent.id) return { ...out, status: 'invalid', say: 'kimə ötürəcəyini dəqiq başa düşmədin, soruş' };
+      if (!isLead) return { ...out, status: 'not-lead', say: `${az(T.name, 'dat')} iş vermək sənin səlahiyyətin deyil; Rəhbərə nəzakətlə de ki, bunu direktor və ya özü versin, amma ${az(T.name, 'com')} danışa bilərsən` };
+      if (!isHired(T.id)) return { ...out, status: 'not-hired', say: `${T.name} hazırda ofisdə işləmir` };
+      const job = await runTask(T.id, o.text, { by: agent.id, extra: `Bu tapşırığı sənə ${agent.name} (${agent.role}) ${az(WORLD.boss, 'gen')} adından ötürdü.` });
+      out.jobId = job.id; out.status = 'started'; out.action = 'delegate'; out.say = `tapşırığı ${az(T.name, 'dat')} ötürürsən, indi onun yanına gedib deyirsən`;
+      memory.remember(agent.id, `${az(WORLD.boss, 'gen')} göstərişi ilə "${String(o.text).slice(0, 120)}" işini ${az(T.name, 'dat')} verdim.`, 'is').catch(() => {});
+      relayTalk(agent, T, o.text, 'delegate');
+    } else if (o.action === 'ask') {
+      if (!T || T.id === agent.id || !isHired(T.id)) return { ...out, status: 'invalid', say: T ? `${T.name} hazırda ofisdə deyil` : 'kimdən soruşacağını başa düşmədin' };
+      out.status = 'started'; out.say = `${az(T.name, 'gen')} yanına gedib soruşursan, cavabı ${az(WORLD.boss, 'dat')} sonra deyəcəksən`;
+      relayTalk(agent, T, o.text, 'ask');
+    } else if (o.action === 'fire' || o.action === 'hire') {
+      if (!T) return { ...out, status: 'invalid', say: 'kimi nəzərdə tutduğunu soruş' };
+      if (o.action === 'fire' && T.id === 'cmo') return { ...out, status: 'invalid', say: 'direktoru çıxarmaq olmaz' };
+      if (o.action === 'fire' && !isHired(T.id)) return { ...out, status: 'invalid', say: `${T.name} onsuz da burada işləmir` };
+      if (o.action === 'hire' && (isHired(T.id) || offStaff(T))) return { ...out, status: 'invalid', say: isHired(T.id) ? `${T.name} artıq bizdədir` : 'belə vəzifəyə işə qəbul yoxdur' };
+      out.status = 'confirm'; out.say = o.action === 'fire' ? `${az(T.name, 'gen')} çıxarılması üçün sənədi hazırlayıb ${az(WORLD.boss, 'gen')} imzasına verirsən (son qərar onundur)` : `${az(T.name, 'acc')} işə götürmək üçün sənədi ${az(WORLD.boss, 'gen')} imzasına verirsən`;
+    } else if (o.action === 'meeting') {
+      if (!isLead) return { ...out, status: 'not-lead', say: 'iclası direktor çağırır; Rəhbərə bunu de' };
+      out.status = 'started'; out.say = 'hamını iclas otağına çağırırsan';
+    }
+  } catch (e) { return { ...out, status: 'error', say: `alınmadı: ${String(e.message).slice(0, 120)}` }; }
+  return out;
+}
+// Demo rejimdə göstərişə qısa, birinci şəxsdə cavab (canlı rejimdə bunu personanın özü yazır)
+function mockLine(o) {
+  const n = (o.target && byId[o.target]?.name) || '';
+  if (['invalid', 'not-lead', 'not-hired', 'error'].includes(o.status)) return 'Bunu mən edə bilmərəm, başqa yolla həll edək.';
+  return { task: 'Oldu, indi başlayıram.', delegate: `Oldu, indi ${az(n, 'dat')} deyirəm.`, ask: `Bir dəqiqə, ${az(n, 'abl')} soruşub sizə deyərəm.`, meeting: 'Oldu, hamını iclas otağına çağırıram.',
+    fire: `${az(n, 'gen')} sənədini hazırladım, son qərar sizindir.`, hire: `${az(n, 'acc')} götürmək üçün sənəd hazırdır, imzanız qalır.` }[o.action] || 'Oldu.';
+}
+// İki həmkar arasında real söhbət: biri digərinə gedib tapşırığı ötürür və ya soruşur. Replikaları hər ikisinin xarakteri ilə model yazır.
+async function relayTalk(A, B, text, kind) {
+  const topic = kind === 'delegate' ? `${A.name} ${az(WORLD.boss, 'gen')} tapşırığını ${az(B.name, 'dat')} ötürür: "${String(text).slice(0, 160)}"` : `${A.name} ${az(B.name, 'abl')} soruşur: "${String(text).slice(0, 160)}"`;
+  const fallback = kind === 'delegate'
+    ? [{ who: A.id, text: `${B.name}, ${WORLD.boss} bir iş verdi: ${String(text).slice(0, 110)}` }, { who: B.id, text: 'Oldu, indi başlayıram.' }]
+    : [{ who: A.id, text: `${B.name}, sənə bir sualım var: ${String(text).slice(0, 110)}` }, { who: B.id, text: 'Baxım, bir az sonra deyərəm.' }];
+  const ev = await officeTalk({ force: true, pair: [A.id, B.id], topic, fallback }).catch(() => null);
+  if (kind === 'ask' && ev?.lines?.length) {
+    const answer = ev.lines.filter(l => l.who === B.id).map(l => l.text).join(' ').slice(0, 300);
+    if (answer) memory.remember(A.id, `${WORLD.boss} soruşdurdu, ${az(B.name, 'abl')} öyrəndim: ${answer}`, 'sohbet').catch(() => {});
+    emit({ type: 'order', phase: 'answer', agentId: A.id, target: B.id, text: answer });
+  }
 }
 
 /* ---------------- SSE ---------------- */
@@ -665,7 +779,7 @@ const clients = new Set();
 // Hadisə jurnalı: iş, komanda, kampaniya, rəy, heyət və söhbət hadisələri outputs/hadise.jsonl-ə yazılır (axın xəttləri `delta` və
 // böyük mətnlər yox). Panelin "bu gün nə oldu" görünüşü və təkrar oxutma buradan gəlir. Yaddaşda son 1000 hadisə.
 const EVENT_LOG = path.join(OUT, 'hadise.jsonl');
-const LOGGED = new Set(['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea', 'talk']);
+const LOGGED = new Set(['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea', 'talk', 'order']);
 const eventRing = [];
 let eventWriting = Promise.resolve();
 try { if ((await stat(EVENT_LOG)).size > 5 * 1024 * 1024) await rename(EVENT_LOG, path.join(OUT, `hadise-${Date.now()}.jsonl`)); } catch {}
@@ -705,7 +819,7 @@ const appendMeta = meta => (metaWrite = metaWrite.then(() => appendFile(TASKS_FI
 // söndürülür: hesablardan gələn məlumat internetə çıxa bilməsin.
 // extra: prompta əlavə kontekst (komanda tapşırığının hissəsi, Rəhbərin düzəliş iradı və s.).
 // team: komanda tapşırığının id-si. job.promise iş bitəndə həll olunur.
-async function runTask(agentId, text, { useDocs = false, extra = '', team = null, revisionOf = null, merge = false } = {}) {
+async function runTask(agentId, text, { useDocs = false, extra = '', team = null, revisionOf = null, merge = false, by = null } = {}) {
   const agent = byId[agentId]; if (!agent) throw new Error('Belə agent yoxdur');
   // Şirkətin Drive qovluğu "hər işdə bax" ilə seçilibsə, tapşırıq əvvəl oradakı materiala baxır (yalnız Claude qoşuludursa)
   if (!useDocs && !merge && !revisionOf && setup?.drive?.auto && setup.drive.folderId && DOCS && (claudeState.mode !== 'live' || prov.available('claude'))) useDocs = true;
@@ -744,9 +858,10 @@ async function runTask(agentId, text, { useDocs = false, extra = '', team = null
       taskMeta.set(job.file, meta); appendMeta(meta);
       job.status = 'done'; addExperience(agentId, text, job.output, team ? 'komanda' : 'tapşırıq');
       if (!team) social.onWorkDone(agentId, text).catch(() => {});
-      memory.remember(agentId, `${merge ? 'Komandanın hissələrini birləşdirdim' : team ? 'Komanda işində mənə düşən hissə' : 'Rəhbər mənə tapşırıq verdi'}: "${text}". Hazırladım: ${job.output.replace(/[#*_]/g, '').slice(0, 260)}`, 'is');
+      if (by && byId[by]) memory.remember(by, `${az(agent.name, 'dat')} verdiyim "${String(text).slice(0, 120)}" işi hazırdır: ${job.file}.`, 'is').catch(() => {});
+      memory.remember(agentId, `${merge ? 'Komandanın hissələrini birləşdirdim' : team ? 'Komanda işində mənə düşən hissə' : by && byId[by] ? `${byId[by].name} ${az(WORLD.boss, 'gen')} tapşırığını mənə ötürdü` : 'Rəhbər mənə tapşırıq verdi'}: "${text}". Hazırladım: ${job.output.replace(/[#*_]/g, '').slice(0, 260)}`, 'is');
       if (!team) memory.remember(SHARED, `${agent.name} (${agent.role}) "${text}" işini bitirdi.`, 'xeber');
-      emit({ type: 'job', phase: 'done', jobId: job.id, agentId, text, output: job.output, file: job.file, team });
+      emit({ type: 'job', phase: 'done', jobId: job.id, agentId, text, output: job.output, file: job.file, team, by });
       if (team && revisionOf && !merge) remergeTeam(team, agentId, ratings.get(revisionOf)?.note || '').catch(() => {});
     } catch (e) {
       job.status = 'error'; job.error = e.message;
@@ -1280,28 +1395,32 @@ function interviewToMemory(key, id) {
 }
 const GOSSIP = process.env.GOSSIP != null ? +process.env.GOSSIP : 0.3; // söhbətlərin hansı hissəsi qeybət olsun (0 söndürür)
 const MOCK_GOSSIP = [['{C} haqqında eşitdin?', 'Nə olub ki?', 'Deyirlər {F}.', 'Aramızda qalsın, yaxşı?'], ['{C} bu gün qəribə idi.', 'Mən də hiss etdim. Deyəsən {F}.', 'Ona bir şey deməyək.']];
-async function officeTalk({ force = false, gossip = null } = {}) {
-  const live = claudeState.mode === 'live';
-  if ((!live && !force) || talkBusy) return null;
-  const free = staff.hired.filter(id => force || !isBusy(id));
+async function officeTalk({ force = false, gossip = null, pair = null, topic: givenTopic = null, fallback = null } = {}) {
+  // pair: göstərişlə gedən söhbət (iki konkret adam, verilmiş mövzu); təsadüfi söhbətlərdən asılı deyil, model alınmasa fallback deyilir
+  const forced = Array.isArray(pair) && pair.length === 2 && pair.every(id => byId[id] && isHired(id));
+  const live = claudeState.mode === 'live' && !(forced && admission('social'));
+  if (!forced) {
+    if ((!live && !force) || talkBusy) return null;
+    if (live && admission('social')) return null;
+  }
+  const free = forced ? pair : staff.hired.filter(id => force || !isBusy(id));
   if (free.length < 2) return null;
-  if (live && admission('social')) return null;
-  talkBusy = true;
+  if (!forced) talkBusy = true;
   try {
-    const a = free[Math.floor(Math.random() * free.length)];
+    const a = forced ? pair[0] : free[Math.floor(Math.random() * free.length)];
     const ties = String(PERSONAS[a]?.ties || '');
     const near = free.filter(id => id !== a && ties.includes(byId[id].name));
     const others = free.filter(id => id !== a);
     const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
-    const b = near.length && Math.random() < 0.6 ? pickOne(near) : pickOne(others);
+    const b = forced ? pair[1] : near.length && Math.random() < 0.6 ? pickOne(near) : pickOne(others);
     const A = byId[a], B = byId[b];
     const work = [...taskMeta.values()].filter(m => (m.agentId === a || m.agentId === b) && !m.merge).sort((x, y) => y.at - x.at)[0];
     // qeybət: bəzən söhbət yanlarında olmayan üçüncü həmkar haqqındadır (o bunu bilmir)
     const third = staff.hired.filter(id => id !== a && id !== b);
-    const c = GOSSIP > 0 && third.length && (gossip === true || Math.random() < GOSSIP) ? pickOne(third) : null;
+    const c = !forced && GOSSIP > 0 && third.length && (gossip === true || Math.random() < GOSSIP) ? pickOne(third) : null;
     const C = c ? byId[c] : null;
     const fact = !c ? '' : staff.resign?.[c] ? 'deyilənə görə işdən çıxmaq istəyir' : moodNow(c) < 0.5 ? `son vaxtlar kefsizdir${staff.mood[c]?.why ? ` (${staff.mood[c].why})` : ''}` : moodNow(c) > 0.85 ? `son vaxtlar kefi kökdür${staff.mood[c]?.why ? ` (${staff.mood[c].why})` : ''}` : (staff.exp[c] || 0) < 2 ? 'komandada yenidir, hələ yaxşı tanımırlar' : `${C.role} kimi necə işləyir`;
-    const topic = c ? `${C.name} haqqında: ${fact}` : work && Math.random() < 0.55 ? `"${String(work.text).slice(0, 80)}" işi` : LIGHT[Math.floor(Math.random() * LIGHT.length)];
+    const topic = forced && givenTopic ? givenTopic : c ? `${C.name} haqqında: ${fact}` : work && Math.random() < 0.55 ? `"${String(work.text).slice(0, 80)}" işi` : LIGHT[Math.floor(Math.random() * LIGHT.length)];
     let lines;
     if (live) {
       const brief = t => { const p = PERSONAS[t.id] || {}; return `${t.name} (${t.role}, ${p.age} yaş): ${p.vibe || ''}. Danışıq tərzi: ${p.voice || ''}. Münasibətlər: ${p.ties || ''}`; };
@@ -1309,23 +1428,24 @@ async function officeTalk({ force = false, gossip = null } = {}) {
       const hush = c ? ` ${C.name} (${C.role}) yanınızda deyil və bu söhbəti eşitmir: onun arxasınca danışırsınız. Fikrinizi açıq deyin (maraq, narazılıq, tərif və ya narahatlıq ola bilər), amma təhqir və uydurma ittiham olmasın.` : '';
       const prompt = `Mövzu: ${topic}.${hush} ${A.name} söhbətə başlayır. 3-5 replika yaz, növbə ilə. Yalnız JSON qaytar: [{"who":"A","text":"..."},{"who":"B","text":"..."}]. A = ${A.name}, B = ${B.name}. Hər replika ən çox 140 simvol.`;
       let out;
-      try { out = await runClaude({ model: CHAT_MODEL, system, prompt, timeoutMs: 60000, source: 'social', agentId: a }); } catch { return null; }
-      try {
+      try { out = await runClaude({ model: CHAT_MODEL, system, prompt: forced ? `${prompt} ${B.name} öz xarakterində reaksiya verir: razılaşır, sual verir və ya narahatlığını deyir; tapşırıqdırsa sonda qəbul edir.` : prompt, timeoutMs: 60000, source: 'social', agentId: a }); } catch { if (!forced || !fallback) return null; }
+      if (out) try {
         const arr = JSON.parse(out.slice(out.indexOf('['), out.lastIndexOf(']') + 1));
         lines = arr.filter(x => x && (x.who === 'A' || x.who === 'B') && typeof x.text === 'string' && x.text.trim())
           .slice(0, 6).map(x => ({ who: x.who === 'A' ? a : b, text: x.text.trim().replace(/^["«]|["»]$/g, '').slice(0, 200) }));
-      } catch { return null; }
-      if (lines.length < 2) return null;
+      } catch { if (!forced || !fallback) return null; }
+      if (!lines || lines.length < 2) { if (forced && fallback) lines = fallback; else return null; }
+    } else if (forced && fallback) { lines = fallback;
     } else {
       lines = (c ? MOCK_GOSSIP : MOCK_TALK)[Math.floor(Math.random() * (c ? MOCK_GOSSIP : MOCK_TALK).length)].map((text, i) => ({ who: i % 2 ? b : a, text: text.replace('{C}', C?.name).replace('{F}', fact) }));
     }
-    const ev = { type: 'talk', talkId: uid(), a, b, topic, about: c, text: `${A.name} və ${B.name}: ${topic}`, lines };
+    const ev = { type: 'talk', talkId: uid(), a, b, topic, about: c, order: forced || undefined, text: `${A.name} və ${B.name}: ${topic}`, lines };
     emit(ev);
     const gist = lines.map(l => `${byId[l.who].name}: ${l.text}`).join(' / ').slice(0, 300);
     memory.remember(a, `${B.name} ilə ofisdə danışdıq (${topic}). ${gist}`, 'sosial').catch(() => {});
     memory.remember(b, `${A.name} ilə ofisdə danışdıq (${topic}). ${gist}`, 'sosial').catch(() => {});
     return ev;
-  } finally { talkBusy = false; }
+  } finally { if (!forced) talkBusy = false; }
 }
 if (TALK_MS) {
   setInterval(() => officeTalk().catch(() => {}), TALK_MS).unref();
@@ -1761,14 +1881,21 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, list);
     }
     if (url.pathname === '/api/chat' && req.method === 'POST') {
-      const { agentId, message, history = [], activity = '' } = await body(req);
+      const { agentId, message, history = [], activity = '', where = null, reqId = '' } = await body(req);
       const agent = byId[agentId];
       if (!agent || !message || String(message).length > 600) return json(res, 400, { error: 'Yanlış sorğu' });
       if (!isHired(agentId)) return json(res, 409, { error: `${agent.name} bizdə işləmir` });
-      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache', 'x-mode': claudeState.mode });
+      const hist = Array.isArray(history) ? history : [];
+      // göstəriş varsa əvvəl icra olunur (və ya təsdiqə hazırlanır), cavab artıq bunu bilir
+      const o = await classifyOrder(agent, String(message), hist).catch(() => ({ action: 'none' }));
+      const done = o.action === 'none' ? null : await carryOrder(agent, o);
+      const order = done && done.status !== 'none' ? done : null;
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache', 'x-mode': claudeState.mode,
+        ...(order ? { 'x-order': encodeURIComponent(JSON.stringify({ action: order.action, status: order.status, target: order.target, text: order.text.slice(0, 200), jobId: order.jobId || null })) } : {}) });
+      if (order) emit({ type: 'order', phase: order.status, action: order.action, agentId, target: order.target, text: order.text.slice(0, 200), jobId: order.jobId || null, reqId: String(reqId).slice(0, 40) });
       let sent = 0;
       try {
-        const full = await runChat(agent, String(message), Array.isArray(history) ? history : [], String(activity).slice(0, 200), acc => { res.write(acc.slice(sent)); sent = acc.length; });
+        const full = await runChat(agent, String(message), hist, String(activity).slice(0, 200), acc => { res.write(acc.slice(sent)); sent = acc.length; }, { where, order: order?.say || '', mock: order ? mockLine(order) : '' });
         if (full.length > sent) res.write(full.slice(sent));
         if (claudeState.mode === 'live') memory.remember(agentId, `Rəhbər mənimlə danışdı: "${String(message).slice(0, 160)}". Mən dedim: ${full.replace(/\*[^*]*\*/g, '').slice(0, 200)}`, 'sohbet');
         emit({ type: 'chat', agentId, message: String(message).slice(0, 160) });
