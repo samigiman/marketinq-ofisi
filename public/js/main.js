@@ -10,7 +10,7 @@ import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, se
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
-import { select, deselect, selected, log, refreshPanels, updateNear, stepCamera, openComputer, renderTeam } from './ui.js';
+import { select, deselect, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam } from './ui.js';
 import { rand, pick, esc, clock } from './util.js';
 import { WORLD, START_STAFF } from '../team.js';
 import { live } from '../live.js';
@@ -84,12 +84,15 @@ live.sub('social', ({ kind, agentId, post }) => {
 // ofis daxili söhbət (server): iki nəfər yaxınlaşır, replikalar balonlarla növbə ilə gedir (agents.js playTalk)
 live.sub('talk', ev => playTalk(ev));
 window.playTalk = playTalk;
-// işə götürmə / çıxarma (başqa pəncərədən də gələ bilər)
-live.sub('staff', ({ phase, agentId, back, mood }) => {
+// işə götürmə / çıxarma / istefa (başqa pəncərədən də gələ bilər)
+live.sub('staff', ({ phase, agentId, back, mood, resigned }) => {
   const a = byId(agentId); if (!a) return;
   setMoods(mood);
   if (phase === 'hire') { arrive(a, back); log(a, back ? 'yenidən işə götürüldü' : `işə götürüldü: ${esc(a.def.role)}`); }
-  if (phase === 'fire') { if (selected?.id === a.id) deselect(); leave(a); log(a, 'işdən çıxarıldı'); }
+  if (phase === 'fire') { if (selected?.id === a.id) deselect(); leave(a); log(a, resigned ? 'öz istəyi ilə işdən çıxdı' : 'işdən çıxarıldı'); }
+  // istefa: ərizə yazıldı / saxlanıldı (siyahı renderTeam ilə yenilənir: ui.js «İstefa ərizələri»)
+  if (phase === 'resign') { log(a, 'istefa ərizəsi yazdı'); toast(`${a.def.name} istefa ərizəsi yazdı`); }
+  if (phase === 'kept') log(a, 'qaldı: ərizəsi geri götürüldü');
   renderTeam();
 });
 

@@ -118,6 +118,10 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
+| `RESIGN` | on | `0` turns resignation letters off |
+| `RESIGN_AT` | `1` | Fatigue threshold; lower means letters come sooner |
+| `RESIGN_TAU_H` | `24` | Hours for fatigue to fade |
+| `GOSSIP` | `0.3` | Share of office talks that are gossip about an absent colleague (`0` disables) |
 | `IMAGE_DAILY` | `20` | Daily cap for generated photos (`0` disables the cap) |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | empty | Optional paid key for photos; never passed to staff processes |
 | `IMAGE_MODEL_OPENAI`, `IMAGE_MODEL_GEMINI` | `gpt-image-1`, `gemini-2.5-flash-image` | Image model when a key is used |
@@ -206,6 +210,8 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 ```
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
+
+**Interviews, resignations, gossip.** Before hiring, the "Müsahibə" button lets you ask a candidate up to 20 questions; once hired they remember it. Staff build up slow-fading fatigue from returned work, colleagues being fired and back-to-back tasks; past a threshold they write a resignation letter that you either accept (they leave and can be rehired later) or decline (they stay and will not write again for 3 days). Some office talks are about an absent third colleague, who never learns of it.
 
 **Images.** In a person's panel, Task → "Şəkil hazırla": a *vector design* (the staff member draws an SVG, the office converts it to PNG; works with any subscription) or a *photo* (the staff member writes the description; the image comes from an OpenAI or Gemini API key if you added one in Settings, otherwise from your ChatGPT subscription through Codex's built-in image tool). Files live in `outputs/sekiller/`; from the gallery you can download them or send them to Drive, into "<Company> ofisi / <Department>".
 

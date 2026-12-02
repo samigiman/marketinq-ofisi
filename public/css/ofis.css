@@ -544,3 +544,29 @@ dialog#imgDlg{width:min(920px,calc(100% - 32px))}
   .imgv-acts .btn{flex:1}
   dialog#outDlg{height:calc(100% - 24px)}
 }
+
+/* müsahibə pəncərəsi (namizədlə söhbət) və istefa bildirişi */
+.cand-a,.mk-a{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s1)}
+dialog#ivDlg{width:min(520px,calc(100% - 32px))}
+dialog#ivDlg[open]{height:min(660px,calc(100% - 48px))}
+.iv-who{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}
+.iv-who .t{min-width:0;display:flex;flex-direction:column;gap:var(--s1);overflow-wrap:anywhere}
+.iv-who .tags{display:flex;flex-wrap:wrap;gap:var(--s1)}
+#ivLog{flex:1;min-height:96px;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+#ivLog .msg{overflow-wrap:anywhere}
+dialog#ivDlg>form.composer{flex-direction:row;flex:none}
+#ivDlg .composer .btn{flex:none}
+#ivDlg .sugg{padding-top:var(--s2)}
+#ivDlg .sugg button{min-height:var(--hit)}
+#ivDlg .sugg button[disabled]{opacity:.55;cursor:default}
+#ivDlg .mk-err{margin:0;padding:0 var(--s4) var(--s2)}
+.iv-ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2);padding:var(--s3) var(--s4);border-top:1px solid var(--line)}
+#pResign{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);background:var(--wait-soft)}
+#pResign p{margin:0}
+#pResign .res-t{margin-top:var(--s1);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#pResign .idea-a{margin-top:var(--s2)}
+@media (max-height:500px) and (max-width:1100px){
+  dialog#ivDlg[open]{height:calc(100% - 16px)}
+  #ivDlg .iv-who .tags,#ivDlg .sugg{display:none}
+  #pResign .res-t{display:none}
+}

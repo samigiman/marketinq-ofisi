@@ -48,6 +48,11 @@ live.fire = async (id, opts = {}) => post('/api/staff/fire', { id, ...opts });
 // İş birjası: başqa ofislərdən çıxarılan işçilər. Ad toqquşmasında 409 + data.needName gəlir, yeni adla təkrar göndərilir.
 live.market = async () => fetch('/api/market', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
 live.marketHire = async (id, name) => post('/api/market/hire', name ? { id, name } : { id });
+// Müsahibə (işə götürməzdən əvvəl namizədlə söhbət): key = { id } (yerli namizəd) və ya { marketId } (birjadan)
+live.interview = (key, text) => post('/api/interview', { ...key, text });
+live.interviewHistory = async key => fetch('/api/interview?' + new URLSearchParams(key), { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
+// İstefa ərizəsi: action = 'accept' (gedir) | 'keep' (qalır). Cavab: heyətin yeni vəziyyəti.
+live.resign = (id, action) => post('/api/staff/resign', { id, action });
 live.ideas = async (status = 'new') => fetch('/api/ideas?status=' + encodeURIComponent(status), { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
 live.resolveIdea = (id, verdict) => post('/api/ideas/resolve', { id, verdict });
 // Şəkillər: işçidən vektor dizayn və ya foto istəmək, hazır şəkli Drive-a göndərmək (siyahı və görünüş: js/images.js)

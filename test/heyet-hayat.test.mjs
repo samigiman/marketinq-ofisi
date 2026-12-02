@@ -1,0 +1,93 @@
+// Müsahibə, istefa və qeybət (demo rejim: model çağırılmır).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+function startServer(dir, extra = {}) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, MOCK: '1', PORT: '0', OUT_DIR: dir, MEMORY_DIR: path.join(dir, 'yaddas'), PC_DIR: path.join(dir, 'pc'), MOCK_DELAY: '0', MEMORY_RUFLO: '0', SOCIAL: '0', INITIATIVE: '0', TALKS: '0', ...extra } });
+    let out = ''; const t = setTimeout(() => { p.kill(); reject(new Error('server başlamadı: ' + out)); }, 15000);
+    p.stdout.on('data', d => { out += d; const m = out.match(/localhost:(\d+)/); if (m) { clearTimeout(t); resolve({ base: `http://127.0.0.1:${m[1]}`, stop: () => new Promise(r => { if (p.exitCode !== null || p.signalCode) return r(); p.once('close', r); p.kill('SIGKILL'); }) }); } });
+    p.stderr.on('data', d => (out += d)); p.on('error', reject);
+  });
+}
+const post = (base, u, data) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+const get = (base, u) => fetch(base + u).then(r => r.json());
+const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error('vaxt bitdi'); await new Promise(r => setTimeout(r, 50)); } };
+
+test('müsahibə: yalnız namizədlə, sual limiti, işə götürüləndə yaddaşa keçir', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir);
+  try {
+    assert.equal((await post(s.base, '/api/interview', { id: 'designer', text: 'Salam' })).status, 409, 'işləyənlə müsahibə olmur');
+    assert.equal((await post(s.base, '/api/interview', { id: 'seo', text: '' })).status, 400);
+    assert.equal((await post(s.base, '/api/interview', { marketId: 'yanlis', text: 'Salam' })).status, 400);
+    const r = await (await post(s.base, '/api/interview', { id: 'seo', text: 'Niyə bizdə işləmək istəyirsiniz?' })).json();
+    assert.ok(r.reply.length > 10); assert.equal(r.turns, 1); assert.equal(r.left, 19);
+    await post(s.base, '/api/interview', { id: 'seo', text: 'Ən çətin işiniz nə olub?' });
+    assert.equal((await get(s.base, '/api/interview?id=seo')).history.length, 2);
+    assert.equal((await post(s.base, '/api/staff/hire', { id: 'seo' })).status, 200);
+    assert.equal((await get(s.base, '/api/interview?id=seo')).history.length, 0, 'işə götürüləndən sonra təmizlənir');
+    const mem = await until(async () => { const t = await readFile(path.join(dir, 'yaddas', 'seo.jsonl'), 'utf8').catch(() => ''); return /müsahibə etdi \(2 sual\)/.test(t) && t; });
+    assert.match(mem, /Ən çətin işiniz/);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('istefa: yorğunluq yığılanda ərizə yazılır; saxlamaq və qəbul etmək; direktor yazmır', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir, { RESIGN_AT: '0.5', RESIGN_GAP_H: '0' });
+  try {
+    for (const id of ['seo', 'analyst', 'pr']) await post(s.base, '/api/staff/hire', { id });
+    assert.equal((await get(s.base, '/api/staff')).resign.length, 0);
+    // iki nəfərin çıxarılması qalanları sarsıdır: yorğunluq həddi aşılır
+    await post(s.base, '/api/staff/fire', { id: 'seo' }); await post(s.base, '/api/staff/fire', { id: 'analyst' }); await post(s.base, '/api/staff/fire', { id: 'pr' });
+    const st = await until(async () => { const v = await get(s.base, '/api/staff'); return v.resign.length >= 2 && v; });
+    assert.ok(!st.resign.some(r => r.id === 'cmo'), 'direktor istefa yazmır');
+    assert.ok(st.resign.every(r => st.hired.includes(r.id) && r.text.length > 20));
+    const [a, b] = st.resign;
+    assert.equal((await post(s.base, '/api/staff/resign', { id: a.id, action: 'bilmirəm' })).status, 400);
+    // saxlamaq
+    const kept = await (await post(s.base, '/api/staff/resign', { id: a.id, action: 'keep' })).json();
+    assert.ok(kept.hired.includes(a.id)); assert.ok(!kept.resign.some(r => r.id === a.id)); assert.ok(kept.mood[a.id].v >= 0.7);
+    await post(s.base, '/api/staff/hire', { id: 'seo' }); await post(s.base, '/api/staff/fire', { id: 'seo' });
+    assert.ok(!(await get(s.base, '/api/staff')).resign.some(r => r.id === a.id), 'saxlanan 3 gün yenidən yazmır');
+    // qəbul etmək
+    const gone = await (await post(s.base, '/api/staff/resign', { id: b.id, action: 'accept' })).json();
+    assert.ok(!gone.hired.includes(b.id)); assert.ok(gone.candidates.includes(b.id), 'sonra geri götürmək olar');
+    assert.equal((await post(s.base, '/api/staff/resign', { id: b.id, action: 'accept' })).status, 404);
+    const mem = await until(async () => { const t = await readFile(path.join(dir, 'yaddas', `${b.id}.jsonl`), 'utf8').catch(() => ''); return /öz istəyimlə çıxdım/.test(t) && t; });
+    assert.match(mem, /istefa ərizəsi yazdım/);
+    // yenidən başlayanda açıq ərizələr qalır
+    const open = (await get(s.base, '/api/staff')).resign.map(r => r.id);
+    await s.stop(); const s2 = await startServer(dir, { RESIGN_AT: '0.5', RESIGN_GAP_H: '0' });
+    try { assert.deepEqual((await get(s2.base, '/api/staff')).resign.map(r => r.id), open); } finally { await s2.stop(); }
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('istefa söndürülə bilir (RESIGN=0)', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir, { RESIGN: '0', RESIGN_AT: '0.1' });
+  try {
+    await post(s.base, '/api/staff/hire', { id: 'seo' }); await post(s.base, '/api/staff/fire', { id: 'seo' });
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal((await get(s.base, '/api/staff')).resign.length, 0);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('qeybət: söhbət yanlarında olmayan üçüncü həmkar haqqındadır, o bunu yadda saxlamır', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir);
+  try {
+    const ev = await (await post(s.base, '/api/talk', { gossip: true })).json();
+    assert.ok(ev.about && ev.about !== ev.a && ev.about !== ev.b);
+    const st = await get(s.base, '/api/staff'); assert.ok(st.hired.includes(ev.about));
+    assert.match(ev.topic, /haqqında/); assert.ok(ev.lines.length >= 2 && ev.lines.every(l => !/\{[CF]\}/.test(l.text)));
+    await until(async () => (await readFile(path.join(dir, 'yaddas', `${ev.a}.jsonl`), 'utf8').catch(() => '')).includes('haqqında'));
+    const third = await readFile(path.join(dir, 'yaddas', `${ev.about}.jsonl`), 'utf8').catch(() => '');
+    assert.ok(!third.includes('ofisdə danışdıq'), 'haqqında danışılan adam bilmir');
+    const plain = await (await post(s.base, '/api/talk', {})).json();
+    assert.ok('about' in plain);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
