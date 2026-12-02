@@ -8,6 +8,8 @@ const blocked = new Uint8Array(GW * GH);
 const cost = new Float32Array(GW * GH).fill(1);
 const cellOf = (x, z) => [Math.floor((x - GX0) / CS), Math.floor((z - GZ0) / CS)];
 const free = (c, r) => c >= 0 && r >= 0 && c < GW && r < GH && !blocked[r * GW + c];
+// (x, z) nöqtəsi keçiləndirmi (mebel/divar deyil): yan addım və sınaq üçün
+export const walkable = (x, z) => { const [c, r] = cellOf(x, z); return free(c, r); };
 export function block(x0, z0, x1, z1, pad = 0.2) {
   const [c0, r0] = cellOf(Math.min(x0, x1) - pad, Math.min(z0, z1) - pad);
   const [c1, r1] = cellOf(Math.max(x0, x1) + pad, Math.max(z0, z1) + pad);

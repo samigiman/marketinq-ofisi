@@ -22,6 +22,9 @@ export const ROOM = { x0: -20, x1: 20, z0: -14, z1: 14 };
 // Oturma hündürlüyü (agents.js: ombanın y-i = 0.6 + drop + 0.22, bud radiusu 0.085): drop = oturacağın üstü - 0.735, bud oturacağa dəyir.
 // Oturan nöqtə (omba) Kenney stulunun/divanının mərkəzidir: söykənəcəyin daxili üzü mərkəzdən ~0.2 m arxadadır, dizlər ön kənara çıxır.
 const SIT = { chair: 0.46 - 0.735, lounge: 0.45 - 0.735, cushion: 0.47 - 0.735, booth: 0.42 - 0.735 };
+// İş stulu masanın mərkəz xəttindən (station qrupu) bu qədər arxadadır: oturanın əli masanın ön kənarındakı klaviaturaya çatır
+// (qol 0.43 m-dir; 1.0 olanda əllər masaya 0.25 m çatmırdı və havada "yazırdı"), dizlər masanın altına girir.
+const SEAT_BACK = 0.74;
 
 // Qurulan əşyanın hansı qrupa (mərhələyə) düşdüyü və keçilməz sahələrin reyestri: mərhələ dəyişəndə naviqasiya yenidən qurulur.
 let P = office, BUILD_STAGE = 1;
@@ -327,7 +330,7 @@ function wallText(text, x, y, z, rotY, w, size = 64, color = '#34312b', parent =
 // Hər masanın şəxsi əşyaları: yalnız sahibi işləyəndə görünür (boş masa təmizdir, monitor sönülüdür).
 export const DESKS = {}; // id → { items: Group, draw: () => void }
 const NOTE = ['#f3d36b', '#f2a7a0', '#a9d3b0', '#a8c6e8'];
-function clutter(g, def, R) {
+function clutter(g, def, R, seatZ = -SEAT_BACK) {
   const it = new THREE.Group(); it.userData.dyn = true; g.add(it);
   const p = (geo, col, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, M(col)); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; it.add(m); return m; };
   // monitorun kənarında stikerlər
@@ -344,8 +347,8 @@ function clutter(g, def, R) {
   if (R() < 0.4) p(CG(0.03, 0.03, 0.2, 10), '#bcd6dc', 0.32, 0.87, 0.05);
   if (R() < 0.3) { p(CG(0.07, 0.05, 0.04, 14), '#efece6', -0.5, 0.79, 0.05); for (let i = 0; i < 4; i++) p(SG(0.02, 8, 6), i % 2 ? '#c8742f' : '#8b9a3e', -0.5 + (i - 1.5) * 0.02, 0.815, 0.05); }
   // stulun arxasında pencək, yerdə çanta
-  if (R() < 0.55) { const jc = ['#5a4a3a', '#2f3a44', '#7a3e33', '#4a5a4a'][R() * 4 | 0]; const j = p(BG(0.5, 0.42, 0.06), jc, 0, 0.82, -1.27); j.rotation.x = 0.12; }
-  if (R() < 0.5) p(BG(0.32, 0.26, 0.14), ['#6b4a30', '#2a2c2e', '#8a7a62'][R() * 3 | 0], 0.45, 0.13, -1.05, 0.3);
+  if (R() < 0.55) { const jc = ['#5a4a3a', '#2f3a44', '#7a3e33', '#4a5a4a'][R() * 4 | 0]; const j = p(BG(0.5, 0.42, 0.06), jc, 0, 0.82, seatZ - 0.27); j.rotation.x = 0.12; }
+  if (R() < 0.5) p(BG(0.32, 0.26, 0.14), ['#6b4a30', '#2a2c2e', '#8a7a62'][R() * 3 | 0], 0.64, 0.13, seatZ + 0.12, 0.3); // stulun yanında: qalxanda ayaq altına düşmür
   // şəxsi əşya: personajın xarakterinə görə
   const extra = { junior: () => p(SG(0.05, 10, 8), '#f2a7a0', 0.7, 0.83, -0.05), composer: () => p(BG(0.2, 0.03, 0.1), '#2a2a2a', 0.6, 0.79, -0.05),
     copy: () => { for (let i = 0; i < 3; i++) p(BG(0.16, 0.04, 0.23), ['#7a3e33', '#36546b', '#c9b48a'][i], -0.68, 0.8 + i * 0.042, 0.02, i * 0.2); },
@@ -364,8 +367,8 @@ function station(x, dz, facing, def) {
   const work = new THREE.Group(); g.add(work); // monitor, klaviatura: yalnız işçi olanda
   const m1 = monitor(work, dual ? -0.38 : 0, 0.77, 0.22, dual ? 0.12 : 0, 0.82, scr); m1.userData.agentId = def.id; screenMeshes.push(m1);
   if (dual) { const m2 = monitor(work, 0.44, 0.77, 0.18, -0.26, 0.74, { tex: canvasTex(384, 240, appScreen(def.screen === 'dash' ? 'text' : 'dash', R)) }); m2.userData.agentId = def.id; screenMeshes.push(m2); }
-  box(work, 0.46, 0.018, 0.15, '#2b2d2f', 0, 0.778, -0.15, 0.004);
-  box(work, 0.06, 0.02, 0.1, '#2b2d2f', 0.34, 0.778, -0.15, 0.008);
+  box(work, 0.46, 0.018, 0.15, '#2b2d2f', 0, 0.778, -0.3, 0.004); // klaviatura və siçan masanın ön kənarında: əl çatan yerdə
+  box(work, 0.06, 0.02, 0.1, '#2b2d2f', 0.34, 0.778, -0.3, 0.008);
   cyl(g, 0.042, 0.038, 0.1, pick([C.terracotta, '#f1ede6', C.sage, C.blue]), -0.68, 0.82, -0.08, 12);
   if (def.prop === 'tablet') box(g, 0.36, 0.014, 0.26, '#1f2120', 0.6, 0.776, -0.1, 0.01);
   if (def.prop === 'books') for (let i = 0; i < 4; i++) box(g, 0.26, 0.05, 0.19, ['#7a3e33', '#36546b', '#c9b48a', '#2f3640'][i], -0.68, 0.795 + i * 0.054, 0.22, 0.005).rotation.y = (i - 1.5) * 0.1;
@@ -375,7 +378,7 @@ function station(x, dz, facing, def) {
   if (R() < 0.3) { cyl(g, 0.065, 0.055, 0.1, C.terracotta, 0.72, 0.82, 0.25, 10); sph(g, 0.09, leafM, 0.72, 0.93, 0.25, 8); }
   registerDesk(def, clutter(g, def, seeded(hash(def.id) + 7)), scr, R);
   mergeStatic(g);
-  const seat = { x, z: dz - facing * 1.0, rot: facing > 0 ? 0 : PI, drop: SIT.chair };
+  const seat = { x, z: dz - facing * SEAT_BACK, rot: facing > 0 ? 0 : PI, drop: SIT.chair };
   const ch = chair(seat.x, seat.z, seat.rot);
   Object.assign(DESKS[def.id], { work, chair: ch, g });
   return seat;
@@ -709,8 +712,8 @@ KB('tableRound', -16.6, 9.0, 0, { pad: 0.05 });
 K(P, 'chairCushion', -17.59, 9.0, PI / 2, { color: C.greenSoft, only: /carpet/ }); K(P, 'chairCushion', -15.61, 9.0, -PI / 2, { color: C.greenSoft, only: /carpet/ });
 poi({ id: 'coffee', x: -18.9, z: 7.8, rot: -PI / 2, text: 'Qəhvə hazırlayır', anim: 'drink', status: 'break' });
 poi({ id: 'tea', x: -18.9, z: 9.5, rot: -PI / 2, text: 'Çay dəmləyir', anim: 'drink', status: 'break' });
-poi({ id: 'kt1', x: -17.5, z: 9.0, rot: PI / 2, drop: SIT.cushion, text: 'Çay üstündə söhbət', anim: 'talk', status: 'break' });
-poi({ id: 'kt2', x: -15.7, z: 9.0, rot: -PI / 2, drop: SIT.cushion, text: 'Qısa fasilə', anim: 'drink', status: 'break' });
+poi({ id: 'kt1', x: -17.5, z: 9.0, rot: PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Çay üstündə söhbət', anim: 'talk', status: 'break' });
+poi({ id: 'kt2', x: -15.7, z: 9.0, rot: -PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Qısa fasilə', anim: 'drink', status: 'break' });
 // Elvinin şüşə otağı (1-ci mərhələnin şimal-şərq küncü)
 floorPatch(-6.75, 0.75, 5.5, 5.5, parquetTex, 1.6);
 steelGlass(-9.5, -2, -9.5, 2.0); steelGlass(-9.5, 3.5, -5.6, 3.5);
@@ -720,8 +723,9 @@ steelGlass(-9.5, -2, -9.5, 2.0); steelGlass(-9.5, 3.5, -5.6, 3.5);
   const tex = canvasTex(384, 240, appScreen('dash', seeded(1)));
   const scr = SCREENS.cmo = { tex, ctx: tex.userData.ctx, type: 'dash', w: 384, h: 240 };
   const m = monitor(g, 0, 0.775, 0.25, 0, 0.9, scr); m.userData.agentId = 'cmo'; screenMeshes.push(m);
-  registerDesk(defOf('cmo'), clutter(g, defOf('cmo'), seeded(5)), scr);
-  SEATS.cmo = { x: -6.75, z: -0.45, rot: 0, drop: SIT.chair }; chair(-6.75, -0.45, 0, '#2b2c2a'); addCost(-6.75, -0.45, 0.5, 5);
+  registerDesk(defOf('cmo'), clutter(g, defOf('cmo'), seeded(5), -0.8), scr);
+  // stul masanın kənarından 0.3 m aralıdır (əvvəl 0.55 idi: əllər masaya çatmırdı)
+  SEATS.cmo = { x: -6.75, z: -0.2, rot: 0, drop: SIT.chair }; DESKS.cmo.chair = chair(-6.75, -0.2, 0, '#2b2c2a'); addCost(-6.75, -0.2, 0.5, 5);
   B(-7.9, 0.1, -5.6, 1.1, 0.12);
   chair(-7.4, 2.2, PI, '#6b5a48'); chair(-6.1, 2.2, PI, '#6b5a48');
   shelf(-8.9, 1.8, PI / 2, 2.4, 7, 1.8); B(-9.3, 0.6, -8.7, 3.0, 0.05);
@@ -971,7 +975,7 @@ export function assignSeat(id) {
   slot.who = id;
   const d = DESKS[id], rot = slot.side > 0 ? 0 : PI;
   d.g.position.set(slot.x, 0, slot.dz); d.g.rotation.y = rot;
-  const seat = SEATS[id]; Object.assign(seat, { x: slot.x, z: slot.dz - slot.side * 1.0, rot });
+  const seat = SEATS[id]; Object.assign(seat, { x: slot.x, z: slot.dz - slot.side * SEAT_BACK, rot });
   d.chair.position.set(seat.x, 0, seat.z); d.chair.rotation.y = rot + FIX.chairDesk;
   addCost(seat.x, seat.z, 0.5, 5);
   refreshTables(); rebuildNav();
