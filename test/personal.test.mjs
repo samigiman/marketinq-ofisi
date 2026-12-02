@@ -198,3 +198,38 @@ test('xarakter: görünüş və xasiyyət yalnız siyahıdan, persona yenilənir
   N.applySetup({}, m);
   assert.equal(m.TEAM.find(t => t.id === 'copy').look.style, orig);
 });
+
+test('işçinin öz məlumatı: adı dəyişən işçi hazır hekayəni daşımır; şəhər, yaş və tərcümeyi-hal Rəhbərdən gəlir', async () => {
+  const N = await import('../public/naming.js'); const m = await import('../public/team.js');
+  const orig = { from: m.PERSONAS.designer.from, bio: m.PERSONAS.designer.bio, age: m.PERSONAS.designer.age };
+  const v = N.validateSetup({ company: 'My Group', profile: { city: 'Gəncə' }, staff: {
+    designer: { name: 'Rəşad', role: 'Baş dizayner', about: { city: 'Yevlax', age: 29, bio: 'Beş ildir brendlər üçün dizayn edir.' } },
+    copy: { name: 'Səbuhi' }, // yalnız ad: uydurma hekayə yox, neytral
+    smm: { about: { city: 'Şəki' } }, // ad dəyişməyib: yalnız şəhər dəyişir
+  }, extra: [{ name: 'Fuad', role: 'Logist', city: 'Lənkəran', age: 41 }] }, m.TEAM, m.DEPTS);
+  assert.equal(v.ok, true, v.errors.join());
+  N.applySetup(v.config, m);
+  const P = m.PERSONAS;
+  assert.equal(P.designer.from, 'Yevlax'); assert.equal(P.designer.age, 29); assert.equal(P.designer.bio, 'Beş ildir brendlər üçün dizayn edir.');
+  assert.equal(P.copy.from, 'Gəncə', 'şirkətin şəhəri'); assert.match(P.copy.bio, /My Group komandasında/); assert.ok(!P.copy.bio.includes('Şəki'));
+  assert.equal(P.smm.from, 'Şəki'); assert.notEqual(P.smm.bio, undefined); assert.ok(!/komandasında .* işləyir\.$/.test(P.smm.bio), 'adı dəyişməyənin hekayəsi qalır');
+  assert.equal(P.x1.from, 'Lənkəran'); assert.equal(P.x1.age, 41);
+  for (const bad of [{ staff: { copy: { about: { age: 12 } } } }, { staff: { copy: { about: { city: '<b>' } } } }, { staff: { copy: { about: { bio: 'x'.repeat(401) } } } }, { extra: [{ name: 'Ad', role: 'Rol', age: 99 }] }])
+    assert.equal(N.validateSetup(bad, m.TEAM, m.DEPTS).ok, false, JSON.stringify(bad));
+  N.applySetup({}, m);
+  assert.equal(m.PERSONAS.designer.from, orig.from); assert.equal(m.PERSONAS.designer.bio, orig.bio); assert.equal(m.PERSONAS.designer.age, orig.age);
+});
+
+test('ofis dizaynı: yeni seçimlər, bayram bəzəyi tarixə görə, Drive qovluğu', async () => {
+  const N = await import('../public/naming.js'); const m = await import('../public/team.js');
+  const v = N.validateSetup({ look: { wall: 'yasil', floor: 'ag-taxta', furniture: 'qara', chairs: 'goy', plants: 'cox', art: 'sade', light: 'soyuq', decor: 'auto' },
+    drive: { folderId: '1AbCdEfGhIjKlMnOpQrStUv', folderName: 'My Group işləri', auto: true } }, m.TEAM, m.DEPTS);
+  assert.equal(v.ok, true, v.errors.join());
+  assert.deepEqual(v.config.look, { wall: 'yasil', floor: 'ag-taxta', furniture: 'qara', chairs: 'goy', plants: 'cox', art: 'sade', light: 'soyuq', decor: 'auto' });
+  assert.deepEqual(v.config.drive, { folderId: '1AbCdEfGhIjKlMnOpQrStUv', folderName: 'My Group işləri', auto: true });
+  for (const bad of [{ look: { chairs: 'qızıl' } }, { look: { decor: 'halloween' } }, { drive: { folderId: '../../x' } }, { drive: { folderId: '1AbCdEfGhIjKlMnOp', folderName: '<script>' } }])
+    assert.equal(N.validateSetup(bad, m.TEAM, m.DEPTS).ok, false, JSON.stringify(bad));
+  const D = (mo, d) => N.decorFor({ decor: 'auto' }, new Date(2026, mo - 1, d));
+  assert.equal(D(12, 20), 'yeni-il'); assert.equal(D(1, 10), 'yeni-il'); assert.equal(D(1, 20), ''); assert.equal(D(3, 20), 'novruz'); assert.equal(D(7, 1), '');
+  assert.equal(N.decorFor({ decor: 'ad-gunu' }, new Date(2026, 6, 1)), 'ad-gunu'); assert.equal(N.decorFor({}, new Date()), ''); assert.equal(N.decorFor({ decor: 'pis' }), '');
+});

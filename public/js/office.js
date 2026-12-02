@@ -2,12 +2,12 @@
 // Mərkəzdə dörd uzun ortaq masa (şöbələr), qərbdə Elvinin otağı, telefon kabinələri və dəyirmi görüş otağı,
 // şərqdə səs studiyası, mətbəx adası və launj, cənub divarında lövhə, ekran və kitab rəfi.
 // Koordinatlar naviqasiya ilə bağlıdır: oturacaq və fasilə yerləri buradan gəlir. Otaq: x -20..20, z -14..14.
-import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMat, lampMat, skyMat, SKY_X0, SKY_X1, setLampAnchors, REDUCED } from './kit.js';
+import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMat, lampMat, skyMat, SKY_X0, SKY_X1, setLampAnchors, REDUCED, toonGrad, glowMats, setLightTone } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, unblock, addCost } from './nav.js';
 import { PI, pick, seeded, hash } from './util.js';
 import { TEAM, WORLD } from '../team.js';
-import { az } from '../naming.js';
+import { az, decorFor } from '../naming.js';
 const cmoName = () => TEAM.find(t => t.id === 'cmo')?.name || 'Elvin'; // ad ayarlardan gələ bilər
 import { K, kenneyReady, footprint } from './kenney.js';
 await kenneyReady; // mebel modelləri (Kenney Furniture Kit) hazır olmalıdır
@@ -38,7 +38,8 @@ export const C = {
 // Tək üslub: isti neytral + tünd yaşıl vurğu. Hər şey paylaşılan toon materialdır (kit.js: M).
 
 /* ---------------- ayarlardan görünüş (WORLD.look, naming.js applySetup) ----------------
-   accent: tünd yaşıl vurğunu (#1f5f4a) əvəz edir; wall: isti | ag | kerpic | beton; floor: palid | qoz | beton | kafel; logo: true.
+   accent: tünd yaşıl vurğunu (#1f5f4a) əvəz edir; wall: isti | ag | kerpic | beton | yasil | goy | tund; floor: palid | qoz | beton | kafel | ag-taxta | tund-taxta; logo: true.
+   furniture: masa çaları; chairs: iş stullarının rəngi; plants: az | orta | cox; art: afisa | sade | yox; light: isti | neytral | soyuq; decor: bayram bəzəyi (decorFor).
    look null olanda hər şey əvvəlki kimidir (eyni rənglər, eyni teksturlar). Modul yüklənəndə bir dəfə oxunur (boot.js əvvəlcədən tətbiq edir). */
 export const LOOK = WORLD.look || {};
 const tint = (c, t, to) => '#' + new THREE.Color(c).lerp(new THREE.Color(to), t).getHexString();
@@ -50,9 +51,18 @@ export const accentDeep = c => { let d = c, t = 0; while (lum(d) > 0.1 && t < 0.
 export const accentBright = c => { let d = c, t = 0; while (lum(d) < 0.16 && t < 0.9) { t += 0.1; d = tint(c, t, '#ffffff'); } return d; };
 if (ACCENT) Object.assign(C, { green: ACCENT, greenSoft: tint(ACCENT, 0.18, '#d8d2c4'), chair: tint(ACCENT, 0.4, '#3a3d40') });
 const POSTER_ACCENT = ACCENT ? accentDeep(ACCENT) : C.green;
-const WALL = ['ag', 'kerpic', 'beton'].includes(LOOK.wall) ? LOOK.wall : null; // isti = standart suvaq
-const FLOOR = ['qoz', 'beton', 'kafel'].includes(LOOK.floor) ? LOOK.floor : null; // palid = standart palıd
-if (WALL) C.plaster = { ag: '#f7f6f2', kerpic: '#a35f46', beton: '#b6b4af' }[WALL];
+const WALL = ['ag', 'kerpic', 'beton', 'yasil', 'goy', 'tund'].includes(LOOK.wall) ? LOOK.wall : null; // isti = standart suvaq
+const FLOOR = ['qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta'].includes(LOOK.floor) ? LOOK.floor : null; // palid = standart palıd
+const PAINT = { yasil: '#a3b8a3', goy: '#a2b3c3', tund: '#474a4f' }; // boyalı divarlar: adaçayı yaşılı, tozlu mavi, tünd kömür
+if (WALL) C.plaster = { ag: '#f7f6f2', kerpic: '#a35f46', beton: '#b6b4af', ...PAINT }[WALL];
+const WALL_DARK = WALL === 'kerpic' || WALL === 'tund'; // tünd divarda yazı açıq rəngdə olur
+// iş stullarının rəngi (seçilməyibsə: tünd yaşıl və ya vurğudan alınan ton)
+const CHAIR_COL = { yasil: '#3a5c52', boz: '#73777a', goy: '#3f5d7c', qirmizi: '#9c4138', bej: '#c9b594', qara: '#26282a' }[LOOK.chairs];
+if (CHAIR_COL) C.chair = CHAIR_COL;
+const PLANTS = ['az', 'cox'].includes(LOOK.plants) ? LOOK.plants : null; // orta = standart
+const ART = ['sade', 'yox'].includes(LOOK.art) ? LOOK.art : null; // afisa = standart
+const DECOR = decorFor(LOOK);
+setLightTone(LOOK.light);
 const BG = (...a) => geo('B' + a.join('|'), () => new THREE.BoxGeometry(...a));
 const CG = (...a) => geo('C' + a.join('|'), () => new THREE.CylinderGeometry(...a));
 const SG = (...a) => geo('S' + a.join('|'), () => new THREE.SphereGeometry(...a));
@@ -124,6 +134,12 @@ const WALL_TEX = {
     for (let x = 64; x < w; x += 128) for (let y = 64; y < h; y += 128) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
   }),
 };
+// boyalı divar: düz rəng, çox yüngül ləkələr (suvaqdakı kimi)
+for (const [k, base] of Object.entries(PAINT)) WALL_TEX[k] = () => canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  const R = seeded(13), dark = k === 'tund';
+  for (let i = 0; i < 800; i++) { g.fillStyle = `rgba(${dark ? '200,205,210' : '70,75,70'},${R() * (dark ? 0.012 : 0.024)})`; g.beginPath(); g.arc(R() * w, R() * h, 4 + R() * 30, 0, 7); g.fill(); }
+});
 const wallTex = WALL ? WALL_TEX[WALL]() : plasterTex;
 wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
 // Döşəmə örtüyü (yalnız əsas döşəmə, floorRect): tekstura 8 m × 8 m
@@ -162,6 +178,23 @@ const FLOOR_TEX = {
     }
   }),
 };
+// taxta döşəmənin açıq (ağardılmış) və tünd variantı: eyni taxta düzümü, başqa ton
+const planks = (seed, bg, hue, sat, l0, l1, grain) => () => canvasTex(1024, 1024, (g, w, h) => {
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  const R = seeded(seed), ph = 64;
+  for (let y = 0; y < h; y += ph) {
+    let x = -R() * 300;
+    while (x < w) {
+      const pw = 240 + R() * 300, l = R();
+      g.fillStyle = `hsl(${hue + l * 5},${sat + l * 5}%,${l0 + l * (l1 - l0)}%)`; g.fillRect(x + 1.5, y + 1.5, pw - 3, ph - 3);
+      g.strokeStyle = grain; g.lineWidth = 1.2;
+      for (let k = 0; k < 7; k++) { const yy = y + 5 + R() * (ph - 10); g.beginPath(); g.moveTo(x, yy); g.bezierCurveTo(x + pw * .3, yy + (R() - .5) * 6, x + pw * .7, yy + (R() - .5) * 6, x + pw, yy); g.stroke(); }
+      x += pw;
+    }
+  }
+});
+FLOOR_TEX['ag-taxta'] = planks(43, '#b9ae9c', 36, 14, 76, 85, 'rgba(120,105,85,.08)');
+FLOOR_TEX['tund-taxta'] = planks(47, '#211912', 24, 22, 19, 28, 'rgba(0,0,0,.16)');
 const floorTex = FLOOR ? FLOOR_TEX[FLOOR]() : woodTex;
 floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
 
@@ -266,6 +299,11 @@ export function plant(x, z, s = 1, tall = false) {
   const m = K(P, tall ? 'pottedPlant' : pick(['plantSmall1', 'plantSmall2', 'plantSmall3']), x, z, (x * 7 + z * 3) % 6, { s: tall ? 1.5 * s : 2.2 * s });
   B(x - 0.3 * s, z - 0.3 * s, x + 0.3 * s, z + 0.3 * s, 0.1);
   return m;
+}
+// Mərhələnin döşəmə bitkiləri. Ayarlarda plants: az → yalnız ilk ikisi (hündür olanlar), cox → əlavə yerlər də (keçidləri və oturacaqları tutmayan boş künclər).
+function plants(base, extra) {
+  const list = PLANTS === 'az' ? base.slice(0, 2) : PLANTS === 'cox' ? [...base, ...extra] : base;
+  list.forEach(([x, z, sc, tall]) => plant(x, z, sc, !!tall));
 }
 function rug(x, z, w, d, color) {
   const m = new THREE.Mesh(BG(w, 0.015, d), M(color));
@@ -410,9 +448,24 @@ function factoryWindow(x, w, z = -14.1) {
   for (let j = 1; j < 5; j++) f(w, 0.03, 0, y0 + j * H / 5);
   pier(g, w, y0, 0.3, 0, y0 / 2, 0);
 }
+// sakit çərçivəli şəkil (art: sade): yazısız, palitradan yumşaq formalar, ağ haşiyə
+const CALM = [['#e6dfd1', '#8fa39a', '#c9a98a'], ['#dfe3dc', '#b4643f', '#d8c9b2'], ['#ece6da', '#36546b', '#a9b8ad'], ['#e2ddd0', '#6f7c74', '#d9b48a']];
+function calmArt(seed) {
+  const art = seed % 4, [bg, a, b] = CALM[(seed >> 2) % 4], R = seeded(seed + 5);
+  return canvasTex(400, 560, (g, W, H) => {
+    g.fillStyle = '#f6f3ec'; g.fillRect(0, 0, W, H); g.fillStyle = bg; g.fillRect(34, 34, W - 68, H - 68);
+    g.save(); g.beginPath(); g.rect(34, 34, W - 68, H - 68); g.clip();
+    if (art === 0) { g.fillStyle = a; g.beginPath(); g.arc(W * 0.5, H * 0.4, 96, 0, 7); g.fill(); g.fillStyle = b; g.fillRect(34, H * 0.66, W - 68, H * 0.34); }
+    else if (art === 1) { for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? b : a; g.globalAlpha = 0.9 - i * 0.12; g.beginPath(); g.arc(W * 0.5, H * 0.72, 170 - i * 40, PI, 0); g.fill(); } g.globalAlpha = 1; }
+    else if (art === 2) { g.fillStyle = b; g.fillRect(W * 0.2, H * 0.18, W * 0.42, H * 0.46); g.globalAlpha = 0.85; g.fillStyle = a; g.fillRect(W * 0.42, H * 0.4, W * 0.36, H * 0.4); g.globalAlpha = 1; }
+    else { g.lineWidth = 12; g.lineCap = 'round'; for (let i = 0; i < 4; i++) { g.strokeStyle = i % 2 ? b : a; g.beginPath(); const ph = R() * 3; for (let x = 20; x < W; x += 6) g.lineTo(x, H * (0.3 + i * 0.13) + Math.sin(x * 0.022 + ph) * 22); g.stroke(); } }
+    g.restore();
+  });
+}
 function poster(x, y, z, rotY, w, h, bg, title, sub, accent) {
+  if (ART === 'yox') return;
   const art = hash(title) % 4, R = seeded(hash(title) + 5);
-  const tex = canvasTex(400, 560, (g, W, H) => {
+  const tex = ART === 'sade' ? calmArt(hash(title)) : canvasTex(400, 560, (g, W, H) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = accent;
     if (art === 0) { g.beginPath(); g.arc(W * 0.68, H * 0.36, 120, 0, 7); g.fill(); }
     else if (art === 1) { for (let i = 0; i < 5; i++) g.fillRect(36 + i * 70, H * (0.5 - 0.1 * (i % 3)) - R() * 60, 46, H * 0.3); }
@@ -421,7 +474,7 @@ function poster(x, y, z, rotY, w, h, bg, title, sub, accent) {
     g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(36, H * 0.62, W - 150, 10);
     g.fillStyle = '#fff'; g.font = `600 46px ${FONT}`; g.fillText(title, 36, H * 0.78); g.font = `400 24px ${FONT}`; g.fillText(sub, 36, H * 0.86);
   });
-  box(P, rotY ? 0.03 : w + 0.06, h + 0.06, rotY ? w + 0.06 : 0.03, ['#2a2420', C.oakDark, '#e9e2d4', POSTER_ACCENT][hash(title) % 4], x, y, z, 0, false);
+  box(P, rotY ? 0.03 : w + 0.06, h + 0.06, rotY ? w + 0.06 : 0.03, ART === 'sade' ? [C.oak, '#2a2420'][hash(title) % 2] : ['#2a2420', C.oakDark, '#e9e2d4', POSTER_ACCENT][hash(title) % 4], x, y, z, 0, false);
   const m = basicPlane(w, h, tex); m.position.set(x + (rotY ? 0.02 : 0), y, z + (rotY ? 0 : 0.02)); m.rotation.y = rotY; P.add(m);
 }
 function sofa(x, z, rot, w = 4.0, color = C.sand) {
@@ -437,12 +490,131 @@ function shelf(x, z, rotY, w, seed, h = 2.0) {
   if (seeded(seed)() < 0.7) K(P, 'plantSmall2', x + ux * (w / 2 - 0.3), z + uz * (w / 2 - 0.3), 0, { y: h < 1.5 ? 0.95 : 1.72, s: 1.6 });
 }
 
+/* ---------------- bayram bəzəyi (ayarlar: look.decor → decorFor) ----------------
+   Hamısı 1-ci mərhələnin otağındadır (hər ölçüdə görünür) və statikdir: mergeStatic(S1) düz rəngli hissələri ümumi mesh-ə,
+   parlayan lampaları (gecə yanır, kit.js glowMats) bir ayrı mesh-ə yığır. Yerdə duran əşyalar keçilməz sahə kimi qeyd olunur. */
+const KT = { x: -16.6, z: 9.0, y: 0.76 }; // mətbəxdəki dəyirmi masa və üstünün hündürlüyü
+function decorate() {
+  if (!DECOR) return;
+  const R = seeded(hash(DECOR) + 3);
+  const glow = new THREE.MeshToonMaterial({ color: '#ffdc98', gradientMap: toonGrad, emissive: '#ffcf7a', emissiveIntensity: 0 });
+  glow.userData.glow = true; glowMats.push({ mat: glow, base: new THREE.Color('#ffcf7a') });
+  const put = (g, col, x, y, z, cast = true) => { const m = new THREE.Mesh(g, col === glow ? glow : M(col)); m.position.set(x, y, z); if (cast && col !== glow) m.castShadow = true; P.add(m); return m; };
+  const UP = new THREE.Vector3(0, 1, 0), va = new THREE.Vector3(), vb = new THREE.Vector3();
+  // iki nöqtə arasında nazik ip/məftil
+  const cord = (a, b, col = '#3a3d40', r = 0.006) => {
+    va.set(...a); vb.set(...b); const len = va.distanceTo(vb);
+    const m = put(CG(r, r, 1, 5), col, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, false);
+    m.scale.y = len; m.quaternion.setFromUnitVectors(UP, vb.sub(va).normalize()); return m;
+  };
+  // qərb divarı boyu sallanan ip: hər addımda each(z, y, i) çağırılır
+  const swag = (y, dip, step, each) => {
+    const X = -19.93, z0 = -1.75, z1 = 13.75, spans = 6, sl = (z1 - z0) / spans; let prev = null, i = 0;
+    for (let k = 0; k <= spans; k++) put(BG(0.05, 0.03, 0.03), C.iron, X - 0.03, y, z0 + k * sl, false);
+    for (let z = z0; z <= z1 + 1e-6; z += step) {
+      const u = ((z - z0) / sl) % 1, yy = y - dip * 4 * u * (1 - u), p = [X, yy, z];
+      if (prev) cord(prev, p); prev = p; each(X, yy, z, i++);
+    }
+  };
+  const flame = (x, y, z) => { put(SG(0.014, 6, 5), glow, x, y, z).scale.y = 1.7; };
+
+  if (DECOR === 'yeni-il') {
+    // yolka: dibçək, gövdə, dörd qat, ulduz, kürələr, kiçik lampalar, hədiyyə qutuları
+    const X = -5.0, Z = 7.2;
+    put(CG(0.3, 0.24, 0.3, 14), '#8a5a3c', X, 0.15, Z); put(CG(0.065, 0.075, 0.5, 8), C.walnut, X, 0.5, Z);
+    const tiers = [[0.86, 1.0, 0.62], [0.68, 0.9, 1.14], [0.5, 0.8, 1.64], [0.32, 0.62, 2.1]]; // radius, hündürlük, alt y
+    const BAUBLE = ['#b8402f', '#e2b23a', '#f1ede6', '#36546b', '#c9762f'];
+    tiers.forEach(([r, h, y0], t) => {
+      put(CN(r, h, 14), t % 2 ? '#3a6f4f' : '#2f5d43', X, y0 + h / 2, Z);
+      const n = 8 - t * 2 + 1;
+      for (let i = 0; i < n; i++) { // kürələr konusun səthində, aşağı kənara yaxın
+        const a = i / n * PI * 2 + t * 0.7 + R() * 0.3, f = 0.08 + R() * 0.38, rr = r * (1 - f) + 0.02;
+        put(SG(0.058, 10, 8), BAUBLE[(i + t) % BAUBLE.length], X + Math.sin(a) * rr, y0 + f * h, Z + Math.cos(a) * rr);
+      }
+      for (let i = 0; i < n + 1; i++) { const a = (i + 0.5) / (n + 1) * PI * 2 + t, f = 0.3 + R() * 0.4, rr = r * (1 - f) + 0.015; put(SG(0.03, 6, 5), glow, X + Math.sin(a) * rr, y0 + f * h, Z + Math.cos(a) * rr); }
+    });
+    const star = geo('star', () => {
+      const sh = new THREE.Shape();
+      for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2, r = i % 2 ? 0.07 : 0.17; sh[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+      return new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }).translate(0, 0, -0.02);
+    });
+    put(star, glow, X, 2.83, Z).rotation.y = PI / 4;
+    [[0.62, 0.42, 0.34, 0.26, '#b8402f', '#f1ede6', 0.3], [-0.5, 0.62, 0.3, 0.2, C.green, '#e2b23a', -0.4], [0.08, 0.8, 0.26, 0.3, '#36546b', '#f1ede6', 0.9], [-0.68, -0.1, 0.24, 0.18, '#e2b23a', '#b8402f', 0.2], [0.72, -0.2, 0.2, 0.16, '#f1ede6', C.green, -0.2]]
+      .forEach(([dx, dz, w, h, col, rib, ry]) => {
+        const g = new THREE.Group(); g.position.set(X + dx, 0, Z + dz); g.rotation.y = ry; P.add(g);
+        box(g, w, h, w, col, 0, h / 2, 0, 0.012); box(g, w + 0.006, h + 0.006, 0.05, rib, 0, h / 2, 0, 0, false); box(g, 0.05, h + 0.006, w + 0.006, rib, 0, h / 2, 0, 0, false);
+        sph(g, 0.04, rib, 0, h + 0.03, 0, 8);
+      });
+    B(X - 0.9, Z - 0.9, X + 0.9, Z + 0.9, 0.1);
+    // divar boyu isti lampa sapı
+    swag(4.04, 0.24, 0.31, (x, y, z) => put(SG(0.05, 8, 6), glow, x, y - 0.05, z));
+    // masada naringi qabı
+    put(CG(0.15, 0.09, 0.07, 16), '#efece6', KT.x, KT.y + 0.035, KT.z);
+    [[0, 0], [0.07, 0.03], [-0.06, 0.05], [0.01, -0.07], [0.0, 0.01]].forEach(([dx, dz], i) => put(SG(0.045, 10, 8), '#e8892b', KT.x + dx, KT.y + (i === 4 ? 0.14 : 0.085), KT.z + dz));
+  }
+
+  if (DECOR === 'novruz') {
+    // səməni: boşqab, göy buğda, qırmızı lent
+    const sx = KT.x, sz = KT.z - 0.2, y = KT.y;
+    put(CG(0.17, 0.15, 0.02, 20), '#f1ede6', sx, y + 0.01, sz); put(CG(0.125, 0.13, 0.13, 18), '#6a9c46', sx, y + 0.085, sz);
+    for (let i = 0; i < 22; i++) { const a = R() * PI * 2, r = Math.sqrt(R()) * 0.105; const t = put(CN(0.03, 0.13, 5), i % 2 ? '#7fb356' : '#6a9c46', sx + Math.sin(a) * r, y + 0.19, sz + Math.cos(a) * r, false); t.scale.y = 0.8 + R() * 0.5; t.rotation.set((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3); }
+    put(CG(0.134, 0.134, 0.036, 18), '#c2352b', sx, y + 0.09, sz, false);
+    { const bx = sx + 0.1, bz = sz + 0.1; for (const s of [-1, 1]) { const b = put(SG(0.035, 8, 6), '#c2352b', bx + s * 0.03, y + 0.092, bz - s * 0.03, false); b.scale.set(1, 0.75, 0.5); b.rotation.y = PI / 4; } put(SG(0.016, 6, 5), '#a02a22', bx + 0.005, y + 0.092, bz + 0.005, false); }
+    // xonça: mis sini, boyalı yumurtalar, paxlava, şəkərbura, şamlar
+    const tx = KT.x, tz = KT.z + 0.24;
+    put(CG(0.21, 0.19, 0.016, 22), '#b8863a', tx, y + 0.008, tz); const rim = put(TG(0.205, 0.012, 6, 24), '#c99a4a', tx, y + 0.018, tz, false); rim.rotation.x = PI / 2;
+    ['#c2352b', '#e2b23a', '#3f7d5a', '#36546b'].forEach((c, i) => { const a = i / 4 * PI * 2 + 0.5; put(SG(0.033, 10, 8), c, tx + Math.sin(a) * 0.06, y + 0.055, tz + Math.cos(a) * 0.06).scale.y = 1.3; });
+    for (let i = 0; i < 5; i++) { const a = i / 8 * PI * 2 + 2.2, m = put(BG(0.055, 0.028, 0.055), '#c88a3a', tx + Math.sin(a) * 0.145, y + 0.03, tz + Math.cos(a) * 0.145, false); m.rotation.y = a + PI / 4; put(SG(0.009, 5, 4), '#6b4a30', m.position.x, y + 0.046, m.position.z, false); }
+    for (let i = 0; i < 3; i++) { const a = i / 8 * PI * 2 + 0.1, m = put(SG(0.036, 8, 6), '#ecd9b0', tx + Math.sin(a) * 0.145, y + 0.02, tz + Math.cos(a) * 0.145, false); m.scale.set(1.25, 0.6, 0.8); m.rotation.y = a; }
+    [[-0.15, -0.02], [0.15, -0.02], [0, 0.0]].forEach(([dx, dz], i) => { const h = i === 2 ? 0.15 : 0.11; put(CG(0.012, 0.012, h, 8), ['#c2352b', '#3f7d5a', '#f7f1e3'][i], tx + dx, y + 0.016 + h / 2, tz + dz); flame(tx + dx, y + 0.016 + h + 0.02, tz + dz); });
+    // yaz gülləri: dibçəkdə zanbaq/lalə və sünbül
+    const flowers = (x, y0, z, s, cols, block) => {
+      const g = new THREE.Group(); g.position.set(x, y0, z); g.scale.setScalar(s); P.add(g);
+      cyl(g, 0.1, 0.075, 0.13, C.terracotta, 0, 0.065, 0, 12); cyl(g, 0.105, 0.105, 0.02, '#9c5535', 0, 0.13, 0, 12, false);
+      const n = cols.length;
+      cols.forEach((c, i) => {
+        const a = i / n * PI * 2 + 0.4, r = n > 4 && i % 2 ? 0.03 : 0.07, h = 0.2 + ((i * 7) % 3) * 0.035, fx = Math.sin(a) * r, fz = Math.cos(a) * r;
+        cyl(g, 0.006, 0.006, h, '#4f7a3c', fx, 0.13 + h / 2, fz, 5, false);
+        const lf = new THREE.Mesh(CN(0.028, 0.18, 4), M('#5f8f45')); lf.position.set(fx * 1.9, 0.2, fz * 1.9); lf.rotation.set(Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35); g.add(lf);
+        if (i % 3 === 2) for (let k = 0; k < 4; k++) sph(g, 0.022 - k * 0.003, c, fx, 0.13 + h - 0.05 + k * 0.028, fz, 6); // sünbül
+        else { const f = sph(g, 0.034, c, fx, 0.13 + h + 0.02, fz, 8); f.scale.set(1, 1.35, 1); } // lalə
+      });
+      if (block) B(x - 0.12 * s, z - 0.12 * s, x + 0.12 * s, z + 0.12 * s, 0.1);
+    };
+    const FL = ['#d9483b', '#e2b23a', '#8a6bb0', '#e58aa0', '#f1ede6', '#d9483b', '#e2b23a'];
+    flowers(-5.0, 0, 7.2, 2.6, FL, true); flowers(-13.5, 0, -1.45, 2.2, [FL[3], FL[1], FL[2], FL[0], FL[4]], true);
+    flowers(-19.5, 0.88, 8.4, 1.1, [FL[1], FL[0], FL[2], FL[1]]); flowers(-7.7, 0.46, 11.6, 1.0, [FL[3], FL[0], FL[2]]);
+  }
+
+  if (DECOR === 'ad-gunu') {
+    const PARTY = [C.green, '#e2b23a', C.terracotta, '#f1ede6', C.blue, C.greenSoft];
+    // şarlar: yerdəki yükə bağlı dəstə
+    const X = -15.0, Z = 6.9;
+    box(P, 0.2, 0.14, 0.2, '#e2b23a', X, 0.07, Z, 0.03); put(SG(0.03, 6, 5), '#f1ede6', X, 0.16, Z, false);
+    [[0, 2.28, 0], [0.3, 2.0, 0.14], [-0.28, 1.95, 0.1], [0.1, 1.86, -0.3], [-0.14, 2.14, -0.2], [0.2, 1.68, 0.34], [-0.26, 1.62, -0.06]].forEach(([dx, y, dz], i) => {
+      const c = PARTY[i % PARTY.length];
+      put(SG(0.2, 14, 10), c, X + dx, y, Z + dz).scale.set(1, 1.2, 1); put(CN(0.03, 0.05, 6), c, X + dx, y - 0.255, Z + dz, false);
+      cord([X, 0.15, Z], [X + dx, y - 0.27, Z + dz], '#e9e2d4', 0.004);
+    });
+    B(X - 0.4, Z - 0.4, X + 0.4, Z + 0.4, 0.1);
+    // divar boyu kağız bayraqcıqlar
+    swag(4.06, 0.16, 0.3, (x, y, z, i) => { const f = put(CN(0.12, 0.2, 3), PARTY[i % PARTY.length], x + 0.004, y - 0.1, z, false); f.rotation.x = PI; f.scale.x = 0.06; });
+    // masada tort: iki qat, krem, şamlar
+    const y = KT.y;
+    put(CG(0.2, 0.18, 0.016, 22), '#f1ede6', KT.x, y + 0.008, KT.z);
+    put(CG(0.15, 0.15, 0.1, 22), '#f3e6d0', KT.x, y + 0.066, KT.z); put(CG(0.156, 0.156, 0.022, 22), '#e8a3a0', KT.x, y + 0.122, KT.z, false);
+    put(CG(0.095, 0.095, 0.08, 20), '#f3e6d0', KT.x, y + 0.17, KT.z); put(CG(0.1, 0.1, 0.02, 20), '#e8a3a0', KT.x, y + 0.215, KT.z, false);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; put(SG(0.016, 6, 5), '#b8402f', KT.x + Math.sin(a) * 0.125, y + 0.14, KT.z + Math.cos(a) * 0.125, false); }
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2, cx = KT.x + Math.sin(a) * 0.055, cz = KT.z + Math.cos(a) * 0.055; put(CG(0.007, 0.007, 0.07, 6), PARTY[i % 5], cx, y + 0.26, cz, false); flame(cx, y + 0.31, cz); }
+  }
+}
+
 /* ---------------- uzun ortaq masalar ---------------- */
 export const SEATS = {};
 const defOf = id => TEAM.find(t => t.id === id);
 const TABLES = [], SLOTS = [];
 // Masa çaları: ayarlarda mebel seçilibsə (təbii, tünd, ağ) hamısı o tonlarda, yoxsa qarışıq 4 variant.
-const DESK_TINT = { tebii: [null, '#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20', '#5a4030'], ag: ['#ece6da', '#e4dccb', '#f3efe6'] }[WORLD.look?.furniture] || [null, '#8f6c4c', '#e4dccb', '#b7c8bd'];
+const DESK_TINT = { tebii: [null, '#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20', '#5a4030'], ag: ['#ece6da', '#e4dccb', '#f3efe6'], qara: ['#27282a', '#1f2021', '#2f3032'] }[WORLD.look?.furniture] || [null, '#8f6c4c', '#e4dccb', '#b7c8bd'];
 function table(cx, z, n, stage) {
   const L = n * 1.5 + 0.1;
   const tg = new THREE.Group(); tg.visible = false; tg.userData.dyn = true; P.add(tg);
@@ -487,7 +659,7 @@ wall(-12, 14.15, 16.3, 0.3, 0.25);
 // qərb divarında: lövhə, ad, ekran, təqvim, saat, afişa
 export const kanbanTex = canvasTex(1024, 446, () => {});
 { const k = basicPlane(4.4, 1.92, kanbanTex); k.position.set(-19.97, 1.85, 0.9); k.rotation.y = PI / 2; P.add(k); box(P, 0.05, 2.1, 4.6, C.oak, -20.0, 1.85, 0.9, 0.01, false); }
-const SIGN = { z: 3.2, w: 4.6, size: 72, mesh: wallText(WORLD.company.toUpperCase(), -19.97, 3.55, 3.2, PI / 2, 4.6, 72, WALL === 'kerpic' ? '#f4ede2' : undefined) }; // kərpicdə açıq yazı
+const SIGN = { z: 3.2, w: 4.6, size: 72, mesh: wallText(WORLD.company.toUpperCase(), -19.97, 3.55, 3.2, PI / 2, 4.6, 72, WALL_DARK ? '#f4ede2' : undefined) }; // kərpicdə və tünd divarda açıq yazı
 export const dashTex = canvasTex(1024, 444, () => {});
 { const d = basicPlane(3.4, 1.48, dashTex); d.position.set(-19.95, 1.95, 12.2); d.rotation.y = PI / 2; P.add(d); box(P, 0.08, 1.6, 3.55, '#141514', -20.0, 1.95, 12.2, 0.01, false); }
 // Şirkət loqosu (ayarlarda yüklənibsə): divarda adın solunda (en ≤ 2.2 m, nisbət saxlanır) və ekranın yuxarı küncündə ağ kartda.
@@ -605,7 +777,9 @@ poi({ id: 'printer', x: -12, z: -0.6, rot: PI, text: 'Maketləri çap edir', ani
 poi({ id: 'board1', x: -18.8, z: 0.2, rot: -PI / 2, text: 'Lövhədə tapşırıqlara baxır', anim: 'think', status: 'think' });
 poi({ id: 'board2', x: -18.8, z: 1.8, rot: -PI / 2, text: 'Lövhəyə qeyd yapışdırır', anim: 'present', status: 'think' });
 poi({ id: 'screen1', x: -18.7, z: 12.0, rot: -PI / 2, text: 'Ekrandakı rəqəmlərə baxır', anim: 'think', status: 'think' });
-[[-19.2, -1.2, 1, true], [-10.3, -1.3, 0.8], [-19.2, 4.6, 0.8], [-4.8, 10.0, 0.9, true], [-12.6, 13.3, 0.7]].forEach(([x, z, sc, tall]) => plant(x, z, sc, !!tall));
+plants([[-19.2, -1.2, 1, true], [-4.8, 10.0, 0.9, true], [-10.3, -1.3, 0.8], [-19.2, 4.6, 0.8], [-12.6, 13.3, 0.7]],
+  [[-15.3, -1.45, 1, true], [-17.8, -1.45, 0.8], [-10.05, 0.3, 0.9, true], [-19.3, 6.4, 0.8], [-9.3, 7.5, 0.9, true], [-5.7, 13.5, 0.8], [-19.4, 13.5, 0.8]]);
+decorate();
 
 /* 1-ci mərhələnin müvəqqəti arakəsmələri: şimal divarı (z=-2) və şərqdə alçaq divar (x=-4) */
 at(PART1, 1);
@@ -670,7 +844,8 @@ poi({ id: 'win1', x: -3.5, z: -12.6, rot: PI, text: 'Pəncərədən baxır', ani
 sofa(2.0, 13.1, 0, 3.6, C.greenSoft); B(0.1, 12.6, 3.9, 13.7, 0.05);
 [[0.95, 13.1], [2.0, 13.1], [3.05, 13.1]].forEach(([x, z], i) => poi({ id: 'sofb' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Kofe ilə dincəlir', 'Qeydlərinə baxır', 'Telefonda danışır'][i], anim: i === 2 ? 'phone' : 'drink', status: 'break' }));
 poster(-19.97, 2.0, -4.4, PI / 2, 0.8, 1.12, '#33423e', 'Tətbiq 2.0', 'mobil tətbiq · 2025', '#8fc7a6');
-[[-11.2, -13.3, 1, true], [-5, -6, 0.9], [7.2, 6.5, 1, true], [-1.5, -6.5, 0.8], [6.8, -3.8, 0.8]].forEach(([x, z, sc, tall]) => plant(x, z, sc, !!tall));
+plants([[-11.2, -13.3, 1, true], [7.2, 6.5, 1, true], [-5, -6, 0.9], [-1.5, -6.5, 0.8], [6.8, -3.8, 0.8]],
+  [[-19.3, -6.2, 1, true], [7.3, 0.6, 0.9, true], [7.3, 11, 0.8], [2.6, -13.3, 0.9, true]]);
 
 // 2-ci mərhələnin müvəqqəti şərq divarı (x=8, alçaq)
 at(PART2, 2);
@@ -735,7 +910,8 @@ floorPatch(18.6, -2.4, 2.8, 7.4, tileTex, 2.2);
   poi({ id: 'pong2', x: 12.9, z: 10.2, rot: -PI / 2, text: 'Stolüstü tennis oynayır', anim: 'talk', status: 'break' });
 }
 poster(19.97, 2.0, 4.0, -PI / 2, 0.8, 1.12, '#36546b', 'Yeni il', 'onlayn mağaza · 2025', '#f2c9a0');
-[[8.8, -13.3, 1, true], [19.2, 5.2, 0.9], [8.8, 13.2, 1, true], [10, -6.5, 0.8]].forEach(([x, z, sc, tall]) => plant(x, z, sc, !!tall));
+plants([[8.8, -13.3, 1, true], [8.8, 13.2, 1, true], [19.2, 5.2, 0.9], [10, -6.5, 0.8]],
+  [[13.3, 13.4, 0.8], [8.6, -5.2, 0.9, true], [19.3, 2.2, 0.9, true]]);
 
 /* ---------------- mərhələ qruplarını birləşdir (masa/boş yer/şəxsi əşya qrupları dyn olduğu üçün toxunulmaz) ---------------- */
 for (const g of [S1, S2, S3, PART1, PART2]) mergeStatic(g);

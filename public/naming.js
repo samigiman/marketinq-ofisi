@@ -68,8 +68,22 @@ const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 export const PROVIDERS = ['claude', 'codex', 'gemini'];
 // Şəxsiləşdirmə. Ofisdə 25 iş yeri var (direktorun otağı + 4 masa × 6): standart heyətdən boş qalan yerlərə yeni işçi qoyulur.
 export const SEAT_CAPACITY = 25;
-export const WALLS = ['isti', 'ag', 'kerpic', 'beton'];
-export const FURNITURE = ['tebii', 'tund', 'ag']; // masa və stul çaları
+export const WALLS = ['isti', 'ag', 'kerpic', 'beton', 'yasil', 'goy', 'tund'];
+export const FURNITURE = ['tebii', 'tund', 'ag', 'qara']; // masa çaları
+export const CHAIRS = ['yasil', 'boz', 'goy', 'qirmizi', 'bej', 'qara']; // stul rəngi
+export const PLANTS = ['az', 'orta', 'cox']; // bitkilərin sayı
+export const ART = ['afisa', 'sade', 'yox']; // divardakı afişalar
+export const LIGHT = ['isti', 'neytral', 'soyuq']; // işığın tonu
+// Bayram bəzəyi: 'auto' tarixə görə özü seçir (15 dekabr–14 yanvar Yeni il, 10–31 mart Novruz), '' bəzəksiz.
+export const DECOR = ['', 'auto', 'yeni-il', 'novruz', 'ad-gunu'];
+export function decorFor(look, now = new Date()) {
+  const d = look?.decor || '';
+  if (d !== 'auto') return DECOR.includes(d) ? d : '';
+  const m = now.getMonth() + 1, day = now.getDate();
+  if ((m === 12 && day >= 15) || (m === 1 && day <= 14)) return 'yeni-il';
+  if (m === 3 && day >= 10) return 'novruz';
+  return '';
+}
 // İşçinin görünüşü: yalnız bu siyahılardan (3D personaj bunları tanıyır).
 export const APPEARANCE = {
   skin: ['#ffdbac', '#f1c27d', '#e0ac69', '#d9a066', '#c68642', '#8d5524'],
@@ -98,12 +112,21 @@ function checkLook(lk) {
   for (const k of Object.keys(APPEARANCE)) if (lk?.[k] !== undefined && lk[k] !== null) { if (!APPEARANCE[k].includes(lk[k])) return null; if (lk[k] !== '' || k === 'acc') out[k] = lk[k]; }
   return out;
 }
+// İşçinin öz məlumatı: şəhər, yaş, qısa tərcümeyi-hal. Rəhbər real işçisinin məlumatını yazır.
+function checkAbout(a) {
+  const out = {}; if (!a || typeof a !== 'object') return out;
+  const city = clean(a.city), bio = clean(a.bio);
+  if (city) { if (city.length > 40 || !/^[\p{L}][\p{L} .'-]*$/u.test(city)) return null; out.city = city; }
+  if (a.age !== undefined && a.age !== null && a.age !== '') { const n = +a.age; if (!Number.isInteger(n) || n < 18 || n > 75) return null; out.age = n; }
+  if (bio) { if (bio.length > 400 || !SAFE(bio)) return null; out.bio = bio; }
+  return out;
+}
 function checkTraits(t) {
   if (!Array.isArray(t)) return [];
   const u = [...new Set(t)];
   return u.length <= 3 && u.every(x => TRAITS[x]) ? u : null;
 }
-export const FLOORS = ['palid', 'qoz', 'beton', 'kafel'];
+export const FLOORS = ['palid', 'qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta'];
 export const PROFILE_FIELDS = { kind: 40, about: 800, city: 40, place: 140, story: 1200, clients: 400, brand: 400 };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const SAFE = s => !/[<>{}`]/.test(s);
@@ -131,6 +154,7 @@ export function validateSetup(input, team, depts = null) {
     if (s?.dept) { if (deptOk(s.dept)) e.dept = s.dept; else errors.push(`staff.${id}.dept`); }
     if (s?.look) { const l = checkLook(s.look); if (!l) errors.push(`staff.${id}.look`); else if (Object.keys(l).length) e.look = l; }
     if (s?.traits) { const tr = checkTraits(s.traits); if (!tr) errors.push(`staff.${id}.traits`); else if (tr.length) e.traits = tr; }
+    const ab = checkAbout(s?.about); if (ab === null) errors.push(`staff.${id}.about`); else if (Object.keys(ab).length) e.about = ab;
     if (Object.keys(e).length) out.staff[id] = e;
   }
   // yeni işçilər: boş iş yerləri qədər (x1, x2, ...), ad, cins, vəzifə, şöbə, qısa tərcümeyi-hal və bacarıqlar
@@ -155,6 +179,7 @@ export function validateSetup(input, team, depts = null) {
     if (skills.length > 120 || !SAFE(skills)) errors.push(`extra.${i}.skills`); else if (skills) e.skills = skills;
     if (x?.look) { const l = checkLook(x.look); if (!l) errors.push(`extra.${i}.look`); else if (Object.keys(l).length) e.look = l; }
     if (x?.traits) { const tr = checkTraits(x.traits); if (!tr) errors.push(`extra.${i}.traits`); else if (tr.length) e.traits = tr; }
+    { const ab = checkAbout({ city: x?.city, age: x?.age }); if (ab === null) errors.push(`extra.${i}.about`); else Object.assign(e, ab); }
     // birjadan gələn işçi: personası və əvvəlki iş yeri saxlanılır
     if (x?.from === 'birja') {
       e.from = 'birja';
@@ -182,6 +207,15 @@ export function validateSetup(input, team, depts = null) {
   if (lk.floor) { if (FLOORS.includes(lk.floor)) out.look.floor = lk.floor; else errors.push('look.floor'); }
   if (lk.logo === true) out.look.logo = true;
   if (lk.furniture) { if (FURNITURE.includes(lk.furniture)) out.look.furniture = lk.furniture; else errors.push('look.furniture'); }
+  for (const [k, list] of [['chairs', CHAIRS], ['plants', PLANTS], ['art', ART], ['light', LIGHT], ['decor', DECOR]])
+    if (lk[k]) { if (list.includes(lk[k])) out.look[k] = lk[k]; else errors.push(`look.${k}`); }
+  // Drive: şirkətin iş qovluğu (id Drive-dan gəlir, ad yalnız göstərmək üçündür); auto = hər tapşırıqda əvvəl ora baxılsın
+  const dr = input?.drive;
+  if (dr?.folderId) {
+    const name = clean(dr.folderName);
+    if (!/^[A-Za-z0-9_-]{10,80}$/.test(dr.folderId) || name.length > 120 || !SAFE(name)) errors.push('drive');
+    else out.drive = { folderId: dr.folderId, folderName: name || 'Drive qovluğu', ...(dr.auto === true ? { auto: true } : {}) };
+  }
   const p = input?.providers || {};
   out.providers = { assign: {}, models: {}, order: [] };
   for (const [id, a] of Object.entries(p.assign || {})) if (ids.has(id) && ASSIGN.includes(a) && a !== 'auto') out.providers.assign[id] = a;
@@ -228,6 +262,14 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
     if (s.dept) t.dept = s.dept;
     if (s.look) t.look = { ...t.look, ...s.look };
     if (s.traits?.length) applyTraits(PERSONAS, t.id, s.traits);
+    // Ad dəyişibsə bu artıq Rəhbərin real işçisidir: hazır hekayədəki şəhər, yaş və həyat ona aid deyil.
+    // Rəhbər yazdığını alır; yazmadığı yerdə uydurma hekayə yox, neytral məlumat qalır.
+    const p = PERSONAS[t.id], renamed = t.name !== t.__orig.name, ab = s.about || {};
+    if (p && (renamed || ab.city || ab.age || ab.bio)) {
+      if (ab.city || renamed) p.from = ab.city || WORLD.profile?.city || 'Bakı';
+      if (ab.age) p.age = ab.age;
+      if (ab.bio || renamed) p.bio = ab.bio || `${WORLD.company} komandasında ${t.role} işləyir.`;
+    }
   }
   // yeni işçilər: komandaya əlavə olunur (işə götürülməyiblər, Rəhbər istəsə götürür)
   for (const x of cfg.extra || []) {
@@ -236,7 +278,7 @@ export function applySetup(cfg, { TEAM, WORLD, PERSONAS }) {
       tasks: [`${x.role}: gündəlik iş`, 'Komanda ilə görüş', 'Həftəlik plan'], skills: (x.skills || x.role).split(/[,;]/).map(v => v.trim()).filter(Boolean).slice(0, 5),
       __orig: { name: x.name, role: x.role, gender: x.gender, dept: x.dept } });
     PERSONAS[x.id] = {
-      age: 28 + (hashStr(x.id + x.name) % 15), from: WORLD.profile?.city || 'Bakı',
+      age: x.age || 28 + (hashStr(x.id + x.name) % 15), from: x.city || WORLD.profile?.city || 'Bakı',
       bio: x.bio || `${WORLD.company} komandasına bu yaxınlarda qoşulub.`,
       view: 'İşi səliqəli və vaxtında görməyi sevir.', voice: 'sakit, konkret danışır', vibe: 'diqqətli, yardımsevər', quirk: 'qeyd dəftəri gəzdirir',
       likes: 'aydın tapşırıq, yaxşı qəhvə', ties: 'Komandada yenidir, hamı ilə tanış olmağa çalışır.', goal: 'Komandada öz yerini tutmaq.',

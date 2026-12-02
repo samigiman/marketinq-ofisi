@@ -150,6 +150,16 @@ export function applyTime(minRaw) {
   if (q !== lastSky) { lastSky = q; drawSky(); }
 }
 const _lampOn = new THREE.Color('#fff2da'), _lampOff = new THREE.Color('#a8a298');
+// İşığın tonu (ayarlar: look.light): günəş, hemisfer, dolğu və lampa rənglərini yüngülcə isti və ya soyuq tərəfə çəkir.
+// Gün/gecə açarlarının özünü dəyişir, ona görə bütün sutka boyu eyni qalır. Bir dəfə, səhnə qurulanda çağırılır.
+export function setLightTone(tone) {
+  const to = { isti: '#ffac5c', soyuq: '#8fc0ff' }[tone]; if (!to) return;
+  const c = new THREE.Color(to);
+  for (const k of KEYS) { k.sunC.lerp(c, 0.2); k.hs.lerp(c, 0.12); k.hg.lerp(c, 0.08); }
+  fill.color.lerp(c, 0.2); _lampOn.lerp(c, 0.14);
+  for (const l of lampLights) l.color.lerp(c, 0.22);
+  applyTime(daylight.min);
+}
 
 /* ---------------- pəncərədən görünən şəhər: bir paylaşılan tekstura, hər pəncərə öz hissəsini göstərir ---------------- */
 export const SKY_X0 = -24, SKY_X1 = 24, SKY_Y0 = 0.6, SKY_Y1 = 4.0;

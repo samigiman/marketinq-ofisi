@@ -218,6 +218,13 @@ Bəzi şəbəkələr cloudflared-in ilkin QUIC (UDP) protokolunu bloklayır və 
 
 Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şifrəsiz internetdən heç nə açılmır. Tunel yalnız `GET` sorğularına və Ulduzgram səhifələrinə icazə verir.
 
+### Öz işçiləriniz, ofisin dizaynı və şirkətin qovluğu
+
+- **Real işçilər.** Ayarlar → Komanda: hər işçinin adı və vəzifəsi ilə yanaşı **şəhərini, yaşını və qısa məlumatını** yazmaq olur. Adı dəyişdirdiyiniz işçi hazır hekayəni daşımır: yazmadığınız yerdə uydurma tərcümeyi-hal yox, neytral məlumat qalır (şəhər şirkətin şəhəri olur). Sonradan əlavə etdiyiniz işçilər üçün də eyni sahələr var.
+- **Ofisin dizaynı.** Ayarlar → Görünüş: hazır üslublar, divar (7 seçim), döşəmə (6), masa tonu (4), stul rəngi (6), bitkilərin sayı, divardakı afişalar, işığın tonu.
+- **Bayram bəzəyi.** Yeni il (yolka, işıqlar, hədiyyələr), Novruz (səməni, xonça) və Ad günü (şarlar, tort). «Təqvimə görə» seçsəniz, ofis 15 dekabr–14 yanvar arası Yeni ilə, 10–31 mart arası Novruza özü bəzənir.
+- **Şirkətin iş qovluğu.** Ayarlar → Şirkət → «Drive-dan qovluq seç»: Google Drive-dakı qovluqlarınızdan birini seçirsiniz. İşçilər materialı əvvəl orada axtarır, hazır sənəd və şəkillər də ora (şöbə alt-qovluqlarına) göndərilir. «Hər tapşırıqda əvvəl bu qovluğa baxılsın» seçilsə, hər iş şirkətin sənədlərinə baxmaqla başlayır (hər tapşırığa əlavə bir Drive sorğusu deməkdir). Claude abunəliyi və Claude-da qoşulmuş Google Drive lazımdır; ofis Drive-da heç nəyi dəyişmir və silmir.
+
 ### Müsahibə, istefa və qeybət
 
 - **Müsahibə.** Komanda siyahısında namizədin (ofisdəki boş vəzifə və ya birjadan gələn adam) yanında **Müsahibə** düyməsi var: işə götürməzdən əvvəl 20 suala qədər soruşmaq olur. İşə götürsəniz, müsahibə onun yadında qalır.

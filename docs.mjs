@@ -76,7 +76,34 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       p.on('error', () => finish(null)); p.on('close', () => finish(null));
     });
   }
-  async function find(task, { env, signal, timeoutMs = 4 * 60 * 1000, onStatus = () => {}, onResult = () => {} } = {}) {
+  // Drive-dakı qovluqların siyahısı (sehrbazda şirkətin iş qovluğunu seçmək üçün). Yalnız axtarış aləti.
+  async function folders({ query = '', env, signal, timeoutMs = 2 * 60 * 1000, onResult = () => {} } = {}) {
+    if (mock()) return [{ id: 'demo-qovluq-0001', name: 'Şirkət sənədləri (nümunə)' }, { id: 'demo-qovluq-0002', name: 'Marketinq materialları (nümunə)' }, { id: 'demo-qovluq-0003', name: 'Müştərilər (nümunə)' }];
+    await mkdir(cwd, { recursive: true });
+    const only = ['mcp__claude_ai_Google_Drive__search_files'];
+    const deny = await discoverDeny(env, only);
+    const q = String(query).replace(/["'\\\n\r]/g, ' ').trim().slice(0, 60);
+    const SYS = ['You are a folder picker step inside an office tool. List folders from the user\'s Google Drive so they can choose one.',
+      `Use search_files with mimeType = 'application/vnd.google-apps.folder', not trashed${q ? `, and title containing "${q}"` : ', most recently modified first'}. Always pass pageSize 20 and excludeContentSnippets true (larger pages overflow). One search, a second only if the first failed. Never open, create or change anything.`,
+      'Output ONLY a JSON array, at most 20 items: [{"id":"<file id>","name":"<folder title>"}]. No other text. If none found, output [].'].join('\n');
+    const args = ['-p', q ? `Folders matching: ${q}` : 'List my folders.', '--output-format', 'stream-json', '--verbose', '--tools', '', '--permission-mode', 'dontAsk', '--allowedTools', only.join(','),
+      ...(deny.length ? ['--disallowedTools', deny.join(',')] : []), '--settings', JSON.stringify({ disableAllHooks: true }), '--disable-slash-commands', '--no-session-persistence', '--max-turns', '5', '--model', model, '--system-prompt', SYS];
+    const text = await new Promise((resolve, reject) => {
+      const p = track(spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
+      let buf = '', final = null, err = '';
+      const timer = setTimeout(() => stopProc(p), timeoutMs);
+      const stop = () => stopProc(p); signal?.addEventListener('abort', stop, { once: true });
+      p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); try { const ev = JSON.parse(line); if (ev.type === 'result') final = ev; } catch { /* natamam sətir */ } } });
+      p.stderr.on('data', d => (err += d));
+      p.on('error', e => { clearTimeout(timer); reject(e); });
+      p.on('close', () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); if (final) onResult(final);
+        if (!final || final.is_error) return reject(new Error(final?.result || err.trim().split('\n').pop() || 'Drive cavab vermədi')); resolve(String(final.result || '')); });
+    });
+    let arr = []; try { arr = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)); } catch { /* siyahı oxunmadı */ }
+    return (Array.isArray(arr) ? arr : []).filter(f => f && /^[A-Za-z0-9_-]{10,80}$/.test(f.id || '') && typeof f.name === 'string' && f.name.trim())
+      .slice(0, 30).map(f => ({ id: f.id, name: f.name.replace(/[<>{}`]/g, '').trim().slice(0, 120) }));
+  }
+  async function find(task, { env, signal, timeoutMs = 4 * 60 * 1000, onStatus = () => {}, onResult = () => {}, folderId = null } = {}) {
     if (mock()) return `**Nümunə material (demo)**\n- Brend təqdimatı (Drive): rənglər, ton, loqo qaydaları.\n- Instagram şablonları (Canva): 3 post şablonu.`;
     await mkdir(cwd, { recursive: true });
     const deny = await discoverDeny(env);
@@ -84,7 +111,7 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       '--tools', '', '--permission-mode', 'dontAsk', '--allowedTools', READ_TOOLS.join(','),
       ...(deny.length ? ['--disallowedTools', deny.join(',')] : []),
       '--settings', JSON.stringify({ disableAllHooks: true }), '--disable-slash-commands', '--no-session-persistence',
-      '--max-turns', '14', '--model', model, '--system-prompt', SYSTEM];
+      '--max-turns', '14', '--model', model, '--system-prompt', folderId ? `${SYSTEM}\nThe company keeps its work in one Google Drive folder with id ${folderId}. Search inside it first (search_files with '${folderId}' in parents, and its subfolders) and prefer what is there; look elsewhere only if it has nothing relevant.` : SYSTEM];
     return new Promise((resolve, reject) => {
       const p = track(spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
       let buf = '', final = null, err = '';
@@ -113,7 +140,7 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
 
   // Nəticəni Drive-a yeni fayl kimi göndərmək. Yalnız iki alət: qovluq axtarmaq və yeni fayl/qovluq yaratmaq.
   // Mövcud faylı dəyişmək, silmək, köçürmək, paylaşmaq alətləri gizlədilir və icazə siyahısında yoxdur.
-  async function publish({ title, content, kind = 'doc', folder, sub, file, env, signal, timeoutMs = 3 * 60 * 1000, onResult = () => {} }) {
+  async function publish({ title, content, kind = 'doc', folder, folderId = null, sub, file, env, signal, timeoutMs = 3 * 60 * 1000, onResult = () => {} }) {
     if (mock()) return { link: null, demo: true, text: 'Demo rejim: Drive-a heç nə göndərilmədi.' };
     await mkdir(cwd, { recursive: true });
     const deny = await discoverDeny(env, WRITE_TOOLS);
@@ -123,7 +150,9 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
     folder = SAFE_NAME(folder); sub = SAFE_NAME(sub);
     const SYS = [
       'You are a file export step inside an office tool. Create exactly ONE new file in the user\'s Google Drive and report its link.',
-      `1) Find a folder whose title is exactly "${folder}" owned by me and not trashed (search_files with mimeType = 'application/vnd.google-apps.folder'). If none exists, create it with create_file (title "${folder}", contentMimeType 'application/vnd.google-apps.folder').`,
+      folderId
+        ? `1) The destination is the existing Google Drive folder with id ${folderId}. Use it as the folder below; do not search for or create a top-level folder.`
+        : `1) Find a folder whose title is exactly "${folder}" owned by me and not trashed (search_files with mimeType = 'application/vnd.google-apps.folder'). If none exists, create it with create_file (title "${folder}", contentMimeType 'application/vnd.google-apps.folder').`,
       ...(sub ? [`1b) Inside that folder find a folder titled exactly "${sub}" (search_files, parent = that folder id). If none exists, create it with create_file (title "${sub}", parentId = the first folder id, contentMimeType 'application/vnd.google-apps.folder'). Use this subfolder as the parent below.`] : []),
       file
         ? `2) Create the file with create_file: title from the user message, parentId = that folder id, base64Content = exactly this file reference string: sha256:${file.sha256}:${file.path} , contentMimeType '${mime}', disableConversionToGoogleType true. Never type base64 yourself.`
@@ -161,5 +190,5 @@ export function createDocs({ root, model = 'sonnet', mock = () => false }) {
       });
     });
   }
-  return { find, publish, tools: READ_TOOLS };
+  return { find, folders, publish, tools: READ_TOOLS };
 }
