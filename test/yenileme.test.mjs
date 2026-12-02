@@ -154,3 +154,10 @@ test('arxa planda ofis: launch.mjs başladır, /api/quit söndürür; terminalda
     await assert.rejects(fetch(base + '/api/health', { signal: AbortSignal.timeout(1500) }));
   } finally { await fetch(base + '/api/quit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {}); await new Promise(r => setTimeout(r, 500)); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('repoda node_modules izlənmir (nə qovluq, nə keçid): yeniləmə istifadəçinin kitabxanalarını əvəz etməsin', () => {
+  let tracked = ''; try { tracked = execFileSync('git', ['ls-files', '--', 'node_modules'], { cwd: ROOT }).toString().trim(); } catch { return; /* git deyil */ }
+  assert.equal(tracked, '');
+  const ignored = execFileSync('git', ['check-ignore', 'node_modules'], { cwd: ROOT }).toString().trim();
+  assert.equal(ignored, 'node_modules', 'keçid faylı da nəzərə alınmamalıdır');
+});
