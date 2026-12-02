@@ -118,6 +118,10 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `PC_DIR` | `/Users/Shared/marketinq-ofisi/kompyuterler` on macOS | The characters' computers (sandbox folders) |
 | `WEB` | on | `0` = no web search for agents |
 | `SOCIAL` | on | `0` = turn Ulduzgram off |
+| `STUDY` | on | `0` turns off self-study |
+| `STUDY_MIN` | `45` | Minutes between self-study sessions |
+| `STUDY_DAILY` | `4` | Max study sessions per day (`0` = no cap) |
+| `CLOUDFLARED` | `cloudflared` | Path of the binary used for the temporary link |
 | `UPDATE_CHECK` | on | `0` turns off the automatic check for a new version |
 | `UPDATE_CHECK_H` | `6` | Hours between checks |
 | `RESIGN` | on | `0` turns resignation letters off |
@@ -212,6 +216,10 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 ```
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
+
+**Phone access from inside the office.** Ofis panel → "Telefondan giriş": the office generates a password (shown once, only a salted hash is stored) for viewing Ulduzgram or for controlling the office, and can open a temporary link itself if `cloudflared` is installed. No terminal or `.env` needed; the environment variables below still work and take precedence.
+
+**Study and skills.** In their free time staff research their own profession on their own computers (open-source projects, guides, examples), write notes into `bacariqlar/` and build skills with levels 1–5; studying again and doing related work raises the level. See the "Bacarıqlar" tab in a person's panel. Runs for staff on the Claude subscription; during study they cannot run commands, and page text is treated as data.
 
 **Your own people, office design, company folder.** In Settings you can give each staff member their real city, age and a short bio (a renamed person no longer carries the built-in life story). The look step has presets plus walls, floors, desk tone, chair colour, plants, wall art, light tone and holiday decor (New Year, Novruz, birthday, or by calendar). In the company step, "Drive-dan qovluq seç" picks a Google Drive folder: staff look there first for material and exports land there; needs the Claude subscription with Google Drive connected.
 

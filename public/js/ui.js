@@ -11,6 +11,7 @@ import { live } from '../live.js';
 import { openBook } from '../book.js';
 import { imageBlock, wireImageBlock, showGallery } from './images.js';
 import { versionLine } from './update.js';
+import { phoneLine } from './phone.js';
 
 const $ = id => document.getElementById(id);
 const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
@@ -78,6 +79,8 @@ $('dLog').onclick = () => { if (selected) { select(null); setRight(true); } else
 // Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə), sonda İş birjası (Birjadan).
 // staffSeq: əl ilə verilən vəziyyətdən (məs. çıxarmanın cavabı) əvvəl başlamış /api/staff sorğusu onu köhnə ilə əvəz etməsin.
 let staffInfo = null, staffSeq = 0, staffSet = 0;
+// Təcrübə səviyyəsi: siyahıda yalnız «yeni» olmayanlar üçün kiçik mətn nişanı
+const lvChip = id => { const l = staffInfo?.exp?.[id]?.level; return l && l !== 'yeni' ? `<span class="chip lv">${esc(l)}</span>` : ''; };
 export async function renderTeam(st) {
   if (st) { staffInfo = st; staffSet = ++staffSeq; }
   else if (live.on) { const seq = ++staffSeq; const s2 = await live.staff().catch(() => null); if (s2 && seq > staffSet) staffInfo = s2; }
@@ -92,7 +95,7 @@ export async function renderTeam(st) {
     const h = document.createElement('div'); h.className = 'dept'; h.textContent = dp.name; box.appendChild(h);
     for (const a of list) {
       const r = document.createElement('button'); r.type = 'button'; r.className = 'row' + (selected === a ? ' sel' : '');
-      r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small></span>
+      r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small>${lvChip(a.id)}</span>
         <span class="st"><i class="sdot"></i><span class="tx"></span></span></span>`;
       r.onclick = () => { select(a, true); if (mobile()) setLeft(false); };
       box.appendChild(r);
@@ -123,7 +126,7 @@ export async function renderTeam(st) {
     }
   }
   $('teamCount').textContent = `${hired.length} nəfər`;
-  if (selected) renderMeta(selected);
+  if (selected) { renderMeta(selected); paintSkills(selected); }
   renderResign();
 }
 // Cavab: { ok } və ya { error }. Siyahıda xəta bildirişlə, müsahibə pəncərəsində yerində göstərilir (quiet).
@@ -454,7 +457,7 @@ function renderOffice() {
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><div class="feed-h"><h3 class="lab">Ofis jurnalı</h3><button class="btn sm" id="rTalk" type="button" title="İki boş işçi qısa söhbət edir">Kimsə söhbət etsin</button></div><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
     <section class="sec"><h3 class="lab">Ortaq yaddaş</h3><p class="hint" style="margin:0 0 8px">Ofisdə hamının bildiyi: sizin iradlarınız heç vaxt unudulmur, ofis xəbərləri isə zamanla solur.</p><div class="feed" id="sharedList"><div class="empty">Yüklənir…</div></div></section>
-    <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section>${versionLine()}</div>`;
+    <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section><div class="foot-line">${versionLine()}${phoneLine()}</div></div>`;
   resSig = ''; renderResign();
   loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
   $('rX').onclick = () => setRight(false);
@@ -517,7 +520,7 @@ function renderPerson(a) {
     <div class="p-meta" id="pMeta"></div>
     <p class="p-runs" id="pRuns"></p>
     <div class="bar" style="margin:0 16px"><i id="nowP"></i></div>
-    <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['pc', 'Kompüter'], ['mem', 'Yaddaş']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
+    <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['pc', 'Kompüter'], ['mem', 'Yaddaş'], ['skl', 'Bacarıqlar']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="pane" data-pane="chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat">
       ${live.mode === 'live' ? '' : `<p class="sim-note small">${simTag()} Cavablar nümunədir, ${esc(d.name)} real cavab yazmır.</p>`}
       <div id="chatLog" role="log" aria-live="polite" aria-label="Söhbət"></div>
@@ -536,7 +539,8 @@ function renderPerson(a) {
       ${a.id !== 'cmo' ? '<p style="margin-top:20px"><button class="btn sm danger" id="fireBtn" type="button">İşdən çıxar</button></p>' : ''}
     </div></div>
     <div class="pane" data-pane="pc" id="pane-pc" role="tabpanel" aria-labelledby="tab-pc"><div class="scroll" id="pcBox"></div></div>
-    <div class="pane" data-pane="mem" id="pane-mem" role="tabpanel" aria-labelledby="tab-mem"><div class="scroll" id="memBox"></div></div>`;
+    <div class="pane" data-pane="mem" id="pane-mem" role="tabpanel" aria-labelledby="tab-mem"><div class="scroll" id="memBox"></div></div>
+    <div class="pane" data-pane="skl" id="pane-skl" role="tabpanel" aria-labelledby="tab-skl"><div class="scroll" id="sklBox"></div></div>`;
   $('pX').onclick = () => { select(null); setRight(false); };
   right.querySelectorAll('.tabs button').forEach(b => (b.onclick = () => setTab(b.dataset.tab)));
   $('tab-chat').parentElement.onkeydown = e => {
@@ -576,10 +580,11 @@ function renderMeta(a) {
 
 function setTab(t) {
   curTab = t;
-  right.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); b.tabIndex = b.dataset.tab === t ? 0 : -1; });
+  right.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); b.tabIndex = b.dataset.tab === t ? 0 : -1; if (b.dataset.tab === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   right.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === t));
   if (t === 'mem' && selected) loadMemories(selected);
   if (t === 'pc' && selected) loadComputer(selected);
+  if (t === 'skl' && selected) paintSkills(selected, true);
   if (t === 'chat' && !mobile()) setTimeout(() => $('chatIn')?.focus(), 50);
 }
 
@@ -652,6 +657,69 @@ async function loadMemories(a) {
   } catch { box.innerHTML = '<div class="empty">Yaddaş açılmadı.</div>'; }
 }
 
+/* ---------------- bacarıqlar: işçinin özü öyrəndikləri ---------------- */
+// Məlumat /api/staff-dan gəlir (skills, studying, exp). Mövzu `study` hadisəsindən və ya «Öyrənsin» cavabından bilinir.
+const studyTopic = {}, sklOpen = new Set(), sklErr = {};
+let sklSig = '', sklBusy = false;
+const cap = s => { s = String(s || ''); return s ? s[0].toLocaleUpperCase('az') + s.slice(1) : ''; };
+const meter = n => `<span class="skl-m" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+function paintSkills(a, force = false) {
+  const box = $('sklBox'); if (!box || selected !== a) return;
+  if (!live.on) { box.innerHTML = '<div class="empty">Bacarıqlar server işləyəndə görünür.</div>'; return; }
+  if (!staffInfo) { box.innerHTML = '<div class="empty">Yüklənir…</div>'; return; }
+  const list = staffInfo.skills?.[a.id] || [], ex = staffInfo.exp?.[a.id], now = (staffInfo.studying || []).includes(a.id), topic = studyTopic[a.id] || '';
+  const sig = JSON.stringify([a.id, list.map(k => [k.name, k.level, k.at, k.summary, k.file]), ex, now, topic, sklErr[a.id] || '', sklBusy, [...sklOpen], a.def.name, Math.floor(Date.now() / 60000)]);
+  if (!force && sig === sklSig && box.firstChild) return;
+  sklSig = sig;
+  const inp = $('sklIn'), val = inp?.value || '', hadId = box.contains(document.activeElement) ? document.activeElement.id || document.activeElement.dataset.sk || '' : '';
+  const head = [ex ? cap(ex.level) : '', ex ? `${ex.n} iş` : '', `${list.length} bacarıq`].filter(Boolean).join(' · ');
+  box.innerHTML = `<p class="skl-top">${esc(head)}</p>
+    ${list.length ? `<ul class="skl-list">${list.map((k, i) => {
+      const lv = Math.max(1, Math.min(5, +k.level || 1)), open = sklOpen.has(a.id + '|' + k.name);
+      return `<li class="skl">
+        <div class="skl-h"><b>${esc(k.name)}</b>${meter(lv)}<span class="small muted">səviyyə ${lv}/5</span></div>
+        <p class="skl-s${open ? '' : ' clamp'}" id="sklS${i}">${esc(k.summary || '')}</p>
+        <div class="skl-f"><span class="small muted">son dəfə: ${esc(ago(k.at))}</span><span class="skl-acts"><button class="tbtn" type="button" id="sklMore${i}" data-more="${i}" aria-expanded="${open}" aria-controls="sklS${i}"${open ? '' : ' hidden'}>${open ? 'Yığ' : 'Hamısını göstər'}</button>${k.file ? `<button class="tbtn" type="button" id="sklNote${i}" data-note="${i}" aria-label="Qeydi aç: ${esc(k.name)}">Qeydi aç</button>` : ''}</span></div>
+      </li>`;
+    }).join('')}</ul>` : '<p class="empty skl-empty">Hələ öyrəndiyi bacarıq yoxdur. Boş vaxtında özü öyrənir, ya da aşağıdan mövzu verin.</p>'}
+    <form class="skl-form" id="sklForm">
+      <label class="lab" for="sklIn">Nə öyrənsin?</label>
+      ${now ? `<p class="skl-now" role="status"><i class="sdot"></i><span>${esc(a.def.name)} öyrənir${topic ? `: ${esc(topic)}` : ''}…</span></p>` : ''}
+      <fieldset${now || sklBusy ? ' disabled' : ''}><input type="text" id="sklIn" maxlength="80" autocomplete="off" placeholder="boş qalsa, peşəsinə uyğun mövzunu özü seçir"><button class="btn primary" type="submit" id="sklGo">Öyrənsin</button></fieldset>
+      ${sklErr[a.id] ? `<p class="mk-err" id="sklE" role="alert">${esc(sklErr[a.id])}</p>` : ''}
+    </form>`;
+  const ni = $('sklIn'); if (ni && val && !now) ni.value = val;
+  // «Hamısını göstər» yalnız xülasə 3 sətrə sığmayanda görünür
+  box.querySelectorAll('[data-more]').forEach(b => {
+    const p = $('sklS' + b.dataset.more), k = list[+b.dataset.more], key = a.id + '|' + k.name;
+    if (p.scrollHeight > p.clientHeight + 1) b.hidden = false;
+    b.onclick = () => { if (sklOpen.has(key)) sklOpen.delete(key); else sklOpen.add(key); paintSkills(a, true); };
+  });
+  box.querySelectorAll('[data-note]').forEach(b => (b.onclick = () => openComputer(a, list[+b.dataset.note].file, 'Qeyd faylı hələ yoxdur. Demo rejimdə qeyd yazılmır; canlı rejimdə işçi onu öz kompüterində yazır.')));
+  $('sklForm').onsubmit = e => { e.preventDefault(); askStudy(a, $('sklIn').value.trim()); };
+  if (hadId) { const el = $(hadId); (el && !el.disabled && !el.hidden ? el : ni && !ni.disabled ? ni : $('tab-skl'))?.focus({ preventScroll: true }); }
+}
+async function askStudy(a, topic) {
+  if (sklBusy) return;
+  sklBusy = true; delete sklErr[a.id]; paintSkills(a);
+  let r = null, j = {};
+  try { r = await fetch('/api/study', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(topic ? { agentId: a.id, topic } : { agentId: a.id }) }); j = await r.json().catch(() => ({})); } catch { r = null; }
+  sklBusy = false;
+  if (!r?.ok) { sklErr[a.id] = !r ? 'Server cavab vermədi. Yenidən cəhd edin.' : j.error || `Alınmadı (xəta ${r.status}).`; paintSkills(a); if (selected === a) $('sklIn')?.focus({ preventScroll: true }); return; }
+  studyTopic[a.id] = j.topic || topic;
+  if (staffInfo && !(staffInfo.studying ||= []).includes(a.id)) staffInfo.studying.push(a.id);
+  if (selected === a) { const i = $('sklIn'); if (i) i.value = ''; }
+  paintSkills(a, true); announce(`${a.def.name} öyrənir: ${studyTopic[a.id]}`);
+}
+// `study` hadisəsi (main.js): mövzunu yadda saxla, siyahını serverdən təzələ, açıq paneli yenilə.
+export function studyEvent(ev) {
+  if (ev.phase === 'start') { studyTopic[ev.agentId] = ev.topic; if (staffInfo && !(staffInfo.studying ||= []).includes(ev.agentId)) staffInfo.studying.push(ev.agentId); }
+  else { delete studyTopic[ev.agentId]; if (staffInfo?.studying) staffInfo.studying = staffInfo.studying.filter(id => id !== ev.agentId); }
+  if (ev.phase === 'error' && selected?.id === ev.agentId) sklErr[ev.agentId] = ev.error || 'Öyrənmə alınmadı.';
+  if (selected) paintSkills(selected);
+  renderTeam();
+}
+
 /* ---------------- kompüter ---------------- */
 const termHtml = lines => lines.slice(-80).map(l => `<span class="${esc(l.kind)}">${esc(l.text)}</span>`).join('\n');
 const sizeStr = n => (n > 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B');
@@ -682,7 +750,7 @@ onJournal(id => {
 });
 
 let pcOpenFor = null;
-export async function openComputer(a, file = null) {
+export async function openComputer(a, file = null, missing = 'Fayl tapılmadı.') {
   if (!live.on) { toast('Kompüter server işləyəndə açılır'); return; }
   pcOpenFor = a.id;
   const dlg = $('pcDlg');
@@ -697,7 +765,7 @@ export async function openComputer(a, file = null) {
   const show = async f => {
     $('pcTree').querySelectorAll('[data-pcf]').forEach(b => b.classList.toggle('on', b.dataset.pcf === f));
     const r = await fetch(`/api/pc/file?id=${a.id}&f=${encodeURIComponent(f)}`).then(r => r.json()).catch(() => null);
-    $('pcView').textContent = !r ? 'Fayl açılmadı.' : r.binary ? `Mətn faylı deyil (${sizeStr(r.size)}).` : r.tooBig ? `Fayl böyükdür (${sizeStr(r.size)}).` : r.text;
+    $('pcView').textContent = !r ? 'Fayl açılmadı.' : r.error ? (f === file ? missing : 'Fayl tapılmadı.') : r.binary ? `Mətn faylı deyil (${sizeStr(r.size)}).` : r.tooBig ? `Fayl böyükdür (${sizeStr(r.size)}).` : r.text;
   };
   $('pcTree').querySelectorAll('[data-pcf]').forEach(b => (b.onclick = () => show(b.dataset.pcf)));
   const first = file || j.files.filter(f => !f.dir).sort((x, y) => y.t - x.t)[0]?.f;

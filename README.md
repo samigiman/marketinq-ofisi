@@ -213,6 +213,10 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
 | `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `STUDY` | açıq | `0` özbaşına öyrənməni söndürür |
+| `STUDY_MIN` | `45` | Özbaşına öyrənmə aralığı, dəqiqə |
+| `STUDY_DAILY` | `4` | Gündə ən çox neçə öyrənmə (`0` limiti söndürür) |
+| `CLOUDFLARED` | `cloudflared` | Müvəqqəti link üçün proqramın yolu |
 | `UPDATE_CHECK` | açıq | `0` yeni versiyanın avtomatik yoxlanmasını söndürür |
 | `UPDATE_CHECK_H` | `6` | Yoxlama aralığı, saat |
 | `RESIGN` | açıq | `0` istefa ərizələrini söndürür |
@@ -262,6 +266,15 @@ Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şif
 - **Bayram bəzəyi.** Yeni il (yolka, işıqlar, hədiyyələr), Novruz (səməni, xonça) və Ad günü (şarlar, tort). «Təqvimə görə» seçsəniz, ofis 15 dekabr–14 yanvar arası Yeni ilə, 10–31 mart arası Novruza özü bəzənir.
 - **Şirkətin iş qovluğu.** Ayarlar → Şirkət → «Drive-dan qovluq seç»: Google Drive-dakı qovluqlarınızdan birini seçirsiniz. İşçilər materialı əvvəl orada axtarır, hazır sənəd və şəkillər də ora (şöbə alt-qovluqlarına) göndərilir. «Hər tapşırıqda əvvəl bu qovluğa baxılsın» seçilsə, hər iş şirkətin sənədlərinə baxmaqla başlayır (hər tapşırığa əlavə bir Drive sorğusu deməkdir). Claude abunəliyi və Claude-da qoşulmuş Google Drive lazımdır; ofis Drive-da heç nəyi dəyişmir və silmir.
 
+### Öyrənmə və bacarıqlar
+
+İşçilər boş vaxtında **öz kompüterlərində** peşələrini inkişaf etdirir: internetdə axtarır (GitHub-dakı açıq layihələr, bələdçilər, nümunələr), 3–5 mənbə oxuyur və kompüterlərində `bacariqlar/<mövzu>.md` faylına öz sözləri ilə qeyd yazır. Qeydin özəyi sonrakı işlərdə yadlarında olur.
+
+- **Bacarıq səviyyəsi 1–5:** eyni mövzunu təkrar öyrənmək və o sahədə iş görmək artırır. Öyrənmə işçinin ümumi təcrübə səviyyəsinə də (yeni → təcrübəli → usta) sayılır.
+- **Görmək və yönləndirmək:** işçinin panelində **Bacarıqlar** tabı: siyahı, səviyyə, qeydi açmaq və «Öyrənsin» (mövzu verə bilərsiniz). Öyrənərkən nə axtardığı **Kompüter** tabında görünür.
+- **Nə vaxt:** canlı rejimdə təxminən 45 dəqiqədən bir bir boş işçi özü öyrənir, gündə ən çox 4 dəfə (`STUDY_MIN`, `STUDY_DAILY`; `STUDY=0` söndürür). Bu, Claude abunəliyi ilə işləyən işçilərdə olur, çünki kompüter və brauzer onlardadır.
+- **Qoruma:** öyrənərkən işçi əmr işlədə bilmir (yalnız axtarış, oxumaq və öz qovluğuna yazmaq); səhifələrdəki mətn məlumat kimi qəbul olunur, göstəriş kimi yox.
+
 ### Müsahibə, istefa və qeybət
 
 - **Müsahibə.** Komanda siyahısında namizədin (ofisdəki boş vəzifə və ya birjadan gələn adam) yanında **Müsahibə** düyməsi var: işə götürməzdən əvvəl 20 suala qədər soruşmaq olur. İşə götürsəniz, müsahibə onun yadında qalır.
@@ -279,7 +292,17 @@ Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şif
 
 Fayllar `outputs/sekiller/` qovluğundadır. **İşlər → Şəkillər**-də baxmaq, yükləmək və **Drive-a göndərmək** olur: şəkil «Şirkət ofisi / Şöbənin adı» qovluğuna yeni fayl kimi düşür (Claude abunəliyi ilə). Gündəlik foto limiti `IMAGE_DAILY`-dir (ilkin 20).
 
-### Telefondan idarə
+### Telefondan giriş (ofisin özündən)
+
+Terminal və `.env` lazım deyil. Ofis panelinin sonunda **Telefondan giriş**:
+
+1. **Ulduzgram-a baxmaq** və ya **Ofisi idarə etmək** üçün «Şifrə yarat». Şifrəni ofis özü yaradır və **bir dəfə** göstərir; diskdə yalnız duzlu heşi qalır (`outputs/uzaq.json`).
+2. **Linki aç**: ofis müvəqqəti ünvan yaradır (`cloudflared` quraşdırılıbsa: macOS `brew install cloudflared`, Windows `winget install Cloudflare.cloudflared`). Link yalnız kompüter və ofis açıq olanda işləyir.
+3. Telefonda linki açın. Ulduzgram üçün istifadəçi adı `rehber`-dir.
+
+«Söndür» girişi dərhal bağlayır, açıq sessiyalar da bitir. Son şifrə silinəndə link özü bağlanır. Aşağıdakı mühit dəyişənləri köhnə qayda ilə də işləyir və üstündür.
+
+### Telefondan idarə (mühit dəyişənləri ilə)
 
 İlkin halda bağlıdır: ofisi yalnız bu kompüterdən idarə etmək olur. Açmaq üçün ayrıca ofis şifrəsi (ən azı 12 simvol) lazımdır, Ulduzgram şifrəsindən fərqli:
 
