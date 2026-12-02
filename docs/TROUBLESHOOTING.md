@@ -196,3 +196,12 @@ node --test --experimental-test-coverage test/*.test.mjs
 - **Mühit dəyişənləri.** Testlər cari mühiti miras alır. Shell-də `COST_DAILY_USD`, `SOCIAL_PASSWORD`, `QUEUE_MAX` kimi dəyişənlər qalıbsa, testlər fərqli davrana bilər: `env -u COST_DAILY_USD -u SOCIAL_PASSWORD npm test` və ya təmiz terminal yoxlayın.
 - **Yarımçıq proseslər.** Əvvəlki test işi dayandırılıbsa `ps aux | grep server.mjs` ilə qalıq prosesləri tapıb bağlayın.
 - Hələ də düşürsə, tam çıxışı və `node -v` nəticəsini issue-ya əlavə edin.
+
+## Abunəliyi qoşdum, amma ofis «Demo» göstərir
+
+Yuxarı soldakı «Demo» nişanının üstünə gəlin: hər abunəlik üçün səbəb yazılır.
+
+- **«bu kompüterdə tapılmadı»:** proqram (claude, codex, gemini) ofisin gördüyü yolda deyil. Ayarlar → Abunəlik → «Quraşdır». Ofisi proqram ikonu ilə açırsınızsa və proqramı sonradan qurmusunuzsa, `npm run install-app` əmrini yenidən işlədin (ikon yolu yenidən yadda saxlayır).
+- **«tapıldı, amma giriş edilməyib»:** Ayarlar → Abunəlik → «Daxil ol». Girişi öz terminalınızda etmisinizsə, ofis bir dəqiqə ərzində özü canlı rejimə keçir.
+- **Windows:** köhnə versiyalarda npm ilə qurulan proqramlar tapılmırdı. Ofisi yeniləyin (`git pull`, sonra `npm ci`).
+- **`npm run demo` ilə başlatmısınız:** bu əmr həmişə demo rejimdir. `npm start` və ya `npm run app` işlədin.

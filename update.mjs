@@ -1,7 +1,7 @@
 // Yeniləmə: ofis git ilə yüklənibsə, yeni versiyanı yoxlayır və bir düymə ilə endirir.
 // Yalnız irəli (fast-forward) yeniləmə: yerli dəyişiklik varsa və ya budaq fərqlənibsə toxunmur və səbəbini deyir.
 // İstifadəçinin məlumatı (outputs/, yaddas/) git-də deyil, yeniləmə onlara dəymir.
-import { execFile } from 'node:child_process';
+import { execFile } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 

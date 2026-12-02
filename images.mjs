@@ -3,7 +3,7 @@
 //      sehrbazdan gəlir; sehrbazdakı açar outputs/sekil-acar.json-da (0600) saxlanır, brauzerə və agentlərə heç vaxt verilmir.
 //   2) ChatGPT abunəliyi: Codex CLI-nin daxili şəkil aləti (açar lazım deyil).
 //   3) Heç biri yoxdursa şəkil yaradılmır; vektor dizayn (SVG) ayrıca yoldur və model mətn kimi yazır.
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { readFile, writeFile, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';

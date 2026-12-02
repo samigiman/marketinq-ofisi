@@ -3,7 +3,7 @@
 // Giriş: Claude və Codex brauzeri özləri açır (OAuth); çıxışdakı ilk https linki də sehrbaza verilir ki,
 // brauzer açılmasa istifadəçi linki özü açsın. Gemini-nin girişi yalnız terminalda olur: macOS-da Terminal pəncərəsi açılır.
 // Server heç bir şifrə və ya token görmür: giriş tamamilə CLI ilə xidmət arasında gedir.
-import { spawn } from 'node:child_process';
+import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
 import { INFO } from './providers.mjs';
 
