@@ -30,7 +30,7 @@ async function renderFeed() {
   const posts = await get('/api/social/feed');
   $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article class="post panel">
     <div class="hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}</small></div></div>
-    ${photo(p.photo, p.id)}
+    ${p.img ? `<img class="ph" src="/api/social/photo?id=${encodeURIComponent(p.id)}" width="960" height="720" loading="lazy" alt="${esc(p.name)} ofisdə çəkib">` : photo(p.photo, p.id)}
     <div class="tx">${esc(p.text)}</div>
     <div class="meta">${p.likes.length ? `${p.likes.length} bəyənmə: ${esc(p.likeNames.slice(0, 4).join(', '))}${p.likes.length > 4 ? '…' : ''}` : 'Hələ bəyənən yoxdur'}</div>
     ${p.comments.length ? `<div class="cm">${p.comments.slice(-4).map(c => `<div><b>${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')}</div>` : ''}

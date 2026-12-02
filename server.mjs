@@ -932,7 +932,7 @@ const cookieOf = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c =
 const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && sessions.get(sha(t)); return !!exp && exp > Date.now(); };
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
-  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/image', '/api/image/png'].includes(p);
+  '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js';
 // Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
 function sameOriginRemote(req) {
@@ -1408,6 +1408,26 @@ const server = http.createServer(async (req, res) => {
     }
     // heyət: kim işləyir, kim namizəddir; işə götür və çıxar
     if (url.pathname === '/api/staff') return json(res, 200, staffView());
+    // Ulduzgram şəkli: ofis səhifəsinin 3D səhnədən çəkdiyi kadr (JPEG)
+    if (url.pathname === '/api/social/photo') {
+      const id = String(url.searchParams.get('id') || ''), dir = path.join(OUT, 'sosial-sekil');
+      if (!/^[a-z0-9]{4,12}$/.test(id)) return json(res, 400, { error: 'Yanlış post' });
+      if (req.method === 'GET') {
+        if (!social.hasPhoto(id) || !existsSync(path.join(dir, `${id}.jpg`))) { res.writeHead(404); return res.end('Tapılmadı'); }
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' });
+        return res.end(await readFile(path.join(dir, `${id}.jpg`)));
+      }
+      if (req.method === 'POST') {
+        let buf; try { buf = await rawBody(req, 700 * 1024); } catch { return json(res, 413, { error: 'Şəkil çox böyükdür' }); }
+        if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return json(res, 415, { error: 'JPEG deyil' });
+        await mkdir(dir, { recursive: true });
+        if (!social.setPhoto(id)) return json(res, 409, { error: 'Bu posta şəkil əlavə etmək olmur' });
+        await writeFile(path.join(dir, `${id}.jpg`), buf);
+        // silinmiş postların şəkilləri qalmasın
+        const keep = social.postIds(); for (const f of await readdir(dir).catch(() => [])) if (!keep.has(f.replace(/\.jpg$/, ''))) unlink(path.join(dir, f)).catch(() => {});
+        return json(res, 200, { ok: true });
+      }
+    }
     if (url.pathname === '/api/social/feed') return json(res, 200, social.feed());
     if (url.pathname === '/api/social/chats') return json(res, 200, social.chats());
     if (url.pathname === '/api/social/chat') return json(res, 200, social.chatOf(url.searchParams.get('id')) || { messages: [] });

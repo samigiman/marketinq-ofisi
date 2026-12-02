@@ -3,6 +3,7 @@
 // arası hamar "gecə" keçidi (≈40 san, hərəkət azaldılıbsa dərhal gecə kadrı) və applyTime (kit.js) işığı, səmanı, lampaları idarə edir.
 // Xaricə açılan: window.selectNextPerson(dir) (agents.js selectNext), window.playTalk(ev) (söhbəti əl ilə oynatmaq);
 // sazlama üçün window.__setTime(dəq|null) saatı dondurur.
+import { snapAndSend } from './snap.js';
 import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
 import { screenMeshes, updateOffice } from './office.js';
 import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, tickTalk } from './agents.js';
@@ -73,7 +74,8 @@ live.init().then(async () => {
 });
 if (!bookSeen()) setTimeout(() => openBook('xos'), 900);
 // sosial şəbəkədə aktivlik: boş olan personaj bir az telefona baxır
-live.sub('social', ({ kind, agentId }) => {
+live.sub('social', ({ kind, agentId, post }) => {
+  if (kind === 'post' && post) setTimeout(() => snapAndSend(post), 1800); // telefonu çıxarıb çəkir
   const a = byId(agentId); if (!a?.hired || a.mode !== 'free') return;
   const t = { post: 'Ulduzgram-da post paylaşdı', comment: 'Ulduzgram-da şərh yazdı', like: 'Ulduzgram-a baxır', message: 'Ulduz Chat-da yazışır' }[kind];
   if (!t) return;

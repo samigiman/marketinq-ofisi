@@ -103,3 +103,23 @@ test('server (demo): dizayn hazırlanır, SVG sərt CSP ilə verilir, PNG qəbul
     try { assert.ok((await (await fetch(s2.base + '/api/images')).json()).images.some(i => i.id === done.id && i.png)); } finally { await s2.stop(); }
   } finally { await s.stop().catch(() => {}); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('Ulduzgram şəkli: yalnız JPEG, yalnız mövcud təzə posta və bir dəfə; lentdə img görünür', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-sekil-')); const s = await startServer(dir, { SOCIAL: '1', SOCIAL_TICK: '3600' });
+  try {
+    await post(s.base, '/api/staff/hire', { id: 'analyst' });
+    const p = await until(async () => (await (await fetch(s.base + '/api/social/feed')).json()).find(x => x.author === 'analyst'), 12000);
+    assert.ok(!p.img);
+    const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
+    const up = (id, b) => fetch(`${s.base}/api/social/photo?id=${id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b });
+    assert.equal((await up(p.id, PNG)).status, 415);
+    assert.equal((await up('../../x', JPG)).status, 400);
+    assert.equal((await up('yoxdur1', JPG)).status, 409);
+    assert.equal((await fetch(`${s.base}/api/social/photo?id=${p.id}`)).status, 404);
+    assert.equal((await up(p.id, JPG)).status, 200);
+    assert.equal((await up(p.id, JPG)).status, 409, 'ikinci dəfə olmaz');
+    const g = await fetch(`${s.base}/api/social/photo?id=${p.id}`);
+    assert.equal(g.headers.get('content-type'), 'image/jpeg'); assert.equal((await g.arrayBuffer()).byteLength, JPG.length);
+    assert.equal((await (await fetch(s.base + '/api/social/feed')).json()).find(x => x.id === p.id).img, true);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

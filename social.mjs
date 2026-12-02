@@ -147,6 +147,16 @@ export function createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired, moodNo
   }
   async function onWorkDone(id, task) { if (Math.random() < (TRAIT[id] ?? 0.3) * 0.6) await post(id, `bu gün "${task}" işini bitirdin`); }
 
+  // ofis səhifəsi 3D səhnədən çəkdiyi kadrı göndərir: post real şəkil alır (bir dəfə, yalnız təzə posta)
+  function setPhoto(id) {
+    const p = db.posts.find(x => x.id === id);
+    if (!p || p.img || Date.now() - p.at > 3600e3) return false;
+    p.img = true; save(); emit({ type: 'social', kind: 'photo', agentId: p.author, postId: id });
+    return true;
+  }
+  const hasPhoto = id => !!db.posts.find(x => x.id === id)?.img;
+  const postIds = () => new Set(db.posts.map(p => p.id));
+
   // oxu
   const feed = (n = 50) => db.posts.slice(0, n).map(p => ({ ...p, name: name(p.author), role: byId[p.author]?.role, comments: p.comments.map(c => ({ ...c, name: name(c.author) })), likeNames: p.likes.map(name) }));
   const chats = () => Object.values(db.chats).map(c => ({ id: c.id, title: c.title || (c.id.startsWith('dept:') ? `Şöbə: ${c.id.slice(5)}` : c.members.map(name).join(' və ')), members: c.members.map(name), last: c.messages.at(-1) ? { ...c.messages.at(-1), name: name(c.messages.at(-1).author) } : null, count: c.messages.length }))
@@ -159,5 +169,5 @@ export function createSocial({ OUT, TEAM, PERSONAS, emit, isHired, hired, moodNo
   }).sort((a, b) => b.total.minutes - a.total.minutes);
   const usage = () => ({ llmLastHour: llmCalls.filter(t => Date.now() - t < 3600e3).length, max: MAX_PER_HOUR });
 
-  return { start, stop, flush, tick, post, chat, comment, like, onHire, onFire, onWorkDone, feed, chats, chatOf, report, usage };
+  return { start, stop, flush, tick, setPhoto, hasPhoto, postIds, post, chat, comment, like, onHire, onFire, onWorkDone, feed, chats, chatOf, report, usage };
 }
