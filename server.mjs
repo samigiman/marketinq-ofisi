@@ -18,6 +18,7 @@ import { skillBlock, skillsFound } from './skills.mjs';
 import { createSocial } from './social.mjs';
 import { createDocs } from './docs.mjs';
 import { createImages, sanitizeSvg, isPng } from './images.mjs';
+import { createUpdater } from './update.mjs';
 import { createRouter } from './router.mjs';
 import { stopAll } from './proc.mjs';
 import { createCost } from './cost.mjs';
@@ -88,6 +89,10 @@ const docs = createDocs({ root: pc.root, model: process.env.DOCS_MODEL || 'sonne
 // Şirkətin Drive qovluğu (sehrbazda seçilir): axtarış əvvəl ora baxır, göndərilən fayllar ora düşür.
 const driveFolder = () => (setup?.drive?.folderId && /^[A-Za-z0-9_-]{10,80}$/.test(setup.drive.folderId) && !setup.drive.folderId.startsWith('demo-') ? setup.drive.folderId : null);
 const driveName = () => (setup?.drive?.folderId ? setup.drive.folderName : `${WORLD.company} ofisi`);
+// Yeniləmə: git ilə yüklənibsə yeni versiya yoxlanır (UPDATE_CHECK=0 avtomatik yoxlamanı söndürür; düymə ilə yoxlamaq qalır).
+const updater = createUpdater({ root: ROOT, env: () => cleanEnv() });
+const BACKGROUND = process.env.OFIS_BACKGROUND === '1';
+const SUPERVISED = process.env.OFIS_SUPERVISED === '1', UPDATE_CHECK = process.env.UPDATE_CHECK !== '0';
 // Şəkil: açarla (OpenAI, Gemini) və ya ChatGPT abunəliyi ilə (Codex). Açarlar agentin mühitinə verilmir (cleanEnv icazə siyahısıdır).
 const images = createImages({ env: () => cleanEnv(), keyFile: path.join(OUT, 'sekil-acar.json'), mock: () => claudeState.mode !== 'live', codexAvailable: () => prov.available('codex') && !offSet().has('codex') });
 const IMG_DIR = path.join(OUT, 'sekiller'), IMG_INDEX = path.join(IMG_DIR, 'sekiller.jsonl');
@@ -1707,6 +1712,29 @@ const server = http.createServer(async (req, res) => {
       const { provider, key } = await body(req);
       try { await images.setKey(provider, typeof key === 'string' ? key.trim() : ''); return json(res, 200, { images: images.view() }); } catch (e) { return json(res, e.code || 400, { error: e.message }); }
     }
+    // Yeniləmə: yeni versiyanı yoxlamaq (hər kəs görür) və endirmək (yalnız bu kompüterdən)
+    if (url.pathname === '/api/update' && req.method === 'GET') {
+      if (url.searchParams.get('fresh') === '1' && Date.now() - updater.view().checkedAt > 60000) await updater.check();
+      return json(res, 200, { ...updater.view(), supervised: SUPERVISED, auto: UPDATE_CHECK, background: BACKGROUND });
+    }
+    // Proqram ikonu ilə arxa planda işə salınan ofisi söndürmək (terminal yoxdur, Ctrl+C basmaq olmur). Yalnız bu kompüterdən.
+    if (url.pathname === '/api/quit' && req.method === 'POST') {
+      if (!BACKGROUND) return json(res, 409, { error: 'Ofis terminalda işləyir: orada Ctrl+C basın' });
+      json(res, 200, { ok: true }); setTimeout(() => shutdown('Söndürmə', 0), 300); return;
+    }
+    if (url.pathname === '/api/update' && req.method === 'POST') {
+      if ([...jobs.values()].some(j => j.status === 'running') || [...campaigns.values()].some(c => c.status === 'running') || imageList.some(e => e.status === 'running'))
+        return json(res, 409, { error: 'İndi iş gedir. Bitəndən sonra yeniləyin' });
+      try {
+        const r = await updater.apply();
+        if (r.updated) {
+          emit({ type: 'update', phase: 'done', to: r.to, restarting: SUPERVISED });
+          console.log(`Yeniləndi: ${r.from?.sha} → ${r.to?.sha}${SUPERVISED ? ', yenidən başlayır' : '. Serveri yenidən başladın'}`);
+          if (SUPERVISED) setTimeout(() => shutdown('Yeniləmə', 75), 600);
+        }
+        return json(res, 200, { ...r, restarting: r.updated && SUPERVISED });
+      } catch (e) { return json(res, e.code === 409 ? 409 : 502, { error: e.message }); }
+    }
     if (url.pathname === '/api/outputs') {
       const list = [];
       for (const sub of ['tapsiriqlar', 'kampaniyalar']) {
@@ -1746,6 +1774,11 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`   Nəticələr: ${OUT}`);
   console.log(`   Kompüterlər: ${pc.root}`);
   console.log(`   Yaddaş: ${memory.ruflo.available ? 'Ruflo (AgentDB)' : 'yalnız yerli JSONL'} → ${memory.dir}`);
+  updater.check({ fetch: false }).catch(() => {}); // cari versiya: şəbəkəsiz, yalnız yerli git
+  if (UPDATE_CHECK) {
+    const look = () => updater.check().then(u => { if (u.behind) { console.log(`   Yeni versiya var (${u.behind} dəyişiklik). Ofisdə "Yenilə" düyməsi və ya: git pull && npm ci`); emit({ type: 'update', phase: 'available', behind: u.behind }); } }).catch(() => {});
+    setTimeout(look, 15000).unref(); setInterval(look, (+process.env.UPDATE_CHECK_H || 6) * 3600e3).unref();
+  }
   // npm run app: brauzeri özü açır (ilk dəfədirsə ayarlar səhifəsi)
   if (process.env.OPEN === '1' || process.argv.includes('--open')) {
     const u = `http://localhost:${server.address().port}/${setup?.done ? '' : 'setup.html'}`;
@@ -1825,7 +1858,7 @@ if (INITIATIVE_MS) {
 
 // Söndürmə: yaddaş və heyət yazılır, uşaq proseslər (claude, ruflo) bağlanır. İkinci siqnal dərhal çıxır.
 let closing = false;
-async function shutdown(sig) {
+async function shutdown(sig, exitCode = 0) {
   if (closing) process.exit(1);
   closing = true;
   console.log(`\n${sig}: yaddaş yazılır, proseslər bağlanır…`);
@@ -1835,7 +1868,7 @@ async function shutdown(sig) {
     stopAll();
     await Promise.allSettled([memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), cost.flush(), eventWriting]);
   } catch (e) { console.error('söndürmə xətası:', e.message); }
-  process.exit(0);
+  process.exit(exitCode);
 }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => shutdown(sig));
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e?.stack || e));

@@ -113,6 +113,41 @@ npm run demo
 Testlər (Claude çağırılmır): `npm test`.
 
 
+## Proqram kimi işə salmaq (terminalsız)
+
+Bir dəfə bu əmri işlədin:
+
+```bash
+npm run install-app
+```
+
+Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovluğunda (Launchpad və Spotlight-da da görünür), **Windows**-da Başlat menyusunda və masaüstündə, **Linux**-da proqramlar menyusunda «Şirkətinizin adı ofisi» ikonu yaranır. İkona iki dəfə basanda ofis arxa planda başlayır və brauzerdə açılır; artıq işləyirsə sadəcə açılır.
+
+- **Kompüter açılanda özü başlasın:** `npm run install-app -- --login`.
+- **Söndürmək:** Ofis panelinin sonunda «Ofisi söndür» və ya `npm run stop`.
+- **Ayarlar:** arxa planda işləyən ofis mühit dəyişənlərini layihə qovluğundakı `.env` faylından oxuyur (`.env.example`-a baxın). Jurnal `outputs/server.log` faylındadır.
+- **Silmək:** `npm run install-app -- --remove`. Yalnız ikon silinir, ofisin məlumatı qalır.
+- İkon bu qovluğa işarə edir: qovluğu köçürsəniz və ya ofisin adını dəyişsəniz, əmri yenidən işlədin. Heç nə internetdən yüklənmir, admin icazəsi lazım deyil. Windows və Linux başladıcıları real cihazda hələ sınanmayıb.
+
+## Yeniləmə
+
+Yeni versiya çıxanda ofisin yuxarı sol küncündə **Yeniləmə var** görünür. Üstünə basanda nələrin dəyişdiyi yazılır, **Yenilə** düyməsi yeni kodu endirir və ofis özü yenidən başlayır (`npm start` və ya `npm run app` ilə işə salınıbsa). Ofis panelinin sonunda cari versiya və **Yeniləməni yoxla** düyməsi var.
+
+- **Nə qalır:** ayarlarınız, işçiləriniz, yaddaş, işlər və şəkillər (`outputs/` və `yaddas/` qovluqları) yeniləmədən təsirlənmir.
+- **Nə vaxt işləmir:** ofis git ilə yüklənməyibsə (zip), kodda yerli dəyişiklik varsa və ya iş gedirsə. Səbəb dialoqda yazılır, heç nə silinmir.
+- **Təhlükəsizlik:** yeniləmə yalnız yüklədiyiniz mənbədən (`git remote` ünvanı) və yalnız irəli çəkilir. Düyməni yalnız ofisin kompüterindən basmaq olur, telefondan yox. Asılılıqlar quraşdırılmasa əvvəlki versiya saxlanılır.
+- **Əl ilə:**
+
+```bash
+git pull
+```
+
+```bash
+npm ci
+```
+
+Sonra serveri dayandırıb (Ctrl+C) yenidən başladın. Avtomatik yoxlama 6 saatdan bir olur; `UPDATE_CHECK=0` onu söndürür (düymə ilə yoxlamaq qalır).
+
 ## İlk işə salma siyahısı
 
 1. **Node.js 20 və ya yuxarı.** `node -v` ilə yoxlayın.
@@ -178,6 +213,8 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `QUEUE_MAX` | `40` | İş növbəsində gözləyən ən çox çağırış |
 | `AI_PROVIDERS` | `claude,codex,gemini` | İcazə verilən abunəliklər (vergüllə). Siyahıda olmayan söndürülür |
 | `TEAM_MAX` | `4` | Komanda işində ən çox hissə (2 ilə 5 arası) |
+| `UPDATE_CHECK` | açıq | `0` yeni versiyanın avtomatik yoxlanmasını söndürür |
+| `UPDATE_CHECK_H` | `6` | Yoxlama aralığı, saat |
 | `RESIGN` | açıq | `0` istefa ərizələrini söndürür |
 | `RESIGN_AT` | `1` | Yorğunluq həddi: kiçik dəyər ərizəni tezləşdirir |
 | `RESIGN_TAU_H` | `24` | Yorğunluğun keçmə müddəti, saat |
