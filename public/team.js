@@ -115,14 +115,14 @@ export const PIPE = [
 // Agentlik: yer və qısa tarixçə.
 export const WORLD = {
   company: 'Ulduz Marketinq',
-  floor: '3-cü mərtəbə',
-  place: 'Fəvvarələr meydanının yaxınlığında, 1912-ci ildə tikilmiş binanın 3-cü mərtəbəsi',
+  floor: '1-ci mərtəbə',
+  place: 'Fəvvarələr meydanının yaxınlığında, 1912-ci ildə tikilmiş binanın alt mərtəbəsi. Mətbəx, görüş guşəsi və sakit otaqlar ikinci mərtəbədədir',
   boss: 'Rəhbər', // agentliyin qurucusu: bu oyunu oynayan istifadəçi
   // agentliyin qısa tarixçəsi: hamı bunu bilir, promptlara və kitaba girir
   story: [
     'Ulduz Marketinqi Rəhbər 2018-ci ildə açıb: əvvəl Rəşid Behbudov küçəsində iki otaq, üç nəfər, bir müştəri (kiçik restoran).',
     'İlk böyük iş 2020-ci ildə gəldi: pandemiyada restoranların çatdırılmaya keçməsi üçün kampaniya. O vaxt Elvin və Murad komandaya qoşuldu.',
-    '2023-cü ildə agentlik köçdü: indiki ofis köhnə binanın 3-cü mərtəbəsidir, hündür tavanlı, iri pəncərəli, döşəməsi cırıldayan.',
+    '2023-cü ildə agentlik köçdü. İndi köhnə binanın aşağısında hündür tavanlı, panoram pəncərəli ofis, yuxarısında açıq mətbəx, söhbət zonası və sakit otaqlar var.',
     'Komanda böyüyür. Müştərilər yerli şirkətlərdir: restoran şəbəkəsi, mebel mağazası, özəl klinika, bir mobil tətbiq, bir neçə onlayn mağaza.',
     'Ofisdə hamı bir-birini tanıyır. Cümə axşamları futbol oynayanlar var, bayramlarda mətbəxdə şəkərbura gətirən var, son tarix yaxınlaşanda hamı gec çıxır.',
   ],

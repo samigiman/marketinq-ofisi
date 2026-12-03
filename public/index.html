@@ -12,6 +12,8 @@
 <title>Ulduz Marketinq: ofis</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/ofis.css">
+<link rel="stylesheet" href="css/workspace.css">
+<link rel="stylesheet" href="css/market-career.css">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/build/three.module.js",
@@ -19,16 +21,54 @@
 } }
 </script>
 </head>
-<body>
+<body class="office-workspace">
 <div id="loading" role="status" aria-live="polite">Ofis açılır…</div>
-<main id="stage" aria-label="Ofisin 3D görünüşü: işçilər masalarında işləyir. İşçilərin siyahısı aşağıdakı Komanda düyməsindədir."></main>
-<header id="hud-l" class="panel"></header>
-<div id="hud-r" class="panel"></div>
-<button id="campChip" class="panel" type="button"></button>
+<section id="sceneFallback" class="panel" aria-labelledby="sceneFallbackTitle" hidden>
+  <h1 id="sceneFallbackTitle" tabindex="-1">3D görünüş əlçatan deyil</h1>
+  <p id="sceneFallbackHint">Kampaniyaları, tapşırıqları və KPI hesabatlarını idarəetmə panelində aça bilərsiniz.</p>
+  <a class="btn primary" id="sceneFallbackLink" href="/operations.html">İdarəetmə panelini aç</a>
+</section>
+<main id="stage" aria-label="Ofisin 3D görünüşü"></main>
+<button class="scene-edge" id="btnNavigate" type="button" aria-controls="sceneMenu" aria-expanded="false">Bina və komanda</button>
+<button class="scene-edge" id="btnManage" type="button" aria-controls="officeManage" aria-expanded="false">İdarəetmə</button>
+<div id="sceneViewTools" class="scene-tools" role="group" aria-label="Kamera alətləri" hidden></div>
+<div id="walkPad" class="walk-pad" role="group" aria-label="İstiqamət" hidden></div>
+<p id="sceneHint" class="scene-hint" hidden></p>
+<aside id="sceneMenu" aria-labelledby="sceneMenuH" hidden>
+  <div class="management-heading"><h2 id="sceneMenuH">Bina</h2><button id="sceneMenuClose" class="iconbtn" type="button" aria-label="Bağla">×</button></div>
+  <div class="management-body">
+    <nav class="floor-nav" id="floorNav" aria-label="Mərtəbələr">
+      <button type="button" data-floor="building" aria-pressed="false">Binanın çölü</button>
+      <button type="button" data-floor="office" aria-pressed="true">1-ci mərtəbə · Ofis</button>
+      <button type="button" data-floor="rest" aria-pressed="false">2-ci mərtəbə · Mətbəx və istirahət</button>
+    </nav>
+    <nav id="dock" aria-label="Ofis bölmələri"></nav>
+  </div>
+</aside>
+<aside id="officeManage" aria-labelledby="officeManageH" hidden>
+  <div class="management-heading"><h2 id="officeManageH">İdarəetmə</h2><button id="manageClose" class="iconbtn" type="button" aria-label="Bağla">×</button></div>
+  <div id="officeStatus"></div>
+  <nav class="management-nav" aria-label="İdarəetmə bölmələri">
+    <button type="button" data-manage="life" aria-pressed="true" aria-controls="lifePage">Növbə</button>
+    <button type="button" data-manage="sources" aria-pressed="false" aria-controls="sourcesPage">Mənbələr</button>
+    <button type="button" data-manage="messaging" aria-pressed="false" aria-controls="messagingPage">Kanallar</button>
+    <button type="button" data-manage="settings" aria-pressed="false" aria-controls="settingsPage">Ayarlar</button>
+  </nav>
+  <div class="management-body">
+    <section id="lifePage"></section>
+    <section id="sourcesPage" hidden></section>
+    <section id="messagingPage" hidden></section>
+    <section id="settingsPage" hidden>
+      <div id="sceneTools"></div>
+      <a class="btn workspace-link local-workspace" id="manageSettings" href="/setup.html">Ofis ayarlarını aç</a>
+      <div id="officeUpdate"></div>
+    </section>
+    <a class="btn workspace-link" id="operationsLink" href="/operations.html">İdarəetmə panelini aç</a>
+  </div>
+  <button id="campChip" type="button" hidden></button>
+</aside>
 <aside id="left" class="panel" aria-label="Komanda"></aside>
 <aside id="right" class="panel" aria-label="Panel"></aside>
-<nav id="dock" class="panel" aria-label="Bölmələr"></nav>
-<div id="near" class="panel" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/boot.js"></script>
 </body>

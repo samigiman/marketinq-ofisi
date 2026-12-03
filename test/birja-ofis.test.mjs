@@ -42,7 +42,7 @@ test('birja: A Nicatı çıxarıb göndərir, B götürür (ad toqquşması → 
   try {
     await post(A.base, '/api/setup', { done: true, company: 'Myshops' });
     assert.equal((await post(A.base, '/api/staff/hire', { id: 'seo' })).status, 200);
-    const fired = await (await post(A.base, '/api/staff/fire', { id: 'seo', market: true, reference: 'Səliqəli və vaxtında işləyir.' })).json();
+    const fired = await (await post(A.base, '/api/staff/fire', { id: 'seo', market: true, showCompany: true, reference: 'Səliqəli və vaxtında işləyir.' })).json();
     assert.equal(fired.marketResult?.ok, true, JSON.stringify(fired.marketResult));
     assert.ok(fired.market.seo && !fired.market.seo.claimed);
     assert.ok(fired.candidates.includes('seo'), 'götürülənə qədər A-da da namizəddir');
@@ -55,6 +55,7 @@ test('birja: A Nicatı çıxarıb göndərir, B götürür (ad toqquşması → 
     const c = m.candidates.find(x => x.cv.role === 'SEO Mütəxəssisi' || x.cv.name === 'Nicat');
     assert.ok(c, JSON.stringify(m.candidates.map(x => x.cv.name)));
     assert.equal(c.cv.prevCompany, 'Myshops'); assert.equal(c.cv.reference, 'Səliqəli və vaxtında işləyir.');
+    assert.ok(!c.cv.knowledge && !c.cv.persona?.view, 'model xülasəsi və persona paylaşılmır');
     // birjaya xarakter getmir, yalnız bacarıq bazası
     for (const k of ['bio', 'age', 'from', 'fear', 'quirk', 'vibe', 'voice', 'likes', 'goal']) assert.equal(c.cv.persona?.[k], undefined, `persona.${k} getməməlidir`);
     assert.equal((await get(A.base, '/api/market')).candidates.length, 0, 'A öz namizədini görmür');
@@ -89,7 +90,9 @@ test('birja: A Nicatı çıxarıb göndərir, B götürür (ad toqquşması → 
     // geri götürülən birjadan çəkilir
     await post(A.base, '/api/staff/hire', { id: 'pr' });
     await post(A.base, '/api/staff/fire', { id: 'pr', market: true });
-    assert.ok((await get(B.base, '/api/market')).candidates.some(x => x.cv.role.includes('PR')));
+    const publicPr = (await get(B.base, '/api/market')).candidates.find(x => x.cv.role.includes('PR'));
+    assert.ok(publicPr);
+    assert.ok(!publicPr.cv.prevCompany, 'şirkət adı ayrıca təsdiq tələb edir');
     await post(A.base, '/api/staff/hire', { id: 'pr' });
     await new Promise(r => setTimeout(r, 200));
     assert.ok(!(await get(B.base, '/api/market')).candidates.some(x => x.cv.role.includes('PR')));

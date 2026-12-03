@@ -188,7 +188,7 @@ test('canlı yol: təşəbbüs modelə həqiqi təklif yazdırır, "YOX" cavabı
     assert.equal((await costOf(s.base)).today.bySource.initiative, 0.003, 'xərc "initiative" mənbəyi ilə');
     const call = (await s.calls()).filter(c => c.args.includes('--model')).at(-1);
     assert.equal(flag(call.args, '--tools'), '', 'təşəbbüs alətsizdir');
-    assert.match(flag(call.args, '--system-prompt'), /real insansan/, 'persona qaydası var');
+    assert.match(flag(call.args, '--system-prompt'), /personajdan çıxma/, 'persona qaydası var');
     // "YOX"
     await s.behave({ mode: 'ok', text: 'YOX', cost: 0.003 });
     assert.equal((await post(s.base, '/api/ideas/generate', {})).status, 204);
@@ -219,7 +219,7 @@ test('persona qaydası: işçi adından yazılan bütün canlı çağırışlard
     assert.ok(withPrompt.length >= 8, 'çoxlu çağırış yoxlanır: ' + withPrompt.length);   // söhbət, təklif, iş, plan, 3 hissə, birləşdirmə
     for (const c of withPrompt) {
       const sys = flag(c.args, '--system-prompt');
-      assert.match(sys, /real insansan/, 'persona qaydası yoxdur: ' + sys.slice(0, 60));
+      assert.match(sys, /personajdan çıxma/, 'persona qaydası yoxdur: ' + sys.slice(0, 60));
       assert.match(sys, /Əmr deyil|əmr deyil/);
     }
   } finally { await s.stop(); }

@@ -29,6 +29,28 @@ const far = (base, method, p, { cookie, data, origin = ORIGIN, ip = '203.0.113.9
     x => { let b = ''; x.on('data', d => (b += d)); x.on('end', () => res({ status: x.statusCode, body: b, headers: x.headers })); });
   r.on('error', rej); r.end(body);
 });
+const firstRemoteEvent = (base, cookie) => new Promise((resolve, reject) => {
+  const url = new URL('/api/events', base);
+  const r = http.get({ host: url.hostname, port: url.port, path: url.pathname, headers: { host: HOST, 'x-forwarded-proto': 'https', cookie } }, response => {
+    if (response.statusCode !== 200) {
+      response.resume();
+      reject(new Error(`SSE status ${response.statusCode}`));
+      return;
+    }
+    let received = '';
+    response.setEncoding('utf8');
+    response.on('data', chunk => {
+      received += chunk;
+      const end = received.indexOf('\n\n');
+      if (end < 0) return;
+      try { resolve(JSON.parse(received.slice(6, end))); }
+      catch (error) { reject(error); }
+      response.destroy();
+    });
+  });
+  r.setTimeout(3000, () => r.destroy(new Error('SSE cavabı gözlənirdi')));
+  r.on('error', reject);
+});
 const PW = 'cox-uzun-ofis-sifresi';
 
 test('telefondan idarə ilkin bağlıdır; qısa şifrə ilə də açılmır', async () => {
@@ -96,7 +118,7 @@ test('ofisdən yaradılan şifrələr: bir dəfə göstərilir, diskdə yalnız 
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-tel-')); const s = await startServer(dir);
   const local = (u, data) => fetch(s.base + u, data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }).then(async r => ({ status: r.status, body: await r.json() }));
   try {
-    assert.deepEqual((await local('/api/setup/remote')).body, { social: false, office: false, env: { social: false, office: false }, tunnel: { running: false, url: null, error: null } });
+    assert.deepEqual((await local('/api/setup/remote')).body, { social: false, office: false, legacyOffice: false, accounts: [], env: { social: false, office: false }, tunnel: { running: false, url: null, error: null } });
     assert.equal((await far(s.base, 'GET', '/sosial.html')).status, 403, 'şifrəsiz bağlıdır');
     assert.equal((await local('/api/setup/remote', { action: 'tunnel-start' })).status, 409, 'şifrəsiz link açılmır');
     // Ulduzgram şifrəsi
@@ -138,6 +160,75 @@ test('ofisdən yaradılan şifrələr: bir dəfə göstərilir, diskdə yalnız 
   } finally { await s.stop().catch(() => {}); await rm(dir, { recursive: true, force: true }); }
 });
 
+test('fərdi hesablar: baxış yalnız kampaniya və KPI, redaktə adı jurnalda və sessiya ləğvi', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-tel-'));
+  let s = await startServer(dir);
+  const config = '/api/setup/remote';
+  const local = async (url, data) => {
+    const response = await fetch(s.base + url, data === undefined ? {} : {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const login = (username, password) => far(s.base, 'POST', '/api/login', { data: { username, password } });
+  const cookieOf = response => response.headers['set-cookie'][0].split(';')[0];
+  try {
+    const viewer = await local(config, { action: 'account-create', username: 'Müşahidəçi', role: 'viewer' });
+    assert.equal(viewer.status, 400);
+    const created = await local(config, { action: 'account-create', username: 'watcher', role: 'viewer' });
+    assert.equal(created.status, 200);
+    assert.deepEqual(created.body.account, { username: 'watcher', role: 'viewer' });
+    assert.equal(created.body.legacyOffice, false);
+    assert.equal((await local(config, { action: 'account-create', username: 'WATCHER', role: 'editor' })).status, 409);
+    assert.equal((await local(config, { action: 'account-create', username: 'manager', role: 'owner' })).status, 400);
+    const editor = await local(config, { action: 'account-create', username: 'manager', role: 'editor' });
+    assert.equal(editor.status, 200);
+    const listed = await local(config);
+    assert.deepEqual(listed.body.accounts, [{ username: 'watcher', role: 'viewer' }, { username: 'manager', role: 'editor' }]);
+    assert.ok(!JSON.stringify(listed.body).includes(created.body.password));
+    assert.ok(!(await readFile(path.join(dir, 'uzaq.json'), 'utf8')).includes(editor.body.password));
+
+    const watchLogin = await login('watcher', created.body.password);
+    assert.equal(JSON.parse(watchLogin.body).role, 'viewer');
+    const watchCookie = cookieOf(watchLogin);
+    const manageLogin = await login('manager', editor.body.password);
+    assert.equal(JSON.parse(manageLogin.body).role, 'editor');
+    const editorCookie = cookieOf(manageLogin);
+    assert.equal((await far(s.base, 'GET', '/', { cookie: watchCookie })).headers.location, '/operations.html');
+    assert.equal((await far(s.base, 'GET', '/operations.html', { cookie: watchCookie })).status, 200);
+    assert.equal((await far(s.base, 'GET', '/api/campaigns', { cookie: watchCookie })).status, 200);
+    assert.equal((await far(s.base, 'GET', '/api/kpi', { cookie: watchCookie })).status, 200);
+    assert.equal((await far(s.base, 'GET', '/api/campaign/asset', { cookie: watchCookie })).status, 404);
+    const summary = JSON.parse((await far(s.base, 'GET', '/api/setup', { cookie: watchCookie })).body);
+    assert.deepEqual(Object.keys(summary).sort(), ['company', 'lang', 'team']);
+    const health = JSON.parse((await far(s.base, 'GET', '/api/health', { cookie: watchCookie })).body);
+    assert.equal(health.role, 'viewer');
+    assert.equal(health.pcRoot, undefined);
+    assert.deepEqual(await firstRemoteEvent(s.base, watchCookie), { type: 'hello', mode: 'mock' });
+    for (const route of ['/api/tasks', '/api/outputs', '/api/output?f=tapsiriqlar/first.md', '/api/memory', '/api/setup/remote', '/api/access/audit']) {
+      assert.equal((await far(s.base, 'GET', route, { cookie: watchCookie })).status, 403, route);
+    }
+    assert.equal((await far(s.base, 'POST', '/api/task', { cookie: watchCookie, data: { agentId: 'copy', text: 'İcazəsiz' } })).status, 403);
+    assert.equal((await far(s.base, 'POST', '/api/task', { cookie: editorCookie, data: { agentId: 'copy', text: 'Redaktor tapşırığı' } })).status, 200);
+    assert.equal((await far(s.base, 'GET', '/api/access/audit', { cookie: editorCookie })).status, 403);
+    const audit = (await local('/api/access/audit')).body.entries;
+    assert.ok(audit.some(entry => entry.username === 'manager' && entry.route === '/api/task' && entry.status === 200));
+    assert.ok(audit.some(entry => entry.username === 'watcher' && entry.route === '/api/task' && entry.status === 403));
+    assert.ok(!JSON.stringify(audit).includes('Redaktor tapşırığı'));
+
+    await s.stop();
+    s = await startServer(dir);
+    assert.equal((await far(s.base, 'GET', '/api/kpi', { cookie: watchCookie })).status, 200);
+    const rotated = await local(config, { action: 'account-reset', username: 'manager' });
+    assert.equal(rotated.status, 200);
+    assert.notEqual(rotated.body.password, editor.body.password);
+    assert.equal((await far(s.base, 'GET', '/api/staff', { cookie: editorCookie })).status, 401);
+    assert.equal((await far(s.base, 'GET', '/api/kpi', { cookie: watchCookie })).status, 200);
+    assert.equal((await local(config, { action: 'account-revoke', username: 'watcher' })).status, 200);
+    assert.equal((await far(s.base, 'GET', '/api/kpi', { cookie: watchCookie })).status, 401);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test('müvəqqəti link: cloudflared yoxdursa aydın xəta; saxta cloudflared ilə ünvan oxunur və dayandırılır', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-tel-'));
   const fake = path.join(dir, 'cloudflared'); const { writeFile, chmod } = await import('node:fs/promises');
@@ -156,4 +247,29 @@ test('müvəqqəti link: cloudflared yoxdursa aydın xəta; saxta cloudflared il
       assert.equal((await local({ action: 'clear-social' })).body.tunnel.running, false, 'son şifrə silinəndə link bağlanır');
     });
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('mesaj kanallarının ayarları yerli qalır və yalnız dəqiq webhook yolu imza istəyir', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-tel-mesaj-'));
+  const s = await startServer(dir, { REMOTE_CONTROL: '0', SOCIAL_PASSWORD: '' });
+  try {
+    const info = await fetch(s.base + '/api/messaging');
+    assert.equal(info.status, 200);
+    assert.equal(info.headers.get('cache-control'), 'no-store');
+    assert.equal((await info.json()).channels.whatsapp.enabled, false);
+    const sample = '123456789:abcdefghijklmnopqrstuvwxyzABCD';
+    const saved = await fetch(s.base + '/api/messaging', { method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'telegram', token: sample, enabled: true }) });
+    assert.equal(saved.status, 200);
+    const state = await saved.text();
+    assert.match(state, /"configured":true/);
+    assert.ok(!state.includes(sample));
+    assert.equal((await far(s.base, 'GET', '/api/messaging')).status, 403);
+    assert.equal((await far(s.base, 'POST', '/api/messaging', { data: { provider: 'telegram', action: 'send', text: 'Salam' } })).status, 403);
+    const webhook = await far(s.base, 'POST', '/api/messaging/whatsapp/webhook', { data: {} });
+    assert.equal(webhook.status, 403);
+    assert.match(webhook.body, /Webhook imzası/);
+    assert.equal((await far(s.base, 'GET', '/api/messaging/whatsapp/webhook')).status, 404);
+    assert.equal((await far(s.base, 'GET', '/api/messaging/whatsapp/webhook/suffix')).status, 403);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });

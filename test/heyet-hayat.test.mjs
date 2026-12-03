@@ -77,6 +77,51 @@ test('istefa söndürülə bilir (RESIGN=0)', async () => {
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
+test('işçi təkrarlanan irada görə birjada özü görünür və sınaq vakansiyasına müraciət edir', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-market-'));
+  const server = await startServer(dir, { BIRJA_URL: 'off', STUDY: '0' });
+  try {
+    const id = 'designer';
+    const { base } = server;
+    const teach = await post(base, '/api/agent/teach', { agentId: id, name: 'MüştəriX üçün Figma',
+      lesson: 'Daxili məxfi bələdçi və istifadə olunmayan nümunə.', reference: 'https://example.com/secret' });
+    assert.equal(teach.status, 200);
+    const before = await get(base, '/api/market/career');
+    assert.equal(before.seekers.length, 0);
+    for (const text of ['Birinci dizayn işi', 'İkinci dizayn işi']) {
+      const created = await (await post(base, '/api/task', { agentId: id, text })).json();
+      const artifact = await until(async () => (await get(base, '/api/tasks')).find(row => row.id === created.jobId && row.status === 'done'));
+      const feedback = await post(base, '/api/feedback', { file: artifact.file, verdict: 'redo', note: 'Məxfi qiymət qeydi' });
+      assert.equal(feedback.status, 200);
+    }
+    const entry = await until(async () => (await get(base, '/api/market/career')).seekers.find(row => row.id === id));
+    assert.equal(entry.signal, 'returns');
+    assert.ok(entry.monthlyAzn > 0);
+    const invalid = await post(base, '/api/market/career', { action: 'create', title: 'Dizayner', area: 'creative', monthlyAzn: -1 });
+    assert.equal(invalid.status, 400);
+    const opened = await post(base, '/api/market/career', { action: 'create', title: 'Qrafik dizayner', area: 'creative',
+      monthlyAzn: entry.monthlyAzn + 200, licenseAzn: 3000 });
+    assert.equal(opened.status, 201);
+    const { applications } = await opened.json();
+    assert.deepEqual(applications.map(row => row.agentId), [id]);
+    const deal = await post(base, '/api/market/career', { action: 'settle', agentId: id, vacancyId: applications[0].vacancyId });
+    assert.equal(deal.status, 200);
+    const { deals, seekers, vacancies } = await deal.json();
+    assert.equal(seekers.length + vacancies.length, 0);
+    assert.equal(deals.length, 1);
+    const passport = await fetch(base + '/api/market/career/passport?id=' + deals[0].id);
+    assert.match(passport.headers.get('content-disposition'), /attachment/);
+    const json = await passport.text();
+    assert.match(json, /"design"/);
+    assert.doesNotMatch(json, /MüştəriX|məxfi|example\.com|Figma|token|tapsiriqlar|designer/i);
+    assert.equal((await get(base, '/api/staff')).hired.includes(id), true);
+    await server.stop();
+    const restarted = await startServer(dir, { BIRJA_URL: 'off', STUDY: '0' });
+    try { assert.deepEqual((await get(restarted.base, '/api/market/career')).deals, deals); }
+    finally { await restarted.stop(); }
+  } finally { await server.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test('qeybət: söhbət yanlarında olmayan üçüncü həmkar haqqındadır, o bunu yadda saxlamır', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hy-')); const s = await startServer(dir);
   try {
@@ -114,5 +159,44 @@ test('öyrənmə: bacarıq yaranır, təkrar öyrənmək və iş səviyyəni art
     assert.equal(st3.exp.designer.level, 'təcrübəli', 'öyrənmə təcrübə səviyyəsinə sayılır');
     const mem = await readFile(path.join(dir, 'yaddas', 'designer.jsonl'), 'utf8'); assert.match(mem, /mövzusunu öyrəndim/);
     const log = await get(s.base, '/api/pc?id=designer'); assert.match(JSON.stringify(log), /brauzer: axtarış/);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('rəhbərin dərsi saxlanır, aidiyyəti işdə görünür və yalnız bacarıq əlavəsinə təsir edir', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ofis-grow-'));
+  const s = await startServer(dir);
+  try {
+    const agentId = 'designer', name = 'Rəng audit';
+    const lesson = 'Yaşıl nişan ilə rəng kontrastını 7.21 meyarı üzrə yoxla.';
+    const reference = 'Daxili dizayn bələdçisi';
+    const initial = (await get(s.base, '/api/staff')).compensation[agentId];
+    assert.equal((await post(s.base, '/api/agent/teach', { agentId: 'seo', name, lesson })).status, 400);
+    const response = await post(s.base, '/api/agent/teach', { agentId, name, lesson, reference });
+    assert.equal(response.status, 200);
+    const taught = await response.json();
+    assert.equal(taught.changed, true);
+    assert.equal(taught.skill.origin, 'manual');
+    assert.equal(taught.skill.verifiedXp, 2);
+    assert.equal(taught.growth.focus, name);
+    assert.equal(taught.growth.stage, 'practitioner');
+    assert.equal(taught.compensation.monthlyAzn, initial.monthlyAzn + 60);
+    const duplicate = await (await post(s.base, '/api/agent/teach', { agentId, name, lesson, reference })).json();
+    assert.equal(duplicate.changed, false);
+    assert.deepEqual(duplicate.compensation, taught.compensation);
+    const detail = await get(s.base, '/api/agent?id=' + agentId);
+    assert.equal(detail.skills[0].lessons[0].reference, reference);
+    const task = await (await post(s.base, '/api/task', { agentId, text: 'Rəng audit hesabatı hazırla' })).json();
+    const done = await until(async () => (await get(s.base, '/api/tasks')).find(item => item.id === task.jobId && item.status === 'done'));
+    const output = await fetch(s.base + '/api/output?f=' + encodeURIComponent(done.file)).then(r => r.text());
+    assert.ok(output.includes(lesson));
+    assert.equal((await post(s.base, '/api/feedback', { file: done.file, verdict: 'ok' })).status, 200);
+    assert.deepEqual((await get(s.base, '/api/staff')).compensation[agentId], taught.compensation);
+    await s.stop();
+    const restarted = await startServer(dir);
+    try {
+      const state = await get(restarted.base, '/api/staff');
+      assert.deepEqual(state.compensation[agentId], taught.compensation);
+      assert.equal(state.skills[agentId][0].lessons[0].summary, lesson);
+    } finally { await restarted.stop(); }
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });

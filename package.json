@@ -20,6 +20,9 @@
   "dependencies": {
     "ruflo": "3.80.9"
   },
+  "overrides": {
+    "cross-spawn": "7.1.0"
+  },
   "license": "MIT",
   "keywords": [
     "ai-agents",

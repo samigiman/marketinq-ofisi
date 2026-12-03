@@ -6,30 +6,30 @@ import { THREE, scene, camera, M, REDUCED, canvasTex } from './kit.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath, walkable } from './nav.js';
 import { SEATS, POIS, DESKS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE } from './office.js';
+import { COMMONS_SPOTS, REST_BEDS, REST_FLOOR_Y, STAIR_ROUTE } from './building.js';
 import { PI, rand, pick, lerp, clamp, wrapA, hash, esc, clockStr, hooks, fileLink, shuffle } from './util.js';
 import { TEAM, DEPTS, PERSONAS } from '../team.js';
-import { buildCute } from './cute.js';
+import { buildCute, LEG_RIG } from './cute.js';
+import { officeText as l } from './locale.js';
 
 export const STATUS = {
-  work:     ['İşləyir', '#2f7d5b'],
-  think:    ['Düşünür', '#a1791f'],
-  walk:     ['Yolda', '#4a6fa5'],
-  break:    ['Fasilədə', '#7d6b98'],
-  chat:     ['Söhbətdə', '#3b8a96'],
-  meeting:  ['Görüşdə', '#b2622f'],
-  campaign: ['Kampaniyada', '#a33a2e'],
-  assigned: ['Tapşırıqda', '#1f5f4a'],
-  away:     ['Bizdə işləmir', '#9a9a95'],
+  idle:     [l('Hazırdır', 'Available'), '#608070'],
+  offshift: [l('Növbədən kənar', 'Off shift'), '#7b8194'],
+  night:    [l('Gecə növbəsində', 'On the night shift'), '#7872aa'],
+  sleeping: [l('Yatır', 'Asleep'), '#9c89c9'],
+  offsite:  [l('Ofisdən kənarda dincəlir', 'Resting off-site'), '#7b8194'],
+  research: [l('Araşdırır', 'Researching'), '#7558a1'],
+  social:   [l('Sosial şəbəkədə', 'On social media'), '#3b8a96'],
+  work:     [l('İşləyir', 'Working'), '#2f7d5b'],
+  think:    [l('Düşünür', 'Thinking'), '#a1791f'],
+  walk:     [l('Yolda', 'Walking'), '#4a6fa5'],
+  break:    [l('Fasilədə', 'On a break'), '#7d6b98'],
+  chat:     [l('Söhbətdə', 'In conversation'), '#3b8a96'],
+  meeting:  [l('Görüşdə', 'In a meeting'), '#b2622f'],
+  campaign: [l('Kampaniyada', 'On a campaign'), '#a33a2e'],
+  assigned: [l('Tapşırıqda', 'On an assignment'), '#1f5f4a'],
+  away:     [l('Bizdə işləmir', 'Not on staff'), '#9a9a95'],
 };
-
-// Real nə deyiblər: ofis söhbətindəki son replika (server `talk`), son Ulduzgram postu, son real tapşırıq.
-// Balonlar uydurma dialoq yox, bunlardan qurulur (main.js və ui.js doldurur).
-export const REAL = { said: {}, post: {}, job: {} };
-const FRESH = 30 * 60 * 1000;
-const realOf = (bag, id) => { const v = bag[id]; return v && Date.now() - v.at < FRESH ? v.text : ''; };
-export const heard = (bag, id, text) => { if (id && text) REAL[bag][id] = { text: String(text).replace(/\s+/g, ' ').trim().slice(0, 140), at: Date.now() }; };
-const WORRIES = ['Növbəti mən olmayım…', 'Rəhbər məndən razıdır görəsən?', 'Bu gün diqqətimi toplaya bilmirəm', 'Başqa yerə CV göndərim?', 'Ofis əvvəlki kimi deyil'];
-const THOUGHTS = ['Daha güclü ideya lazımdır', 'Insight axtarıram', 'Bunu necə sadələşdirim?', 'Auditoriya nə istəyir?', 'Başqa tərəfdən baxım'];
 
 // Geyim: hər personaja öz rəngi (departament rəngi yox). Bəzilərinə xüsusi.
 const TOPS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#8a6f4e', '#2f3640', '#7a3e33', '#b9ab95', '#55606e', '#9a8a6a', '#dcd5c8', '#5c4a5e', '#46606a'];
@@ -42,16 +42,46 @@ export const gsleep = sec => new Promise(res => timers.add({ t: sec, res, agent:
 export const AGENTS = [];
 export const hitboxes = [];
 export const DONE = [];
-export const BACKLOG = shuffle(TEAM.flatMap(t => t.tasks.map(x => ({ text: x, dept: t.dept })))).slice(0, 6);
+export const BACKLOG = [];
+let officeShift = 'day', officeNight = false, floorView = 'all';
+export function setOfficeShift(shift, isNight = shift !== 'day') {
+  if (officeShift === shift && officeNight === isNight) return;
+  officeShift = shift; officeNight = isNight;
+  for (const a of AGENTS) {
+    if (a.hired && a.mode === 'free' && !a.speaking && !a.activeActivity) a.startLife();
+  }
+}
+export function setAgentFloorView(view) {
+  if (floorView === view) return;
+  floorView = view;
+  for (const agent of AGENTS) agent.updateVisibility();
+}
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 const hitGeo = new THREE.CylinderGeometry(0.5, 0.5, 2.2, 8);
 const boxCarry = new THREE.BoxGeometry(0.46, 0.3, 0.34);
-// əldə tutulan kiçik əşyalar (telefon, fincan): sağ dirsək sümüyünə bağlıdır, yalnız həmin hərəkətdə görünür
+// Telefon və fincan sağ biləyə bağlıdır və yalnız həmin hərəkətdə görünür.
 const phoneGeo = new THREE.BoxGeometry(0.075, 0.14, 0.012), mugGeo = new THREE.CylinderGeometry(0.04, 0.034, 0.085, 12).rotateX(Math.PI / 2);
-/* Hərəkət sabitləri. Yeriş: addım fazası qət edilən məsafəyə bağlıdır (ayaq yerdə sürüşmür): addımın uzunluğu 2·L·sin(SWING),
-   L = 0.6 (omba hündürlüyü). Dönmə: bucaq sürəti məhduddur (sıçrayışla dönmür), kəskin döngədə adam yavaşıyır, arxaya dönəndə
-   əvvəl yerində dönür. Oturma: adam stulun qabağında (STAND_FRONT) dayanır, arxasını stula çevirir, sonra oturur. */
-const WALK = 1.9, SWING = 0.58, STRIDE_K = Math.PI / (2 * 0.6 * Math.sin(SWING));
+// Addım fazası qət olunan məsafədən asılıdır. Dayaq ayağı bədən irəlilədikcə eyni nöqtədə qalır.
+const WALK = 1.7, STRIDE = 0.82, STRIDE_K = 2 * PI / STRIDE, SUPPORT = 0.59;
+const REST_WALK = 2.4;
+const IDLE_STATUS = { day: 'idle', 'after-hours': 'offshift', overnight: 'night' };
+const ease = t => t * t * (3 - 2 * t);
+function poseLeg(hip, knee, foot, phase, walk, pelvis, seated) {
+  const step = ((phase / (2 * PI)) % 1 + 1) % 1;
+  const travel = STRIDE * SUPPORT / 2 * walk;
+  const swing = Math.max(0, (step - SUPPORT) / (1 - SUPPORT));
+  const forward = travel * (step < SUPPORT ? 1 - 2 * step / SUPPORT : -1 + 2 * ease(swing));
+  const lift = Math.sin(PI * swing) * 0.13 * walk;
+  const pitch = -Math.sin(2 * PI * swing) * 0.17 * walk;
+  const { hip: height, thigh, shin, sole } = LEG_RIG;
+  const down = height - sole + pelvis - lift;
+  const distance = Math.min(thigh + shin - 0.00001, Math.hypot(forward, down));
+  const bend = Math.acos(clamp((distance * distance - thigh * thigh - shin * shin) / (2 * thigh * shin), -1, 1));
+  const lean = -(Math.atan2(forward, down) + Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend)));
+  hip.rotation.x = lerp(lean, -1.52, seated);
+  knee.rotation.x = lerp(bend, 1.44, seated);
+  foot.rotation.x = lerp(pitch - lean - bend, 0.08, seated);
+}
 const TURN = 7.5, TURN_SEATED = 4.2, STAND_FRONT = 0.36;
 const AVOID_R = 1.0, BODY_R = 0.42;
 // kameraya yaxın personajlar kölgə salır (həqiqi kölgə xəritəsi bahalıdır); uzaqdakılar yumşaq dairəvi kölgə ilə yerə oturur: bütün personajlar üçün 1 çəkiliş
@@ -62,9 +92,9 @@ blobs.frustumCulled = false; blobs.renderOrder = 2; scene.add(blobs);
 const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bs = new THREE.Vector3(), _bq = new THREE.Quaternion();
 export function updateBlobs() {
   AGENTS.forEach((a, i) => {
-    const on = a.group.visible && !a.shadowOn;
+    const on = a.group.visible && !a.shadowOn && a.restProgress == null;
     if (i >= BLOB_MAX) return;
-    _bp.set(a.pos.x, 0.03, a.pos.z); _bs.setScalar(on ? 1.05 : 0.0001);
+    _bp.set(a.pos.x, a.pos.y + 0.03, a.pos.z); _bs.setScalar(on ? 1.05 : 0.0001);
     blobs.setMatrixAt(i, _bm.compose(_bp, _bq, _bs));
   });
   blobs.instanceMatrix.needsUpdate = true;
@@ -76,6 +106,7 @@ export const setSelectedAgent = a => { selectedAgent = a; };
 export class Agent {
   constructor(def, seat) {
     this.def = def; this.id = def.id; this.seat = seat;
+    this.inScene = false;
     this.pos = new THREE.Vector3(seat.x, 0, seat.z);
     this.rot = this.targetRot = seat.rot;
     this.sit = 1; this.sitTarget = 1; this.sitDrop = seat.drop;
@@ -83,24 +114,27 @@ export class Agent {
     this.arriveSeat = null; this.swivelTo = null; this.speed = 0; this.stuckT = 0; this.ghostT = 0;
     this.pose = [0, 0, 0, 0, 0, 0, -0.15, -0.15]; // qol: çiyin əyilməsi L/R, yana açılma L/R, içəri dönmə L/R, dirsək L/R
     this.path = []; this.gen = 0; this.mode = 'free';
-    this.anim = 'type'; this.t = Math.random() * 10; this.seed = Math.random() * 10; this.walkPhase = 0;
-    this.status = 'work'; this.task = ''; this.bubbleText = ''; this.flashText = ''; this.flashT = 0;
+    this.anim = 'idle'; this.t = Math.random() * 10; this.seed = Math.random() * 10; this.walkPhase = 0;
+    this.status = 'idle'; this.task = ''; this.bubbleText = ''; this.flashText = ''; this.flashT = 0;
+    this.activities = {}; this.firstBreak = true;
+    this.bed = null; this.bedPath = []; this.restPath = []; this.restProgress = null; this.restTravel = null;
+    this.commonsSpot = null; this.offsite = false;
+    this.sleepTarget = 0; this.sleepBlend = 0; this.nightWake = false;
     this.progTimer = null; this.history = []; this.poi = null; this.meetSeat = null;
     this.color = topColor(def.id);
     this.build(); this.buildLabel();
   }
   build() {
     const g = this.group = new THREE.Group(); scene.add(g);
-    const parts = buildCute(this.def, this.def.look?.top || this.color); // geyim rəngi ayarlardan, yoxsa şöbənin rəngi
-    g.add(parts.root);
-    Object.assign(this, { legL: parts.legL, legR: parts.legR, kneeL: parts.kneeL, kneeR: parts.kneeR, armL: parts.armL, armR: parts.armR, elbowL: parts.elbowL, elbowR: parts.elbowR, head: parts.head, eyes: parts.eyes, mouth: parts.mouth });
-    this.body = parts.root;
-    this.shMeshes = []; parts.root.traverse(o => { if (o.isMesh) this.shMeshes.push(o); }); this.shadowOn = true;
-    const hb = new THREE.Mesh(hitGeo, hitMat); hb.position.y = 0.9; hb.userData.agent = this; g.add(hb); hitboxes.push(hb);
+    const { root, ...rig } = buildCute(this.def, this.def.look?.top || this.color);
+    g.add(root); this.rigRoot = root;
+    Object.assign(this, rig);
+    this.shMeshes = []; root.traverse(o => { if (o.isMesh) this.shMeshes.push(o); }); this.shadowOn = true;
+    const hb = this.hitbox = new THREE.Mesh(hitGeo, hitMat); hb.position.y = 0.9; hb.userData.agent = this; g.add(hb); hitboxes.push(hb);
     // işdən çıxanda əlində apardığı qutu
     this.boxMesh = new THREE.Mesh(boxCarry, M('#b8936b')); this.boxMesh.position.set(0, 0.92, 0.34); this.boxMesh.visible = false; this.boxMesh.castShadow = true; g.add(this.boxMesh);
-    this.phoneMesh = new THREE.Mesh(phoneGeo, M('#1d1f22')); this.phoneMesh.position.set(0, -0.28, 0.075); this.phoneMesh.visible = false; this.elbowR.add(this.phoneMesh);
-    this.mugMesh = new THREE.Mesh(mugGeo, M('#efe9dc')); this.mugMesh.position.set(0, -0.24, 0.085); this.mugMesh.visible = false; this.elbowR.add(this.mugMesh);
+    this.phoneMesh = new THREE.Mesh(phoneGeo, M('#1d1f22')); this.phoneMesh.position.set(0, -0.045, 0.057); this.phoneMesh.visible = false; this.handR.add(this.phoneMesh);
+    this.mugMesh = new THREE.Mesh(mugGeo, M('#efe9dc')); this.mugMesh.position.set(0, -0.01, 0.075); this.mugMesh.visible = false; this.handR.add(this.mugMesh);
   }
   buildLabel() {
     const el = document.createElement('div'); el.className = 'lbl';
@@ -122,7 +156,12 @@ export class Agent {
   // Oturacağa gedəndə (drop verilib) hədəf oturacağın özü yox, qabağındakı dayanma nöqtəsidir: adam ora çatır, arxasını stula
   // çevirir və oturur (update). Öz iş stulu fırlanandır: stul hara baxırsa adam onun qabağına gəlir, oturandan sonra masaya dönür.
   // o.front / o.side: dayanma nöqtəsinin oturacaqdan irəli / yana məsafəsi (masaya dirənən stullar üçün).
-  walkTo(x, z, rot = null, drop = null, o = null) {
+  async walkTo(x, z, rot = null, drop = null, o = null) {
+    if (this.restProgress != null) await this.leaveRestFloor();
+    this.offsite = false;
+    return this.walkOnOffice(x, z, rot, drop, o);
+  }
+  walkOnOffice(x, z, rot = null, drop = null, o = null) {
     return new Promise((res, rej) => {
       let gx = x, gz = z; this.arriveSeat = null;
       if (drop != null) {
@@ -157,12 +196,16 @@ export class Agent {
     const st = this.seat;
     this.pos.set(st.x, 0, st.z); this.rot = this.targetRot = st.rot; this.sit = this.sitTarget = 1; this.sitDrop = st.drop;
     this.sitAt = { x: st.x, z: st.z, rot: st.rot, dir: st.rot, f: STAND_FRONT, s: 0, home: true }; this.swivelTo = null; this.speed = 0; this.path = []; this.arriveSeat = null;
+    this.restProgress = null; this.restTravel = null; this.sleepTarget = this.sleepBlend = 0;
+    this.nightWake = false; this.commonsSpot = null; this.offsite = false;
   }
   interrupt() {
     this.gen++;
     for (const tm of [...timers]) if (tm.agent === this) { timers.delete(tm); tm.rej(CANCEL); }
     this.progTimer = null;
     if (this.walkRej) { const r = this.walkRej; this.walkRes = this.walkRej = null; this.path = []; this.arriveSeat = null; r(CANCEL); }
+    if (this.restTravel) { this.restTravel.rej(CANCEL); this.restTravel = null; }
+    if (this.restProgress == null) this.commonsSpot = null;
     // oturduğu yerdə yolun əvvəlində kəsildisə (stulu döndərirdi və ya qalxırdı): yenidən düz otursun, tərs/yan qalmasın
     if (this.sitAt && this.sit > 0.15) { this.sitTarget = 1; if (this.swivelTo == null) this.targetRot = this.sitAt.rot; }
     if (this.poi) { this.poi.busy = null; this.poi = null; }
@@ -171,13 +214,120 @@ export class Agent {
   }
   async run(script, mode = 'task') {
     this.interrupt(); const g = this.gen; this.mode = mode;
-    try { await script(); } catch (e) { if (e !== CANCEL) console.error(e); return; }
-    if (g === this.gen) this.startLife();
+    try { await script(); }
+    catch (e) { if (e !== CANCEL) console.error(e); }
+    finally { if (g === this.gen) this.startLife(); }
   }
-  startLife() { this.run(() => this.routine(), 'free'); }
+  startLife() { if (this.hired) this.run(() => this.routine(), 'free'); }
+  get activeActivity() { return this.activities.job || this.activities.study || this.activities.office || this.activities.social; }
+  setActivity(source, entry, expectedId) {
+    const previous = this.activeActivity;
+    const current = this.activities[source];
+    if (expectedId !== undefined && current?.id !== expectedId) return;
+    if (entry ? current?.id === entry.id && current.kind === entry.kind && current.title === entry.title : !current) return;
+    if (entry) this.activities[source] = entry;
+    else delete this.activities[source];
+    if (entry && officeNight && this.mode === 'free') this.nightWake = true;
+    if (this.activeActivity !== previous && this.hired && this.mode === 'free' && !this.speaking) this.startLife();
+  }
+  showSocial(title) {
+    const id = Date.now();
+    this.setActivity('social', { id, kind: 'social', title });
+    setTimeout(() => this.setActivity('social', null, id), 4500);
+  }
   // öz stulunda oturub (və ya oturur): yaxınlıqda ayaq üstə dayanmaq "yerində" sayılmır (ayaq üstə havada yazmasın)
   atHome() { const st = this.sitAt; return !!st && this.sitTarget === 1 && Math.abs(st.x - this.seat.x) + Math.abs(st.z - this.seat.z) < 0.02; }
-  goHome() { return this.walkTo(this.seat.x, this.seat.z, this.seat.rot, this.seat.drop); }
+  goHome() {
+    if (REDUCED.on) { this.placeAtSeat(); return Promise.resolve(); }
+    return this.walkTo(this.seat.x, this.seat.z, this.seat.rot, this.seat.drop);
+  }
+  setRestBed(bed) {
+    this.bed = bed;
+    this.bedPath = bed ? [...STAIR_ROUTE, ...bed.route, bed.approach].filter((point, i, route) => {
+      const last = route[i - 1];
+      return !last || Math.hypot(point.x - last.x, point.y - last.y, point.z - last.z) > 0.01;
+    }) : [];
+  }
+  async goToBed() {
+    if (this.commonsSpot) await this.leaveRestFloor();
+    await this.goUpstairs(this.bedPath);
+    this.sitAt = null; this.sit = this.sitTarget = 0;
+    this.targetRot = this.bed.rot; this.sleepTarget = 1;
+    this.status = 'sleeping'; this.anim = 'sleep'; this.say('');
+  }
+  async goUpstairs(path) {
+    if (this.restProgress == null) {
+      this.restPath = path;
+      const landing = path[0];
+      this.offsite = false;
+      if (!REDUCED.on) await this.walkOnOffice(landing.x, landing.z);
+      this.pos.set(landing.x, landing.y, landing.z);
+      this.restProgress = 0;
+    }
+    await this.moveOnRestRoute(this.restPath.length - 1);
+  }
+  async goOffsite() {
+    if (!REDUCED.on) await this.walkOnOffice(ENTRY.x, ENTRY.z);
+    this.pos.set(ENTRY.x, 0, ENTRY.z);
+    this.sitAt = null; this.sit = this.sitTarget = 0;
+    this.status = 'offsite'; this.anim = 'idle'; this.say('');
+    this.offsite = true;
+    this.updateVisibility();
+  }
+  async leaveRestFloor() {
+    if (this.commonsSpot && this.sitAt) {
+      this.sitTarget = 0; this.anim = 'idle'; this.status = 'walk';
+      if (!REDUCED.on) await this.sleep(0.45);
+      this.sitAt = null; this.sit = this.sitTarget = 0;
+    }
+    if (this.sleepTarget || this.sleepBlend > 0.03) {
+      this.sleepTarget = 0; this.status = 'walk'; this.anim = 'idle';
+      if (!REDUCED.on) await this.sleep(0.65);
+      else this.sleepBlend = 0;
+    }
+    await this.moveOnRestRoute(0);
+    this.restProgress = null; this.commonsSpot = null;
+  }
+  moveOnRestRoute(goal) {
+    if (this.restProgress === goal) return Promise.resolve();
+    if (REDUCED.on) {
+      const p = this.restPath[goal];
+      this.pos.set(p.x, p.y, p.z); this.restProgress = goal;
+      return Promise.resolve();
+    }
+    this.status = 'walk'; this.anim = 'idle';
+    return new Promise((res, rej) => { this.restTravel = { goal, res, rej }; });
+  }
+  stepRestRoute(dt) {
+    const travel = this.restTravel;
+    if (!travel) return false;
+    const progress = this.restProgress, up = travel.goal > progress;
+    const start = up ? Math.floor(progress) : Math.ceil(progress);
+    const next = start + (up ? 1 : -1), target = this.restPath[next];
+    const separation = Math.hypot(target.x - this.pos.x, target.z - this.pos.z);
+    if (separation > 0.005) this.targetRot = Math.atan2(target.x - this.pos.x, target.z - this.pos.z);
+    const from = this.restPath[start], heightDelta = target.y - from.y;
+    const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
+    const nearingPeer = separation > 0.01 && AGENTS.some(a => {
+      if (a === this || !a.restTravel || (a.restTravel.goal > a.restProgress) !== up) return false;
+      if (Math.abs(a.pos.y - this.pos.y) > 0.48) return false;
+      const peerTarget = a.restPath[up ? Math.floor(a.restProgress) + 1 : Math.ceil(a.restProgress) - 1];
+      const sameDirection = (peerTarget.x - a.pos.x) * dx + (peerTarget.z - a.pos.z) * dz > 0.01;
+      const ox = a.pos.x - this.pos.x, oz = a.pos.z - this.pos.z;
+      const ahead = (ox * dx + oz * dz) / separation;
+      return sameDirection && ahead > 0.02 && ahead < 0.58 && Math.hypot(ox, oz) < 0.64;
+    });
+    if (nearingPeer) { this.speed = 0; return false; }
+    const length = Math.hypot(target.x - from.x, heightDelta, target.z - from.z);
+    this.speed = REST_WALK * clamp(1 - (Math.abs(wrapA(this.targetRot - this.rot)) - 0.45), 0.15, 1);
+    const step = Math.min(Math.abs(next - progress), this.speed * dt / length);
+    const fraction = Math.abs(progress - start) + step;
+    this.restProgress = Math.abs(next - progress) === step ? next : start + fraction * (up ? 1 : -1);
+    this.pos.set(lerp(from.x, target.x, fraction), lerp(from.y, target.y, fraction), lerp(from.z, target.z, fraction));
+    this.walkPhase += step * length * STRIDE_K;
+    if (this.restProgress === travel.goal) { this.restTravel = null; travel.res(); }
+    return true;
+  }
   say(t) { this.bubbleText = t; }
   flash(t, sec = 3) { this.flashText = t; this.flashT = sec; }
   completed(task, loud = false, file = null) {
@@ -189,53 +339,57 @@ export class Agent {
   }
 
   /* --- gündəlik həyat --- */
-  // əhval: 0..1 (serverdən); pis əhvalda az işləyir, çox fasilə verir və fikrə gedir
+  // Əhval işi uydurmadan duruşa və gündəlik fasilələrə təsir edir.
   get moodV() { return this.mood?.v ?? 0.7; }
   async routine() {
     while (true) {
-      if (!this.atHome()) await this.goHome(); // masa köçürülübsə (ofis kiçilib) yeni yerinə keçir
-      const r = Math.random(), low = this.moodV < 0.45, high = this.moodV > 0.8;
-      const W = low ? 0.33 : high ? 0.56 : 0.5, T = W + (low ? 0.22 : 0.13), Co = T + (low ? 0.12 : 0.17);
-      if (r < W) await this.doWork(low ? rand(8, 16) : undefined);
-      else if (r < T) await this.doThink();
-      else if (r < Co) await this.doCollab();
-      else await this.doBreak();
+      const active = this.activeActivity;
+      this.task = active?.title || '';
+      if (officeNight && !active && !this.nightWake) {
+        if (this.bed && !this.sleepTarget) await this.goToBed();
+        else if (!this.bed && !this.offsite) await this.goOffsite();
+        await this.sleep(30);
+        continue;
+      }
+      const wasWaking = this.nightWake;
+      if (!this.atHome()) await this.goHome();
+      if (wasWaking || this.nightWake) {
+        this.nightWake = false;
+        if (!active) { this.status = IDLE_STATUS[officeShift]; this.anim = 'idle'; await this.sleep(1); continue; }
+      }
+      this.status = active?.kind === 'research' ? 'research' : active?.kind === 'social' ? 'social'
+        : active ? 'work' : IDLE_STATUS[officeShift];
+      this.anim = { research: 'read', social: 'phone', work: 'type' }[active?.kind] || (active ? 'read' : 'idle');
+      this.say(active?.title || '');
+      if (active) { await this.sleep(0.8); continue; }
+      const first = this.firstBreak;
+      await this.sleep(officeShift === 'day' ? (first ? rand(8, 30) : rand(38, 82)) : rand(35, 65));
+      this.firstBreak = false;
+      const takingBreak = AGENTS.filter(a => a.poi || a.commonsSpot).length;
+      if (officeShift === 'day' && !officeNight && !this.activeActivity && !this.speaking && !REDUCED.on
+          && takingBreak < Math.max(1, Math.floor(AGENTS.filter(a => a.hired).length / 5))
+          && Math.random() < (this.moodV < 0.45 ? 0.72 : 0.56)) {
+        const available = COMMONS_SPOTS.filter(spot => AGENTS.every(a => a.commonsSpot !== spot));
+        if (available.length && Math.random() < 0.65) await this.useCommons(pick(available));
+        else await this.doBreak();
+      }
     }
   }
-  async doWork(dur) {
-    const task = pick(this.def.tasks); this.task = task;
-    this.status = 'work'; this.anim = 'type'; this.say(task);
-    await this.sleep(dur ?? rand(12, 26), true);
-    this.completed(task);
-  }
-  async doThink() {
-    const low = this.moodV < 0.45;
-    this.status = 'think'; this.anim = 'think'; this.say(low ? (this.mood?.why && Math.random() < 0.6 ? `Fikri: ${this.mood.why}` : pick(WORRIES)) : pick(THOUGHTS)); // pis əhvalda: real səbəb (serverdən)
-    await this.sleep(rand(4, 7));
-  }
-  // Həmkarın masasına gedir. Uydurma sual-cavab yoxdur: balonda real iş (son tapşırığı) və ya nə etdiyinin təsviri.
-  async doCollab() {
-    const others = AGENTS.filter(a => a !== this && a.mode === 'free' && a.atHome());
-    if (!others.length) return this.doWork();
-    const same = others.filter(a => a.def.dept === this.def.dept);
-    const b = same.length && Math.random() < 0.55 ? pick(same) : pick(others);
-    const sp = sideSpot(b);
-    await this.walkTo(sp.x, sp.z, sp.rot);
-    this.status = 'chat'; this.anim = 'talk';
-    const job = realOf(REAL.job, this.id);
-    this.say(job ? `«${job}» barədə ${b.def.name} ilə` : `${b.def.name} ilə danışır`);
-    this.mouthT = 3;
-    if (b.mode === 'free') { b.lookAt = this.pos; b.mouthT = 2.5; }
-    await this.sleep(6);
-    if (b.lookAt === this.pos) b.lookAt = null;
+  async useCommons(spot) {
+    this.commonsSpot = spot;
+    await this.goUpstairs([...STAIR_ROUTE, ...spot.route]);
+    this.sitAt = { x: spot.x, z: spot.z, dir: spot.rot, rot: spot.rot, f: 0, s: 0 };
+    this.sitDrop = spot.height - 0.735; this.sitTarget = 1; this.targetRot = spot.rot;
+    this.status = 'break'; this.anim = spot.anim;
+    await this.sleep(rand(18, 36));
     await this.goHome();
   }
   async doBreak() {
-    const opts = POIS.filter(p => !p.busy && poiOpen(p));
-    if (!opts.length) return this.doThink();
+    const opts = POIS.filter(p => !p.busy && poiOpen(p) && ['coffee', 'tea', 'coffee3', 'win1', 'kt2', 'sofa0', 'sofc0'].includes(p.id));
+    if (!opts.length) return;
     const p = pick(opts); p.busy = this; this.poi = p;
     await this.walkTo(p.x, p.z, p.rot, p.drop ?? null, p);
-    this.status = p.status || 'break'; this.anim = p.anim || 'idle'; this.say(p.text);
+    this.status = 'break'; this.anim = p.anim === 'drink' ? 'drink' : 'idle';
     await this.sleep(rand(6, 12));
     p.busy = null; this.poi = null;
     await this.goHome();
@@ -251,7 +405,8 @@ export class Agent {
     }
     const P = this.pos;
     let walking = false;
-    if (this.path.length) {
+    if (this.restTravel) walking = this.stepRestRoute(dt);
+    else if (this.path.length) {
       const tg = this.path[0], dx = tg.x - P.x, dz = tg.y - P.z, d = Math.hypot(dx, dz);
       const want = d > 0.001 ? Math.atan2(dx, dz) : this.rot;
       if (this.sit > 0.15) {
@@ -272,7 +427,7 @@ export class Agent {
         else if (d > 0.001) {
           const gl = this.path[this.path.length - 1];
           for (const o of AGENTS) {
-            if (o === this || !o.group.visible || o.sit > 0.5) continue;
+            if (o === this || !o.group.visible || o.sit > 0.5 || o.restProgress != null) continue;
             const ox = o.pos.x - P.x, oz = o.pos.z - P.z, od2 = ox * ox + oz * oz;
             if (last && !o.path.length && Math.abs(o.pos.x - gl.x) < BODY_R && Math.abs(o.pos.z - gl.y) < BODY_R) occupied = true;
             if (od2 > AVOID_R * AVOID_R || od2 < 1e-6) continue;
@@ -306,8 +461,8 @@ export class Agent {
     } else {
       this.speed = 0; this.stuckT = 0;
       // ayaq üstə iki nəfər eyni nöqtədə dayanıbsa biri kiçik addımla kənara çəkilir
-      if (!this.sitAt && this.sit < 0.05) for (const o of AGENTS) {
-        if (o === this || !o.group.visible || o.sit > 0.5 || o.path.length || o.id < this.id) continue;
+      if (this.restProgress == null && !this.sitAt && this.sit < 0.05) for (const o of AGENTS) {
+        if (o === this || !o.group.visible || o.sit > 0.5 || o.path.length || o.id < this.id || o.restProgress != null) continue;
         const ox = P.x - o.pos.x, oz = P.z - o.pos.z, od2 = ox * ox + oz * oz;
         if (od2 >= BODY_R * BODY_R) continue;
         const od = Math.sqrt(od2), ax = od > 0.01 ? ox / od : Math.sin(this.rot + 1.6), az = od > 0.01 ? oz / od : Math.cos(this.rot + 1.6), stp = 0.7 * dt;
@@ -332,7 +487,7 @@ export class Agent {
     let lookYaw = null;
     const lk = this.faceBoss ? camera.position : this.lookAt, seated = !!st && s > 0.9 && !this.path.length && this.swivelTo == null;
     let seatRot = seated ? st.rot : 0;
-    if (lk && !walking && !this.path.length) {
+    if (lk && !walking && !this.path.length && this.restProgress == null) {
       const tgt = Math.atan2(lk.x - P.x, lk.z - P.z);
       if (st || this.headOnly) {
         if (seated && !this.faceBoss && this.chairAt(st.x, st.z)) seatRot += clamp(wrapA(tgt - st.rot), -1.5, 1.5) * 0.6;
@@ -344,56 +499,113 @@ export class Agent {
     this.rot += clamp(dr * Math.min(1, dt * 12), -mx, mx);
     this.group.rotation.y = this.rot;
     if (st && s > 0.4) { const ch = this.chairAt(st.x, st.z); if (ch) ch.rotation.y = this.rot; }
-    // yeriş: amplituda sürətlə birlikdə artıb-azalır (yerindən sıçrayışla başlamır)
-    const g = this.gait = (this.gait || 0) + ((walking ? Math.min(1, this.speed / WALK * 1.15) : 0) - (this.gait || 0)) * Math.min(1, dt * 10);
-    const ph = this.walkPhase, sn = Math.sin(ph), sw = sn * SWING * g, bob = Math.abs(Math.cos(ph)) * 0.03 * g;
-    // ayaqlar: oturanda bud irəli (oturacağın üstü), baldır dizdən aşağı; yeriyəndə yerdən qalxan ayaq dizdən bükülür
-    this.legL.rotation.x = lerp(sw, -1.5, s); this.legR.rotation.x = lerp(-sw, -1.5, s);
-    this.kneeL.rotation.x = lerp(Math.max(0, Math.sin(ph - 0.785)) * 0.95 * g, 1.5, s); this.kneeR.rotation.x = lerp(Math.max(0, -Math.sin(ph - 0.785)) * 0.95 * g, 1.5, s);
-    // yumru fiqurun ombası alçaqdır: oturacağa uyğunlaşdırırıq
-    this.group.position.set(P.x, (this.sitDrop + 0.22) * s + bob, P.z);
+    const g = this.gait = lerp(this.gait || 0, walking ? Math.min(1, this.speed / WALK * 1.2) : 0, 1 - Math.exp(-dt * 12));
+    const ph = this.walkPhase, strideSwing = Math.sin(ph), motion = REDUCED.on ? 0 : 1;
+    const stepWeight = g * (motion ? 1 : 0.38), pelvis = (-0.076 + 0.019 * Math.abs(Math.sin(ph))) * stepWeight;
+    const sitBlend = ease(s);
+    poseLeg(this.legL, this.kneeL, this.footL, ph, stepWeight, pelvis, sitBlend);
+    poseLeg(this.legR, this.kneeR, this.footR, ph + PI, stepWeight, pelvis, sitBlend);
+    this.sleepBlend = REDUCED.on ? this.sleepTarget : this.sleepBlend + clamp(this.sleepTarget - this.sleepBlend, -dt * 1.8, dt * 1.42);
+    const rest = ease(this.sleepBlend), bed = this.bed;
+    this.rigRoot.rotation.x = -PI / 2 * rest;
+    this.rigRoot.position.z = 0.76 * rest;
+    this.labelObj.position.set(0, lerp(1.95, 0.67, rest), -0.45 * rest);
+    this.hitbox.position.y = lerp(0.9, 0.18, rest);
+    this.hitbox.scale.set(1, lerp(1, 0.34, rest), lerp(1, 1.6, rest));
+    const ground = P.y + (this.sitDrop + 0.22) * sitBlend + pelvis * (1 - sitBlend);
+    if (bed && rest > 0) this.group.position.set(lerp(P.x, bed.x, rest), lerp(ground, bed.y + 0.16, rest), lerp(P.z, bed.z, rest));
+    else this.group.position.set(P.x, ground, P.z);
+    if (rest > 0) for (const [hip, knee, foot, drift] of [[this.legL, this.kneeL, this.footL, -0.05], [this.legR, this.kneeR, this.footR, 0.08]]) {
+      hip.rotation.x = lerp(hip.rotation.x, drift, rest);
+      knee.rotation.x = lerp(knee.rotation.x, 0.12, rest);
+      foot.rotation.x = lerp(foot.rotation.x, -0.08, rest);
+    }
 
-    // qollar: sx çiyin (mənfi = irəli), o yana açılma, i içəri dönmə, e dirsək (mənfi = bükülü). Sol və sağ üçün güzgülənir.
-    const calmMotion = REDUCED.on; // hərəkət azaldılıb: boş dayanarkən sinus yırğalanması yoxdur
+    // Duruşlar bir-birinə yumşaq keçir. Dövrlər fərqli uzunluqdadır ki, masadakı insanlar eyni anda tərpənməsin.
     const t = this.t, anim = this.anim, moving = walking || g > 0.15, sat = s > 0.6;
+    this.gazeT = (this.gazeT ?? this.seed * 0.5) - dt;
+    if (this.gazeT < 0) {
+      this.gazeT = rand(2.4, 6.8);
+      this.gazeTarget = rand(-0.34, 0.34);
+    }
+    this.gaze = lerp(this.gaze || 0, this.gazeTarget || 0, 1 - Math.exp(-dt * 3.7));
+    const breath = Math.sin(t * 1.55 + this.seed) * 0.018 * motion;
     let sxL = 0, sxR = 0, oL = 0.07, oR = 0.07, iL = 0, iR = 0, eL = -0.15, eR = -0.15, leanT = 0;
-    let hx = 0, hy = calmMotion ? 0 : Math.sin(t * 0.4 + this.seed) * 0.12, hz = 0;
+    let hx = 0, hy = this.gaze * motion, hz = 0, wL = 0, wR = 0;
     this.boxMesh.visible = !!this.carry;
-    if (this.carry) { sxL = sxR = -0.45; eL = eR = -1.25; oL = oR = 0.05; iL = iR = -0.1; }
-    else if (moving) { sxL = -sn * 0.55 * g; sxR = sn * 0.55 * g; eL = -0.3 - Math.max(0, sn) * 0.5 * g; eR = -0.3 - Math.max(0, -sn) * 0.5 * g; oL = oR = 0.08; leanT = 0.05 * g; }
-    else if (anim === 'type' && seated && Math.abs(dr) < 0.5) { // yalnız masada oturanda: əllər klaviaturada
-      sxL = sxR = -0.5; eL = -0.95 + Math.sin(t * 16) * 0.07; eR = -0.95 + Math.sin(t * 16 + 2) * 0.07; iL = iR = 0.2; oL = oR = 0.02; hx = 0.1; hy *= 0.3; leanT = 0.07;
-    } else if (anim === 'think') { sxR = -1.3; eR = -1.6; iR = 0.6; oR = 0; sxL = -0.25; eL = -1.45; iL = 0.85; hz = 0.1; hx = -0.08; }
-    else if (anim === 'talk') { sxR = -0.4 + Math.sin(t * 3) * 0.15; eR = -1.15 + Math.sin(t * 3.7 + 1) * 0.35; iR = 0.1; oR = 0.12; sxL = -0.2 + Math.sin(t * 2.3) * 0.08; eL = -0.8 + Math.sin(t * 2.6 + 2) * 0.3; hy = Math.sin(t * 1.5) * 0.18; }
-    else if (anim === 'present') { sxR = -1.45 + Math.sin(t * 1.8) * 0.2; eR = -0.3; oR = 0.3; sxL = -0.15; eL = -0.5; }
-    else if (anim === 'drink') { const u = clamp(Math.sin(t * 0.9) * 2 - 0.6, 0, 1), sip = u * u * (3 - 2 * u); sxR = lerp(-0.55, -1.45, sip); eR = lerp(-1.3, -1.7, sip); iR = 0.3; hx = -0.1 * sip; if (sat) { sxL = -0.4; eL = -0.95; iL = 0.25; } }
-    else if (anim === 'phone') { sxR = -0.35; eR = -1.9; iR = 0.5; sxL = -0.3; eL = -1.5; iL = 0.45; hx = 0.3; hy = 0; }
-    else if (sat) { sxL = sxR = -0.4; eL = eR = -0.95; iL = iR = 0.25; } // oturub: əllər dizin üstündə
-    else { sxL = calmMotion ? 0 : Math.sin(t * 1.2) * 0.03; sxR = -sxL; }
+    if (rest > 0.05) {
+      sxL = -0.22; sxR = -0.38; eL = -0.60; eR = -0.88; iL = 0.36; iR = 0.55; hy *= 1 - rest;
+      hz = 0.07 * rest;
+    } else if (this.carry) { sxL = sxR = -0.45; eL = eR = -1.25; oL = oR = 0.05; iL = iR = -0.1; }
+    else if (moving) {
+      sxL = -strideSwing * 0.43 * stepWeight; sxR = -sxL;
+      eL = -0.28 - Math.max(0, strideSwing) * 0.38 * stepWeight; eR = -0.28 - Math.max(0, -strideSwing) * 0.38 * stepWeight;
+      oL = oR = 0.08; leanT = 0.05 * g; hy *= 0.25;
+    } else if ((anim === 'type' || anim === 'read') && seated && Math.abs(dr) < 0.5) {
+      const reading = anim === 'read';
+      const focus = motion * ease(clamp(Math.sin(t * (reading ? 0.43 : 0.68) + this.seed) * 1.2 + (reading ? -0.1 : 0.55), 0, 1));
+      const tapL = Math.sin(t * 13 + this.seed) * focus;
+      const tapR = Math.sin(t * 17 + this.seed + 1.4) * focus;
+      sxL = -0.5; sxR = reading ? -0.44 : -0.5;
+      eL = -0.95 + tapL * 0.07; eR = lerp(-0.82, -0.97 + tapR * 0.08, focus);
+      iL = 0.2; iR = lerp(0.08, 0.2, focus); oL = 0.02; oR = lerp(0.16, 0.02, focus);
+      wL = tapL * 0.12; wR = tapR * 0.14; hx = lerp(reading ? 0.01 : 0.04, 0.13, focus);
+      hy *= reading ? 0.47 : 0.26; leanT = reading ? 0.095 : 0.075;
+    } else if (anim === 'think') {
+      sxR = -1.3; eR = -1.6; iR = 0.6; oR = 0; sxL = -0.25; eL = -1.45; iL = 0.85; hz = 0.09; hx = -0.08;
+    } else if (anim === 'talk' || (anim === 'idle' && this.status === 'chat' && this.mouthT > 0)) {
+      const emphasis = motion * (Math.sin(t * 2.4 + this.seed) * 0.24 + Math.sin(t * 4.7) * 0.1);
+      sxR = -0.51 + emphasis; eR = -1.15 - emphasis; iR = 0.1; oR = 0.12;
+      sxL = -0.24 - emphasis * 0.28; eL = -0.64 + emphasis * 0.4; wR = emphasis * 0.55; hx = -emphasis * 0.25;
+    } else if (anim === 'present') {
+      sxR = -1.45 + Math.sin(t * 1.8) * 0.2 * motion; eR = -0.3; oR = 0.3; sxL = -0.15; eL = -0.5;
+    } else if (anim === 'drink') {
+      const sip = motion * ease(clamp(Math.sin(t * 0.9 + this.seed) * 2 - 0.6, 0, 1));
+      sxR = lerp(-0.55, -1.45, sip); eR = lerp(-1.3, -1.7, sip); iR = 0.3; hx = -0.1 * sip; wR = -sip * 0.16;
+      if (sat) { sxL = -0.4; eL = -0.95; iL = 0.25; }
+    } else if (anim === 'phone') {
+      const tap = motion * ease(clamp(Math.sin(t * 3.6) * 1.5, 0, 1));
+      sxR = -0.35; eR = -1.78; iR = 0.42; sxL = -0.3; eL = -1.47 - tap * 0.12; iL = 0.45; wL = tap * 0.15; wR = -0.1; hx = 0.26; hy = 0;
+    } else if (sat) {
+      const stretch = (t + this.seed * 4) % 36;
+      const shift = motion * (stretch > 31 && stretch < 34 ? Math.sin((stretch - 31) / 3 * PI) ** 2 : 0);
+      sxL = -0.4 - 0.16 * shift; sxR = -0.4; eL = -0.95 + 0.2 * shift; eR = -0.95; iL = iR = 0.25;
+      oL += 0.13 * shift; leanT = -0.04 * shift;
+    } else { sxL = breath * 1.4; sxR = -sxL; }
     this.phoneMesh.visible = anim === 'phone' && !moving && !this.carry; this.mugMesh.visible = anim === 'drink' && !moving && !this.carry;
     // əhval duruşu: pis əhvalda baş aşağı, çiyinlər düşük, bədən azca irəli; yaxşı əhvalda baş qalxıq
     const mv = this.moodV, slump = mv < 0.45 ? 1 : mv > 0.8 ? -0.5 : 0;
-    if (slump && !moving) { hx += 0.14 * slump; sxL += 0.1 * slump; sxR += 0.1 * slump; if (slump > 0) leanT += 0.07; }
-    this.lean = (this.lean || 0) + (leanT - (this.lean || 0)) * Math.min(1, dt * 4);
-    this.body.rotation.x = this.lean;
+    if (slump && !moving && rest < 0.05) { hx += 0.14 * slump; sxL += 0.1 * slump; sxR += 0.1 * slump; if (slump > 0) leanT += 0.07; }
+    this.torso.rotation.x = lerp(this.torso.rotation.x, leanT + breath, 1 - Math.exp(-dt * 5));
+    this.torso.rotation.y = lerp(this.torso.rotation.y, strideSwing * 0.11 * stepWeight, 1 - Math.exp(-dt * 9));
+    this.torso.rotation.z = lerp(this.torso.rotation.z, Math.cos(ph) * 0.034 * stepWeight, 1 - Math.exp(-dt * 9));
     if (lookYaw != null) hy = lookYaw;
-    if (this.waveT > 0) { this.waveT -= dt; sxR = -2.7; oR = 0.28 + Math.sin(t * 11) * 0.22; eR = -0.35; iR = 0; }
+    if (this.waveT > 0) { this.waveT -= dt; if (!rest) { sxR = -2.46; oR = 0.28 + Math.sin(t * 10) * 0.17 * motion; eR = -0.44; iR = 0; wR = Math.sin(t * 10) * 0.34 * motion; } }
     this.blinkT = (this.blinkT ?? rand(1, 4)) - dt;
-    let ey = 1; if (this.blinkT < 0 && !calmMotion) { ey = 0.1; if (this.blinkT < -0.12) this.blinkT = rand(2.5, 6); }
+    let ey = 1; if (this.blinkT < 0) { if (motion) ey = 0.12; if (this.blinkT < -0.105) this.blinkT = rand(2.1, 6.7); }
     const kk = Math.min(1, dt * 22);
-    for (const e of this.eyes) e.scale.y += (ey - e.scale.y) * kk;
+    for (const e of this.eyes) e.scale.y += (lerp(ey, 0.08, rest) - e.scale.y) * kk;
     if (this.mouthT > 0) this.mouthT -= dt; // ofis söhbətində replika deyir (ui.js-in speaking bayrağına toxunmur)
     const talking = this.speaking || this.mouthT > 0 || (anim === 'talk' && !walking);
-    this.mouth.scale.set(1, talking ? 1 + Math.abs(Math.sin(t * 12)) * 2.5 : 1, 1);
+    const vowel = talking ? (motion ? 0.18 + Math.abs(Math.sin(t * 9.7) * Math.cos(t * 5.1)) * 1.55 : 0.35) : 0;
+    this.mouth.scale.y = lerp(this.mouth.scale.y, 1 + vowel, 1 - Math.exp(-dt * 16));
     this.mouth.rotation.z = this.moodV < 0.45 && !talking ? 0 : Math.PI; // pis əhvalda qaşqabaq
-    const k = Math.min(1, dt * 10), ka = Math.min(1, dt * (moving ? 18 : 9)), p = this.pose;
+    const k = 1 - Math.exp(-dt * 10), ka = 1 - Math.exp(-dt * (moving ? 18 : 9)), p = this.pose;
     p[0] += (sxL - p[0]) * ka; p[1] += (sxR - p[1]) * ka; p[2] += (oL - p[2]) * ka; p[3] += (oR - p[3]) * ka;
     p[4] += (iL - p[4]) * ka; p[5] += (iR - p[5]) * ka; p[6] += (eL - p[6]) * ka; p[7] += (eR - p[7]) * ka;
     this.armL.rotation.set(p[0], -p[4], p[2]); this.armR.rotation.set(p[1], p[5], -p[3]);
     this.elbowL.rotation.x = p[6]; this.elbowR.rotation.x = p[7];
+    this.handL.rotation.x = lerp(this.handL.rotation.x, wL, ka);
+    this.handR.rotation.x = lerp(this.handR.rotation.x, wR, ka);
     this.head.rotation.x += (hx - this.head.rotation.x) * k; this.head.rotation.y += (hy - this.head.rotation.y) * k; this.head.rotation.z += (hz - this.head.rotation.z) * k;
     if (this.flashT > 0) this.flashT -= dt;
+    this.updateVisibility();
     this.updateLabel();
+  }
+  updateVisibility() {
+    const height = this.pos.y;
+    const visible = this.inScene && !this.offsite && (floorView === 'all' || (floorView === 'rest' && height > 0.02) || (floorView === 'office' && height < REST_FLOOR_Y - 0.02));
+    this.group.visible = this.labelObj.visible = visible;
   }
   progress() { if (this.liveProg != null) return this.liveProg; return this.progTimer ? clamp(1 - this.progTimer.t / this.progTimer.dur, 0, 1) : null; }
   updateLabel() {
@@ -405,7 +617,7 @@ export class Agent {
     if (sb) { const w = Math.round(p * 100); if (w !== this._pw) { this._pw = w; this.elBarI.style.width = w + '%'; } }
     if (this.status !== this._ls) { this._ls = this.status; this.elDot.style.background = STATUS[this.status][1]; }
     // masada sakit işləyəndə balon gizlənir: yalnız ad görünür
-    const calm = this.flashT <= 0 && (this.status === 'work' || this.status === 'think') && this !== selectedAgent;
+    const calm = this.flashT <= 0 && ['work', 'think', 'research'].includes(this.status) && this !== selectedAgent;
     if (calm !== this._calm) { this._calm = calm; this.el.classList.toggle('calm', calm); }
   }
 }
@@ -437,7 +649,18 @@ export const ENTRY = { x: -14, z: 13.3 }; // giriş: kiçik otağın cənubunda
 export const isHired = id => AGENTS.find(a => a.id === id)?.hired;
 function show(a, on) {
   if (on) a.seat = assignSeat(a.id); else releaseSeat(a.id); // masa yeri: ilk boş yer
-  a.group.visible = on; a.labelObj.visible = on; setDesk(a.id, on);
+  a.inScene = on; a.updateVisibility(); setDesk(a.id, on);
+}
+function assignRestBeds() {
+  const unavailable = new Set(AGENTS.map(agent => agent.bed).filter(Boolean));
+  for (const agent of AGENTS) {
+    if (!agent.hired || agent.bed) continue;
+    const bed = REST_BEDS.find(slot => !unavailable.has(slot));
+    if (!bed) break;
+    agent.setRestBed(bed);
+    unavailable.add(bed);
+    if (agent.offsite && officeNight && agent.mode === 'free' && !agent.speaking) agent.startLife();
+  }
 }
 // ilk yükləmədə: animasiyasız
 // ofisin mərhələsi işçi sayına görə; böyüyəndə hooks.onStage xəbər verir
@@ -453,17 +676,23 @@ function reseat() {
 }
 export function initStaff(ids) {
   fitStage(ids.length, false);
-  for (const a of AGENTS) if (!ids.includes(a.id)) { a.hired = false; show(a, false); a.interrupt(); a.mode = 'away'; a.status = 'away'; a.task = ''; }
+  for (const a of AGENTS) if (!ids.includes(a.id)) { a.hired = false; show(a, false); a.interrupt(); a.setRestBed(null); a.mode = 'away'; a.status = 'away'; a.task = ''; }
   for (const id of ids) { const a = byId(id); if (!a) continue; a.hired = true; show(a, true); a.placeAtSeat(); }
+  assignRestBeds();
 }
 // serverdən gələn siyahı ilə tutuşdur (animasiyasız)
 export function syncStaff(ids) {
   fitStage(ids.length, false);
-  for (const a of AGENTS) if (!ids.includes(a.id) && a.hired) { a.hired = false; a.interrupt(); show(a, false); a.mode = 'away'; a.status = 'away'; a.task = ''; }
+  for (const a of AGENTS) if (!ids.includes(a.id) && a.hired) {
+    a.hired = false; a.interrupt(); show(a, false); a.placeAtSeat(); a.setRestBed(null); a.mode = 'away'; a.status = 'away'; a.task = '';
+  }
+  const arriving = [];
   for (const id of ids) {
     const a = byId(id); if (!a || a.hired) continue;
-    a.hired = true; show(a, true); a.placeAtSeat(); a.startLife();
+    a.hired = true; show(a, true); a.placeAtSeat(); arriving.push(a);
   }
+  assignRestBeds();
+  for (const a of arriving) a.startLife();
 }
 // işə götürüldü: girişdən içəri girir və masasına keçir
 // yaxınlar: münasibətlərində bir-birinin adı keçənlər, sonra eyni şöbə
@@ -475,6 +704,7 @@ export function arrive(a, back = false) {
   if (a.hired) return;
   fitStage(AGENTS.filter(o => o.hired).length + 1, true);
   a.hired = true; a.pos.set(ENTRY.x, 0, ENTRY.z); a.sit = 0; a.sitTarget = 0; a.sitAt = null; a.swivelTo = null; a.rot = a.targetRot = PI; show(a, true);
+  assignRestBeds();
   a.run(async () => {
     a.say(back ? 'Yenidən buradayam…' : 'Salam, bu gün ilk günümdür');
     await a.goHome(); a.anim = 'idle'; a.faceBoss = false;
@@ -500,7 +730,7 @@ export function leave(a) {
     setDesk(a.id, false); a.carry = true; a.anim = 'carry';
     a.say('Hamıya uğurlar…');
     await a.walkTo(ENTRY.x, ENTRY.z); a.carry = false; await a.sleep(2.5);
-    show(a, false); a.mode = 'away'; a.task = '';
+    show(a, false); a.setRestBed(null); assignRestBeds(); a.mode = 'away'; a.task = '';
     fitStage(AGENTS.filter(o => o.hired).length, true);
     await a.sleep(1e9);
   }, 'away');
@@ -525,7 +755,7 @@ export { DEPTS };
    Server SSE ilə { type: 'talk', talkId, a, b, topic, lines: [{ who, text }] } göndərir (main.js: live.sub('talk', playTalk)).
    İkisi də boşdursa `a` `b`-nin yanına gedir (uzaqdadırlarsa ortadakı açıq fasilə yerində görüşürlər), üz-üzə dayanıb replikaları
    növbə ilə deyirlər (hər biri 2.5-4.5 san), sonra işə qayıdırlar. Biri tapşırıqdadırsa masasında qalır, başını çevirir, balon yenə görünür.
-   Hərəkət azaldılıbsa heç kim yerimir, yalnız balonlar. Eyni anda ən çox 2 söhbət. Aralarda kiçik yerli söhbətlər (SMALL) ofisi canlı saxlayır.
+   Hərəkət azaldılıbsa heç kim yerimir, yalnız balonlar. Eyni anda ən çox 2 söhbət.
    Sınaq üçün: window.playTalk(ev). */
 const TALKS = new Map(); // talkId → söhbət
 const TALK_QUEUE = [];   // gözləyən server söhbətləri (ən çox 3)
@@ -536,18 +766,19 @@ export const talkPending = a => inTalk(a) || TALK_QUEUE.some(q => q.a === a.id |
 // Rəhbərin göstərişi ilə gedən söhbətdə (ev.order) gedən həmişə `a`-dır (direktor hədəfin yanına gedir, əksinə yox).
 // Rəhbərlə yazışması (speaking) ona mane olmur; yalnız iclasda, kampaniyada və ya öz tapşırığındadırsa yerində qalır.
 const orderWalk = a => a.hired && (a.mode === 'free' || a.mode === 'talk');
-const canWalk = a => a.hired && a.mode === 'free' && !a.speaking;
+const canWalk = a => a.hired && a.mode === 'free' && !a.speaking && !a.activeActivity;
 const lineSec = t => clamp(2.5 + String(t).length * 0.035, 2.5, 4.5);
 export function playTalk(ev) {
   const A = byId(ev?.a), B = byId(ev?.b);
   const who = w => (w === 'A' ? ev.a : w === 'B' ? ev.b : w); // modelin A/B forması da qəbul olunur
   const lines = (Array.isArray(ev?.lines) ? ev.lines : []).map(l => l && { ...l, who: who(l.who) }).filter(l => l && typeof l.text === 'string' && l.text.trim() && (l.who === ev.a || l.who === ev.b)).slice(0, 6);
   if (!A || !B || A === B || !A.hired || !B.hired || !lines.length) return false;
+  if (!ev.order && officeNight) return false;
   if ((TALKS.size >= MAX_TALKS && !ev.order) || inTalk(A) || inTalk(B)) {
     if (!ev.local && TALK_QUEUE.length < 3 && !TALK_QUEUE.some(q => q.talkId === ev.talkId)) { if (ev.order) TALK_QUEUE.unshift(ev); else TALK_QUEUE.push(ev); }
     return false;
   }
-  const T = { id: ev.talkId || 'loc' + Math.random().toString(36).slice(2, 8), who: [A, B], done: false, order: !!ev.order, real: !ev.local };
+  const T = { id: ev.talkId || 'loc' + Math.random().toString(36).slice(2, 8), who: [A, B], done: false, order: !!ev.order };
   TALKS.set(T.id, T);
   runTalk(T, A, B, lines).catch(e => { if (e !== CANCEL) console.error(e); }).finally(() => {
     T.done = true; TALKS.delete(T.id);
@@ -573,7 +804,7 @@ async function runTalk(T, A, B, lines) {
       meetPoi.busy = mover;
       const mx = (A.pos.x + B.pos.x) / 2 - meetPoi.x, mz = (A.pos.z + B.pos.z) / 2 - meetPoi.z;
       spot = { x: meetPoi.x, z: meetPoi.z }; hostSpot = freeSpot(meetPoi.x, meetPoi.z, Math.atan2(mx, mz), 1.0);
-    } else if (host.atHome()) spot = sideSpot(host);
+    } else if (host.atHome() || host.restProgress != null) spot = sideSpot(host);
     else spot = freeSpot(host.pos.x, host.pos.z, Math.atan2(mover.pos.x - host.pos.x, mover.pos.z - host.pos.z), 0.9);
   }
   let arrived = !mover;
@@ -585,6 +816,7 @@ async function runTalk(T, A, B, lines) {
         await a.walkTo(spot.x, spot.z, null, null);
         if (meetPoi) meetPoi.busy = null; arrived = true;
       } else if (hostSpot) await a.walkTo(hostSpot.x, hostSpot.z, null, null);
+      else if (a.restProgress != null) await a.goHome();
       a.status = 'chat'; a.anim = 'idle'; a.lookAt = (a === A ? B : A).pos;
       await stay(a);
     }, 'talk');
@@ -597,32 +829,6 @@ async function runTalk(T, A, B, lines) {
     const sp = byId(l.who); if (!sp?.hired) continue;
     const sec = lineSec(l.text);
     sp.flash(l.text.trim().slice(0, 220), sec); sp.mouthT = sec * 0.85;
-    if (T.real) heard('said', sp.id, l.text);
     await gsleep(sec + 0.35);
   }
-}
-
-// Kiçik yerli görüşlər: hazır dialoq yoxdur. Biri yaxındakı həmkarına real bir şey göstərir: son Ulduzgram postu və ya
-// üzərində işlədiyi real tapşırıq. Deyiləcək real şey yoxdursa, görüş olmur (ofisdə əsl söhbətləri server yazır).
-const NODS = ['Hə.', 'Aha.', 'Baxaram.', 'Gördüm.'];
-function realLine(a) {
-  const post = realOf(REAL.post, a.id), job = realOf(REAL.job, a.id);
-  if (post && Math.random() < 0.5) return `Ulduzgram-a yazmışam: «${post.slice(0, 100)}»`;
-  if (job) return `«${job.slice(0, 90)}» üzərindəyəm.`;
-  return post ? `Ulduzgram-a yazmışam: «${post.slice(0, 100)}»` : '';
-}
-let smallT = 30 + Math.random() * 20, lastSmall = '';
-export function tickTalk(dt) {
-  smallT -= dt; if (smallT > 0) return;
-  smallT = 32 + Math.random() * 40;
-  if (TALKS.size >= 1) return; // bir yer həmişə server söhbəti üçün boş qalır
-  const pool = AGENTS.filter(a => canWalk(a) && a.atHome());
-  if (pool.length < 2) return;
-  const a = pick(pool);
-  // yaxında oturanlardan biri (bəzən eyni şöbədən)
-  const near = pool.filter(o => o !== a).sort((p, q) => Math.hypot(p.pos.x - a.pos.x, p.pos.z - a.pos.z) - Math.hypot(q.pos.x - a.pos.x, q.pos.z - a.pos.z)).slice(0, 4);
-  const b = near.find(o => o.def.dept === a.def.dept && Math.random() < 0.5) || pick(near);
-  const line = realLine(a); if (!line || line === lastSmall) return;
-  lastSmall = line;
-  playTalk({ local: true, talkId: 'loc' + Date.now(), a: a.id, b: b.id, lines: [{ who: a.id, text: line }, { who: b.id, text: pick(NODS) }] });
 }

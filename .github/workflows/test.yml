@@ -43,6 +43,30 @@ jobs:
         run: for f in *.mjs test/*.mjs eslint.config.mjs; do node --check "$f"; done
       - run: npm test
 
+  browser:
+    name: Browser smoke test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix "${{ runner.temp }}/marketinq-browser-qa" --ignore-scripts --no-audit --no-fund playwright@1.58.2
+      - if: runner.os == 'Linux'
+        run: node "${{ runner.temp }}/marketinq-browser-qa/node_modules/playwright/cli.js" install chromium --with-deps
+      - if: runner.os == 'Windows'
+        run: node "${{ runner.temp }}/marketinq-browser-qa/node_modules/playwright/cli.js" install chromium
+      - env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/marketinq-browser-qa/node_modules/playwright
+        run: node --test test/e2e/office.test.mjs
+      - if: runner.os == 'Windows'
+        run: node --test --test-name-pattern="Windows:" test/qadaga-windows.test.mjs
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,8 +103,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Xəbərdarlıq rejimi: Ruflo-nun tranzitiv asılılığında məlum zəiflik (cross-spawn, yalnız Windows-da .bat işlədəndə) qırmızı
-      # status yaratmasın deyə. Nəticə addımın jurnalında görünür; Dependabot yeniləməni təklif edir.
       - name: Asılılıq auditi (istehsal asılılıqları)
-        continue-on-error: true
         run: npm audit --omit=dev --audit-level=high

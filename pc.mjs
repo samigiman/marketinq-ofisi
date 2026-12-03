@@ -11,12 +11,14 @@
 
 import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
-import { mkdir, readdir, stat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
+import { mkdir, readdir, stat, lstat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
 const HOME = os.homedir();
+const inputError = (message, code = 400) => Object.assign(new Error(message), { code });
 const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
 const defaultRoot = () => (process.platform === 'darwin' ? '/Users/Shared/marketinq-ofisi/kompyuterler' : path.join('/var/tmp', 'marketinq-ofisi', 'kompyuterler'));
 
@@ -24,7 +26,6 @@ export function createComputers({ team, projectRoot, emit }) {
   const root = path.resolve(process.env.PC_DIR || defaultRoot());
   const journalDir = path.join(root, '.jurnal'); // agentin öz qovluğundan kənarda: jurnalı dəyişə bilməz
   const codexOn = process.env.CODEX === '1';
-  const ids = team.map(t => t.id);
   // Siyahı canlı oxunur: ayarlardan sonra əlavə olunan yeni işçilər də tanınır (bir dəfəlik xəritə köhnə qalırdı)
   const byId = new Proxy({}, { get: (_, id) => team.find(t => t.id === id) });
   const dirOf = id => path.join(root, id);
@@ -33,10 +34,15 @@ export function createComputers({ team, projectRoot, emit }) {
   const homeInside = inside(root, HOME); // PC_DIR ev qovluğundadırsa, evi bütövlükdə bağlaya bilmərik
 
   async function ensure(id) {
+    await mkdir(dirOf(id), { recursive: true });
+    const owner = await realpath(root);
+    if (await realpath(dirOf(id)) !== path.join(owner, id)) throw inputError('Kompüter qovluğu etibarlı deyil.', 409);
     await mkdir(path.join(dirOf(id), 'isler'), { recursive: true });
     await mkdir(journalDir, { recursive: true });
     const readme = path.join(dirOf(id), 'README.txt');
-    if (!existsSync(readme)) await writeFile(readme, `${byId[id].name} · ${byId[id].role}\n\nisler/  hazır işlər\n`);
+    await writeFile(readme, `${byId[id].name} · ${byId[id].role}\n\nisler/  hazır işlər\n`, { flag: 'wx' }).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
   }
 
   function log(id, kind, text) {
@@ -55,8 +61,11 @@ export function createComputers({ team, projectRoot, emit }) {
   }
 
   // Claude sandbox ayarları: oxumaq üçün bağlı yerlər.
-  function claudeSettings(id) {
-    const others = ids.filter(x => x !== id).map(dirOf);
+  async function claudeSettings(id) {
+    const entries = await readdir(root, { withFileTypes: true });
+    const ids = new Set([...team.map(member => member.id), ...entries.filter(entry => entry.isDirectory()).map(entry => entry.name)]);
+    ids.delete(id);
+    const others = Array.from(ids, dirOf);
     const denyRead = [journalDir, ...others];
     if (!inside(root, projectRoot)) denyRead.push(projectRoot);
     if (!homeInside) denyRead.push('~/');
@@ -83,6 +92,7 @@ export function createComputers({ team, projectRoot, emit }) {
   // Bir agent prosesi: JSON sətirlərini oxuyur, onLine(ev) hər sətir üçün.
   function spawnJsonl(cmd, args, { cwd, env, timeoutMs, signal, onLine }) {
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(signal.reason);
       const p = track(spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
       let buf = '', err = '';
       const timer = setTimeout(() => { stopProc(p); reject(new Error('Vaxt bitdi')); }, timeoutMs);
@@ -104,33 +114,44 @@ export function createComputers({ team, projectRoot, emit }) {
   }
 
   async function runClaudePc(id, opts) {
-    const { model, system, prompt, onDelta = () => {}, env, timeoutMs, signal, web, tools } = opts; // tools: alət siyahısını daraltmaq (məs. öyrənmədə əmr işlətmək olmur)
+    const { model, system, prompt, onDelta = () => {}, env, timeoutMs, signal, web, tools, budgetUsd, maxTurns } = opts;
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--restricted', '--tools', tools || `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', claudeSettings(id),
+      '--restricted', '--tools', tools || `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', await claudeSettings(id),
       ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
       '--permission-mode', 'acceptEdits', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
-      '--no-session-persistence', '--model', model, '--system-prompt', system];
+      '--no-session-persistence', ...(budgetUsd > 0 ? ['--max-budget-usd', String(budgetUsd)] : []),
+      ...(Number.isInteger(maxTurns) && maxTurns > 0 ? ['--max-turns', String(maxTurns)] : []),
+      '--model', model, '--system-prompt', system];
     let acc = '', final = null;
+    const pendingTools = new Map();
     const { err } = await spawnJsonl('claude', args, {
       cwd: dirOf(id), env, timeoutMs, signal,
       onLine: ev => {
         if (ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') { acc += ev.event.delta.text; onDelta(acc); }
-        else if (ev.type === 'assistant') for (const b of ev.message?.content || []) { if (b.type === 'tool_use') log(id, ...claudeTool(id, b.name, b.input)); }
+        else if (ev.type === 'assistant') for (const b of ev.message?.content || []) {
+          if (b.type !== 'tool_use') continue;
+          if (opts.onToolResult && b.id) pendingTools.set(b.id, { name: b.name, input: b.input });
+          log(id, ...claudeTool(id, b.name, b.input));
+        }
         else if (ev.type === 'user') for (const b of ev.message?.content || []) {
           if (b.type !== 'tool_result') continue;
           const text = Array.isArray(b.content) ? b.content.map(c => c.text || '').join('\n') : b.content;
+          const tool = pendingTools.get(b.tool_use_id);
+          pendingTools.delete(b.tool_use_id);
+          if (tool && !b.is_error && String(text || '').trim()) opts.onToolResult(tool.name, tool.input, String(text));
           if (b.is_error) log(id, 'err', tail(text, 3)); else if (text && !/^(The file|File created|Wrote)/.test(text)) log(id, 'out', tail(text));
         } else if (ev.type === 'result') final = ev;
       },
     });
     if (final) opts.onResult?.(final);
+    if (final?.subtype === 'error_max_budget_usd') throw Object.assign(new Error('Claude çağırışının təxmini xərc həddi doldu'), { kind: 'budget' });
     if (final?.is_error) throw new Error(final.result || 'Claude xətası');
     const text = (final?.result || '').trim();
     if (!text) throw new Error(err.trim().split('\n').pop() || 'Boş cavab');
     return text;
   }
 
-  async function runCodexPc(id, { system, prompt, onDelta, env, timeoutMs, signal }) {
+  async function runCodexPc(id, { system, prompt, onDelta = () => {}, env, timeoutMs, signal, onResult }) {
     const args = ['exec', '--json', '-C', dirOf(id), '--skip-git-repo-check', '-s', 'workspace-write', '-c', 'mcp_servers={}'];
     if (process.env.CODEX_MODEL) args.push('-m', process.env.CODEX_MODEL);
     args.push(`${system}\n\n---\n\n${prompt}`);
@@ -145,6 +166,7 @@ export function createComputers({ team, projectRoot, emit }) {
           if (it.type === 'file_change') for (const c of it.changes || []) log(id, 'file', `${c.kind === 'add' ? 'yazdı' : 'düzəltdi'}  ${rel(id, c.path)}`);
           if (it.type === 'agent_message') { last = it.text || ''; onDelta(last); }
         }
+        if (ev.type === 'turn.completed') onResult?.({ usage: ev.usage, num_turns: 1 });
         if (ev.type === 'turn.failed' || ev.type === 'error') failure = ev.error?.message || ev.message || 'Codex xətası';
       },
     });
@@ -155,10 +177,11 @@ export function createComputers({ team, projectRoot, emit }) {
   // Alətli iş: personajın kompüterində. Uğursuz Codex → Claude ilə təkrar.
   async function run(id, opts) {
     await ensure(id);
-    const engine = engineOf(id);
+    const engine = opts.engine || engineOf(id);
     busy.set(id, { since: Date.now(), engine });
     log(id, 'note', `iş başladı (${engine})`);
     try {
+      if (engine === 'codex' && opts.engine) return await runCodexPc(id, opts);
       if (engine === 'codex' && !opts.tools) {
         try { return await runCodexPc(id, opts); }
         catch (e) { if (e.name === 'AbortError') throw e; log(id, 'err', `Codex işləmədi: ${e.message}. Claude ilə davam edirəm.`); }
@@ -185,17 +208,36 @@ export function createComputers({ team, projectRoot, emit }) {
     } finally { busy.delete(id); log(id, 'note', 'iş bitdi'); }
   }
 
+  async function createInput(id, { title, text } = {}) {
+    if (typeof title !== 'string' || typeof text !== 'string' || !title.trim() || title.length > 80
+      || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 32_000) {
+      throw inputError('Adı (ən çox 80 simvol) və mətni (ən çox 32 KB) daxil edin.');
+    }
+    await ensure(id);
+    const base = await realpath(root);
+    const workspace = await realpath(dirOf(id));
+    if (workspace !== path.join(base, id)) throw inputError('Kompüter qovluğu etibarlı deyil.', 409);
+    const label = title.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim();
+    const slug = label.toLocaleLowerCase('az').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sened';
+    const file = `qeyd-${slug}-${randomUUID().slice(0, 12)}.md`;
+    await writeFile(path.join(workspace, file), `# ${label}\n\n${text.trim()}\n`, { mode: 0o600, flag: 'wx' });
+    log(id, 'file', `rəhbər əlavə etdi: ${file}`);
+    return file;
+  }
+
   // Fayl ağacı (monitor və pəncərə üçün).
   async function files(id) {
     const base = dirOf(id); if (!existsSync(base)) return [];
     const out = [];
     const walk = async (d, depth) => {
       if (depth > 4 || out.length >= 400) return;
-      for (const n of (await readdir(d)).sort()) {
+      const names = await readdir(d).catch(() => []);
+      for (const n of names.sort()) {
+        if (out.length >= 400) break;
         if (n.startsWith('.')) continue;
-        const f = path.join(d, n); const s = await stat(f);
-        if (s.isDirectory()) { out.push({ f: path.relative(base, f) + '/', dir: true }); await walk(f, depth + 1); }
-        else out.push({ f: path.relative(base, f), size: s.size, t: s.mtimeMs });
+        const f = path.join(d, n), s = await lstat(f).catch(() => null);
+        if (s?.isDirectory()) { out.push({ f: path.relative(base, f) + '/', dir: true }); await walk(f, depth + 1); }
+        else if (s?.isFile()) out.push({ f: path.relative(base, f), size: s.size, t: s.mtimeMs });
       }
     };
     await walk(base, 0);
@@ -204,7 +246,9 @@ export function createComputers({ team, projectRoot, emit }) {
 
   // Faylı oxu: yalnız agentin qovluğundan, simlink ilə çıxmaq olmaz, yalnız mətn.
   async function readText(id, rel) {
-    const base = await realpath(dirOf(id)).catch(() => null); if (!base) return null;
+    const parent = await realpath(root).catch(() => null);
+    const base = await realpath(dirOf(id)).catch(() => null);
+    if (!parent || base !== path.join(parent, id)) return null;
     const full = await realpath(path.resolve(base, String(rel || ''))).catch(() => null);
     if (!full || !inside(full, base) || full === base) return null;
     const s = await stat(full); if (!s.isFile()) return null;
@@ -216,5 +260,5 @@ export function createComputers({ team, projectRoot, emit }) {
 
   const status = id => ({ engine: byId[id]?.engine || 'claude', runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });
 
-  return { root, ensure, run, runMock, files, readText, journal, status, log };
+  return { root, ensure, run, runMock, files, readText, createInput, journal, status, log };
 }

@@ -19,6 +19,11 @@ fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify({ cli: 'claude',
 let b = {}; try { b = JSON.parse(fs.readFileSync(path.join(dir, 'claude.json'), 'utf8')); } catch {}
 const out = o => console.log(JSON.stringify(o));
 if (b.mode === 'quota') { out({ type: 'result', is_error: true, result: 'Claude AI usage limit reached, resets at 5pm', total_cost_usd: 0 }); process.exit(1); }
+if (b.delay) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, b.delay);
+if (b.web) {
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'web1', name: 'WebSearch', input: { query: 'Sınaq sorğusu' } }] } });
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'web1', content: 'Sınaq nəticəsi', is_error: b.web === 'error' }] } });
+}
 const text = b.text || 'Claude cavabı';
 out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
 out({ type: 'result', is_error: false, result: text, total_cost_usd: 0.002, usage: { input_tokens: 5, output_tokens: 5 }, num_turns: 1 });
@@ -144,7 +149,8 @@ test('provayderlər: iki abunəlik qoşulanda işçilər bölünür, əl ilə se
     assert.match(prompt, /Sən Muradsan/, 'persona və ahəngli şəkilçi');
     await new Promise(x => setTimeout(x, 100));
     const c = await fetch(s.base + '/api/cost').then(r => r.json());
-    assert.equal(c.today.unknown, 1, 'abunəlikdə qiymət yoxdur: naməlum sayılır, limitə təsir etmir');
+    assert.equal(c.today.unknown, 1, 'abunəlikdə qiymət yoxdur');
+    assert.equal(c.callsUsed.work, 1, 'abunəlikdə qiymət gəlməsə də, çağırış sayılır');
 
     // tapşırıq Codex-də: mətn rejimi, nəticə faylı yazılır, kompüter jurnalında qeyd
     await s.behave('codex', { text: '## Sloqanlar\n1. Yay gəlir.' });
@@ -163,6 +169,66 @@ test('provayderlər: iki abunəlik qoşulanda işçilər bölünür, əl ilə se
     await post(s.base, '/api/task', { agentId: 'cmo', text: 'Büdcə' });
     assert.equal((await doneC).phase, 'done');
     assert.ok((await s.calls()).some(c => c.cli === 'claude' && c.args.includes('--restricted')), 'Claude-da tam kompüter (sandbox)');
+  } finally { await s.stop(); }
+});
+
+test('provayder: kompüter və araşdırma tələbi mətn provayderinə düşmür', async () => {
+  const s = await setup();
+  try {
+    await post(s.base, '/api/setup', { providers: { assign: { copy: 'codex' } } });
+    await s.behave('claude', { web: true, text: 'Mənbə yoxlandı' });
+    const done = waitEvent(s.base, event => event.type === 'job' && event.phase === 'done');
+    const research = await post(s.base, '/api/task', { agentId: 'copy', text: 'Brend haqqında araşdırma', capability: 'research' });
+    assert.equal(research.status, 200);
+    assert.deepEqual((await done).execution, { provider: 'claude', mode: 'research' });
+    const claude = (await s.calls()).find(x => x.cli === 'claude');
+    assert.equal(flag(claude.args, '--max-budget-usd'), '1');
+    assert.equal(claude.args.includes('--restricted'), true);
+    assert.equal(flag(claude.args, '--allowedTools'), 'WebSearch,WebFetch');
+
+    await s.behave('claude', { web: 'error', text: 'Araşdırma barədə iddia' });
+    const noSource = waitEvent(s.base, event => event.type === 'job' && event.phase === 'error');
+    assert.equal((await post(s.base, '/api/task', { agentId: 'copy', text: 'Brend haqqında araşdırma', capability: 'research' })).status, 200);
+    assert.match((await noSource).error, /Araşdırma aləti uğurlu nəticə qaytarmadı/);
+
+    await s.behave('claude', { mode: 'quota' });
+    const failed = waitEvent(s.base, event => event.type === 'job' && event.phase === 'error');
+    assert.equal((await post(s.base, '/api/task', { agentId: 'copy', text: 'Fayl yarat', capability: 'computer' })).status, 200);
+    assert.match((await failed).error, /limit/i);
+    assert.equal((await s.calls()).filter(x => x.cli === 'codex').length, 0, 'mətn rejimi ilə əvəzlənmir');
+    const unavailable = await post(s.base, '/api/task', { agentId: 'copy', text: 'Fayl yarat', capability: 'computer' });
+    assert.equal(unavailable.status, 409);
+    assert.match((await unavailable.json()).error, /Claude kompüter rejimi/);
+  } finally { await s.stop(); }
+});
+
+test('provayder: gedən çağırışlar büdcə ayırır, qiyməti naməlum olan çağırışlara say limiti tətbiq edilir', async () => {
+  const s = await setup({ COST_DAILY_USD: '0.04', CLAUDE_RUN_BUDGET_USD: '0.04', COST_DAILY_CALLS: '2' });
+  try {
+    await s.behave('claude', { delay: 1000 });
+    const first = post(s.base, '/api/chat', { agentId: 'copy', message: 'birinci' });
+    let reserved;
+    for (let i = 0; i < 40; i++) {
+      reserved = (await fetch(s.base + '/api/cost').then(r => r.json())).reservations.work;
+      if (reserved.calls) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.deepEqual(reserved, { usd: 0.04, calls: 1 });
+    const rejected = await post(s.base, '/api/chat', { agentId: 'copy', message: 'ikinci' });
+    assert.equal(rejected.status, 429);
+    assert.match((await rejected.json()).error, /ayrılıb/);
+    const response = await first;
+    assert.equal(response.status, 200);
+    await response.text();
+    await post(s.base, '/api/setup', { providers: { assign: { copy: 'codex' } } });
+    assert.match(await chat(s.base, 'copy'), /ChatGPT/);
+    const cost = await fetch(s.base + '/api/cost').then(r => r.json());
+    assert.equal(cost.callsUsed.work, 2);
+    assert.equal(cost.today.unknown, 1);
+    const limited = await post(s.base, '/api/chat', { agentId: 'copy', message: 'üçüncü' });
+    assert.equal(limited.status, 429);
+    assert.match((await limited.json()).error, /COST_DAILY_CALLS/);
+    assert.equal((await s.calls()).length, 2);
   } finally { await s.stop(); }
 });
 

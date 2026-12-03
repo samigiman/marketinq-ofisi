@@ -121,3 +121,31 @@ if (args[args.indexOf('--max-turns') + 1] === '1') {
     assert.ok(main.args.includes('--no-session-persistence'));
   } finally { process.env.PATH = oldPath; await rm(dir, { recursive: true, force: true }); }
 });
+
+test('Drive ixracı uzun mətni stdin ilə bütöv ötürür', async () => {
+  const dir = await tmp(), bin = path.join(dir, 'bin');
+  await mkdir(bin);
+  const captured = path.join(dir, 'stdin.txt');
+  const executable = path.join(bin, 'claude');
+  await writeFile(executable, `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args.includes('.')) {
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', tools: [], mcp_servers: [] }));
+} else {
+  fs.writeFileSync(${JSON.stringify(captured)}, fs.readFileSync(0, 'utf8'));
+  console.log(JSON.stringify({ type: 'result', is_error: false, result: 'https://docs.google.com/document/d/TEST/edit' }));
+}
+`);
+  await chmod(executable, 0o755);
+  const oldPath = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + oldPath;
+  try {
+    const { createDocs } = await import('../docs.mjs');
+    const content = 'Kampaniya mətni • '.repeat(1200) + 'YEKUN';
+    const docs = createDocs({ root: dir });
+    const result = await docs.publish({ title: 'Sınaq', content, folder: 'Ofis', env: { ...process.env } });
+    assert.match(result.link, /^https:\/\/docs\.google\.com/);
+    assert.equal(await readFile(captured, 'utf8'), `Title: Sınaq\n<content>\n${content}\n</content>`);
+  } finally { process.env.PATH = oldPath; await rm(dir, { recursive: true, force: true }); }
+});

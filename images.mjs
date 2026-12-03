@@ -106,13 +106,13 @@ export function createImages({ env = () => process.env, keyFile, mock = () => fa
   }
 
   // Sıra: açar varsa əvvəl o (keyfiyyət), sonra abunəlik. Biri alınmasa növbətisi sınanır.
-  async function generate({ prompt, signal }) {
+  async function generate({ prompt, signal, attempt = (_provider, run) => run() }) {
     const order = [...(keyOf('openai') ? [['openai', viaOpenAI]] : []), ...(keyOf('gemini') ? [['gemini', viaGemini]] : []), ...(codexAvailable() ? [['codex', viaCodex]] : [])];
     if (!order.length) throw Object.assign(new Error('Şəkil üçün mənbə yoxdur: ChatGPT abunəliyini qoşun və ya Ayarlarda şəkil açarı yazın'), { code: 409 });
     let last;
     for (const [via, fn] of order) {
-      try { const png = await fn(String(prompt).slice(0, 3000), signal); if (!isPng(png)) throw new Error('Şəkil PNG deyil'); return { png, via }; }
-      catch (e) { if (e.name === 'AbortError') throw e; last = e; }
+      try { const png = await attempt(via, () => fn(String(prompt).slice(0, 3000), signal)); if (!isPng(png)) throw new Error('Şəkil PNG deyil'); return { png, via }; }
+      catch (e) { if (e.name === 'AbortError' || e.kind === 'office-budget') throw e; last = e; }
     }
     throw last;
   }

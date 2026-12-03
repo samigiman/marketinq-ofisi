@@ -1,14 +1,15 @@
 // Ofis pişiyi Mırmır: ofisdə gəzir, yatağında yatır, bəzən kiminsə masasının yanında oturur.
-import { THREE, scene, camera, REDUCED, geo } from './kit.js';
+import { THREE, office, camera, REDUCED, geo } from './kit.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath } from './nav.js';
 import { CAT_BED, POIS, poiOpen } from './office.js';
 import { toon } from './cute.js';
 import { AGENTS } from './agents.js';
 import { rand, pick, wrapA, hooks } from './util.js';
+import { playOfficeMeow } from './office-audio.js';
 
 const fur = toon('#d98c4a'), light = toon('#f3d9b8'), dark = toon('#2a2522'), pink = toon('#e8a3a0');
-const g = new THREE.Group(); scene.add(g);
+const g = new THREE.Group(); office.add(g);
 const add = (p, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; p.add(m); return m; };
 const S = r => geo('cat-s' + r, () => new THREE.SphereGeometry(r, 16, 12));
 const catMeshes = [];
@@ -36,7 +37,12 @@ el.innerHTML = '<div class="inner"><div class="bubble hide"><div class="bt"></di
 const lbl = new CSS2DObject(el); lbl.position.set(0, 0.75, 0); g.add(lbl);
 const bubble = el.querySelector('.bubble'), bt = el.querySelector('.bt');
 let sayT = 0;
-export function meow(t = pick(['Miyav', 'Mrrr…', 'Miyaaav?'])) { bt.textContent = t; bubble.classList.remove('hide'); sayT = 2.5; }
+export function meow(t = pick(['Miyav', 'Mrrr…', 'Miyaaav?'])) {
+  bt.textContent = t;
+  bubble.classList.remove('hide');
+  sayT = 2.5;
+  playOfficeMeow(g.position);
+}
 
 const pos = new THREE.Vector2(CAT_BED.x, CAT_BED.z);
 let rot = 0, path = [], state = 'sit', timer = 3, t = 0, near = null, slept = true;

@@ -2,13 +2,24 @@
 import { FONT } from './kit.js';
 import { kanbanTex, meetingSpots } from './office.js';
 import { AGENTS, byId, gsleep, sideSpot, DONE, BACKLOG } from './agents.js';
-const nextHired = i => { for (let k = i + 1; k < PIPE.length; k++) if (byId(PIPE[k].id).hired) return k; return -1; };
-import { rand, pick, shuffle, esc, hooks, fileLink } from './util.js';
+import { rand, shuffle, esc, hooks, fileLink } from './util.js';
 import { PIPE, DEPTS } from '../team.js';
 import { live } from '../live.js';
 
-const PRESENT_LINES = ['Bu həftənin gündəliyi', 'Klinikanın yeni xidməti: brif cümə gəlir', 'Büdcə: Meta 40%, Google 30%, qalanı test', 'Mebel kampaniyası: çəkiliş çərşənbə', 'Sual, fikir?'];
-const COMMENTS = ['Razıyam', 'Reels formatı da əlavə edək', 'TikTok-u sınayaq', 'Dizaynı mən götürürəm', 'Jingle yazaram', 'Rəqəmləri izləyəcəm', 'Bloqerlərlə danışaram', 'Landing-i yeniləyək', 'Bu büdcəyə sığmaz'];
+async function meetingAgenda() {
+  if (!live.on) return ['Planlaşdırma görüşü · simulyasiya', 'Müzakirə üçün serveri işə salın'];
+  const [campaigns, center] = await Promise.all([live.campaigns(),
+    fetch('/api/center', { cache: 'no-store' }).then(response => response.ok ? response.json() : null)]);
+  const campaign = campaigns.find(item => item.status === 'running') || campaigns.find(item => item.brief && item.status !== 'cancelled');
+  const { report } = await live.kpi(campaign ? { campaignId: campaign.id } : {});
+  return [
+    campaign ? `${campaign.name} · ${campaign.steps.length}/${campaign.total} mərhələ` : 'Hazırda müzakirə ediləcək kampaniya yoxdur',
+    campaign?.brief?.objective ? `Məqsəd: ${campaign.brief.objective}` : '',
+    report ? `KPI · ${report.source} · ${report.periodStart} – ${report.periodEnd}${report.metrics.conversions === null ? '' : ` · ${report.metrics.conversions} konversiya`}` : 'Bu iş üçün ölçülmüş KPI əlavə edilməyib',
+    ...(center?.running || []).slice(0, 2).map(job => `İcrada: ${job.text}`),
+    ...(center?.errors || []).slice(0, 1).map(item => `Diqqət tələb edir: ${item.error}`),
+  ].filter(Boolean);
+}
 
 /* ---------------- divar: mantar lövhə ---------------- */
 function note(g, x, y, w, text, dept, R) {
@@ -44,6 +55,7 @@ export async function callMeeting() {
   const cmo = byId('cmo');
   const parts = shuffle(AGENTS.filter(a => a.mode === 'free' && a.hired && a !== cmo)).slice(0, 6);
   const m = meeting = { arrived: 0, done: false };
+  const agenda = meetingAgenda().catch(() => ['Cari işlər alınmadı. Komanda Mərkəzində əlaqəni yoxlayın.']);
   const spots = meetingSpots(), PRESENT = spots.present;
   const seats = spots.seats.map(s => ({ ...s, busy: null }));
   hooks.log(null, '<b>Planlaşdırma görüşü</b> başlayır, komanda görüş otağına keçir');
@@ -65,11 +77,10 @@ export async function callMeeting() {
   });
   const expected = parts.length + (cmoIn ? 1 : 0);
   let t = 0; while (m.arrived < expected && t < 28) { await gsleep(0.5); t += 0.5; }
-  for (const line of PRESENT_LINES) {
+  for (const line of await agenda) {
     if (cmo.mode === 'meeting') cmo.say(line);
+    hooks.log(null, esc(line));
     await gsleep(3.2);
-    const p = pick(parts); if (p?.mode === 'meeting') p.flash(pick(COMMENTS), 3);
-    await gsleep(1.6);
   }
   m.done = true;
   hooks.log(null, 'Görüş bitdi, hamı masasına qayıdır');
@@ -86,13 +97,19 @@ export function rememberCampaign(summary) {
   render();
 }
 
-export function finishCampaign({ phase, camp: result }) {
+export function finishCampaign({ phase, camp: result, summary }) {
+  result = summary || result;
+  if (!result) return;
   if (camp.cur?.id === result.id) camp.cur = null;
   rememberCampaign({ ...result, status: phase });
   const name = esc(result.name);
   if (phase === 'error') {
     hooks.log(null, `<b>«${name}»</b> dayandı: ${esc(result.error)}. ${resumeLink(result.id, result.name)}`);
     hooks.toast('Kampaniya dayandı');
+  } else if (['paused', 'review', 'cancelled'].includes(phase)) {
+    const label = { paused: 'fasilədədir', review: 'mərhələ təsdiqi gözləyir', cancelled: 'ləğv edildi' }[phase];
+    hooks.log(null, `<b>«${name}»</b> · ${label}`);
+    hooks.toast(`«${name}» · ${label}`);
   } else {
     const label = phase === 'partial' ? 'yarımçıqdır' : 'hazırdır';
     hooks.log(null, `<b>«${name}»</b> ${label}. ${fileLink(result.file, `Kampaniya: ${result.name}`, 'yekun sənəd')}`);
@@ -100,9 +117,10 @@ export function finishCampaign({ phase, camp: result }) {
   }
 }
 
-async function handoff(a, i, name) {
-  const st = PIPE[i], k = nextHired(i), nx = k >= 0 ? byId(PIPE[k].id) : byId('cmo');
-  if (nx === a || !nx.hired) return;
+async function handoff(a, i, plan = PIPE) {
+  const st = plan[i], k = plan.findIndex((item, index) => index > i && byId(item.id)?.hired);
+  const nx = k >= 0 ? byId(plan[k].id) : byId('cmo');
+  if (nx === a || !nx?.hired) return;
   if (k >= 0) nx.run(async () => {
     if (!nx.atHome()) await nx.goHome();
     nx.status = 'campaign'; nx.anim = 'idle'; nx.say('Təhvil gözləyir');
@@ -116,7 +134,6 @@ async function handoff(a, i, name) {
 }
 
 export async function resumeCampaign(cid, name) {
-  if (camp.cur) { hooks.toast('Bir kampaniya artıq gedir'); return; }
   let from;
   try { ({ from } = await live.resume(cid)); } catch (e) { hooks.toast(e.message); return; }
   hooks.log(null, `<b>«${esc(name)}»</b> ${from + 1}-ci addımdan davam edir`);
@@ -125,17 +142,17 @@ export const resumeLink = (id, name) => `<a href="#" class="flink" data-resume="
 document.addEventListener('click', e => { const l = e.target.closest('[data-resume]'); if (l) { e.preventDefault(); resumeCampaign(l.dataset.resume, l.dataset.name); } });
 
 // Serverdəki kampaniyanı izləyir: from-dan əvvəlki addımlar artıq hazırdır.
-export async function followCampaign(cid, name, from) {
+export async function followCampaign(cid, name, from, plan = PIPE) {
   if (camp.cur) return;
-  const current = { id: cid, name, step: from };
+  const current = { id: cid, name, step: from, plan, status: 'running' };
   camp.cur = current; render();
   const C = () => (live.camp && live.camp.id === cid ? live.camp : null);
   const stepOf = i => C()?.steps[i];
-  for (let i = from; i < PIPE.length; i++) {
+  for (let i = from; i < plan.length; i++) {
     if (camp.cur !== current) break;
     current.step = i; render();
-    const st = PIPE[i], a = byId(st.id);
-    if (!a.hired || stepOf(i)?.skipped) {
+    const st = plan[i], a = byId(st.id);
+    if (!a?.hired || stepOf(i)?.skipped) {
       while (camp.cur === current && !stepOf(i)?.done) await gsleep(0.4);
       continue;
     }
@@ -152,7 +169,7 @@ export async function followCampaign(cid, name, from) {
       } finally { a.liveProg = null; }
       if (camp.cur !== current || stepOf(i)?.skipped) return;
       a.completed(`${st.task}: «${name}»`, false, stepOf(i).file);
-      await handoff(a, i, name);
+      await handoff(a, i, plan);
     }, 'campaign');
     while (camp.cur === current && !stepOf(i)?.done) await gsleep(0.4);
   }
@@ -173,7 +190,7 @@ export async function startCampaign(name) {
       a.status = 'campaign'; a.anim = 'type';
       await a.sleep(rand(5, 7), true);
       a.completed(`${st.task}: «${name}»`, true);
-      await handoff(a, i, name);
+      await handoff(a, i);
     }, 'campaign');
     camp.cur.steps[i] = { done: true };
   }
@@ -186,11 +203,12 @@ export async function startCampaign(name) {
 /* ---------------- tapşırıq ---------------- */
 async function assignTaskLive(a, text, opts = {}) {
   let jobId;
-  try { jobId = await live.task(a.id, text, opts.docs === true); }
-  catch (e) { hooks.toast(e.message); return; }
+  try { jobId = await live.task(a.id, text, opts.docs === true, opts.capability, opts.inputFile); }
+  catch (e) { hooks.toast(e.message); return false; }
   hooks.log(a, `tapşırıq aldı: “${esc(text)}”${live.mode === 'mock' ? ' (demo)' : ''}`);
   hooks.toast(`${a.def.name} tapşırığı aldı`);
   workOn(a, jobId, text);
+  return true;
 }
 // Server özü başlatdığı işlər (komanda hissələri, Rəhbərin geri qaytardığı işin yeni variantı): personaj masasına keçib işləyir.
 live.sub('job', ({ phase, jobId, agentId, text, team, revision, merge }) => {

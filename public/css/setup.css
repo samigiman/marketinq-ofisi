@@ -212,6 +212,7 @@ body.su{min-height:100vh;background:var(--bg)}
 .sw-w-ag{background:#f6f5f1}
 .sw-w-kerpic{background:linear-gradient(#d8d0c4 2px,transparent 2px) 0 0/100% 14px,linear-gradient(90deg,#d8d0c4 2px,transparent 2px) 0 0/28px 28px,linear-gradient(90deg,#d8d0c4 2px,transparent 2px) 14px 14px/28px 28px,#a9523a}
 .sw-w-beton{background:radial-gradient(circle,rgba(0,0,0,.12) 0 1px,transparent 1.5px) 0 0/9px 9px,radial-gradient(circle,rgba(255,255,255,.25) 0 1px,transparent 1.5px) 4px 5px/11px 11px,#b8b6b0}
+.sw-f-travertin{background:repeating-linear-gradient(90deg,#bcb19d 0 1px,transparent 1px 22px),repeating-linear-gradient(180deg,#c2b6a3 0 1px,#e0d4bf 1px 11px,#d8cbb6 12px 22px)}
 .sw-f-palid{background:linear-gradient(90deg,transparent 40%,#a77c4b 40% calc(40% + 1px),transparent 0) 0 0/100% 22px,linear-gradient(90deg,transparent 75%,#a77c4b 75% calc(75% + 1px),transparent 0) 0 11px/100% 22px,repeating-linear-gradient(180deg,#c99c66 0 10px,#a77c4b 10px 11px)}
 .sw-f-qoz{background:linear-gradient(90deg,transparent 30%,#4f3420 30% calc(30% + 1px),transparent 0) 0 0/100% 22px,linear-gradient(90deg,transparent 65%,#4f3420 65% calc(65% + 1px),transparent 0) 0 11px/100% 22px,repeating-linear-gradient(180deg,#6e4a30 0 10px,#4f3420 10px 11px)}
 .sw-f-beton{background:radial-gradient(circle,rgba(0,0,0,.1) 0 1px,transparent 1.5px) 0 0/8px 8px,#a6a49e}

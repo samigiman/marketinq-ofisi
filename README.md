@@ -39,19 +39,19 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 
 ## Hekayə
 
-Ulduz Marketinqi siz (**Rəhbər**) 2018-ci ildə iki otaqda açmısınız. İndi agentlik Fəvvarələr meydanının yaxınlığında köhnə binanın 3-cü mərtəbəsindədir və 24 nəfər işləyir.
+Ulduz Marketinqi siz (**Rəhbər**) 2018-ci ildə iki otaqda açmısınız. İndi agentliyin ofisi Fəvvarələr meydanının yaxınlığındakı binanın aşağı mərtəbəsindədir. Ofis ilkin 6 nəfərlə başlayır və heyəti genişləndirmək olur.
 
 Hər personajın öz tarixi var: Murad bağlanan qəzetdən gəlib və roman yazır, Nərmin Mingəçevirdən təzə gəlib və hamıya "siz" deyir, Zaur Statistika Komitəsindən gəlib və mənbəsiz rəqəmə inanmır. İş haqqında fikirləri var və zəif ideyaya "bəli" demirlər. Kimin kimlə dost olduğu, kimin kimlə mübahisə etdiyi söhbətlərdə görünür. Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.
 
 Qaydalar: [docs/WORLD.md](docs/WORLD.md).
 
-Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofisin kitabı** düyməsi (`?`).
+Bütün hekayə və bələdçi sağ paneldəki **İdarəetmə → Ayarlar → Ofisin kitabı** bölməsindədir (`?`).
 
 ## Nə edə bilərsiniz
 
 | | |
 |---|---|
-| **İzləmək** | Ofisi istənilən bucaqdan görün: fırladın, yaxınlaşın, hərəkət edin. Personajlar işləyir, düşünür, bir-birinə sual verir, qəhvə içir, görüşə toplaşır. Ofisin saatı 09:00-dan 19:00-a qədər gedir, sonra gecə keçidi olur və səhər yenidən başlayır. |
+| **İzləmək** | Binanın çölünə, aşağı ofisə və yuxarıdakı mətbəx və istirahət sahəsinə keçin. Kameranı fırladın və yaxınlaşın. Personajların işi və istirahəti Bakı vaxtına uyğun görünür. |
 | **Danışmaq** | Kiminsə yanına yaxınlaşın, **Danış** düyməsi çıxır (`Enter`). Personaj sizə dönür, əl yelləyir və öz xarakterində cavab verir. |
 | **Tapşırıq vermək** | Personajın kartında **Tapşırıq** tabı. Tapşırıq real agentə gedir; yazdığı mətn nitq balonunda axır, hazır olanda nəticə linki çıxır. Altında **Qəbul et** və **Yenidən et** (irad ilə) düymələri var. |
 | **Kampaniya** | Brifi yazın, heyəti yoxlayın və təsdiqləyin. Komanda 11 mərhələni ardıcıllıqla icra edir. Buraxılan mərhələlər yekunda ayrıca göstərilir. |
@@ -67,9 +67,11 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 
 ## Kampaniya brifi və KPI hesabatı
 
-- **Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və varsa materiallara istinadları yazın. Qaralama diskdə saxlanılır. Brifi və çatışmayan rolları yoxlayandan sonra **Təsdiqlə və başlat** düyməsini basın. Mərhələ buraxılan kampaniya **Yarımçıq** kimi görünür və yekun sənəddə səbəb qeyd olunur.
-- **Komanda Mərkəzi → KPI hesabatı → CSV şablonu.** Sayt analitikası, CRM və ya satış hesabatından bir dövrün yekun göstəricilərini şablonda bir sətirə yazıb yükləyin. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən göstəricinin xanasını boş saxlayın. Xərc və gəlir üçün eyni valyuta kodundan istifadə edin.
-- Əhatə, ziyarət, müraciət, konversiya, gəlir və xərc yüklənmiş fayldan oxunur. Divar ekranında və Komanda Mərkəzində son hesabatın mənbəyi, dövrü və yüklənmə vaxtı göstərilir.
+- **İdarəetmə paneli** (`/operations.html`) kampaniyaları, tapşırıqları, KPI tarixçəsini və nəticələr arxivini 3D səhnəsiz açır. 3D ofisdən də eyni işlərə keçmək mümkündür.
+- **Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və materialları yazın. İlkin seçim heyətdəki icraçılara uyğun mərhələləri daxil edir. Mərhələləri və icraçıları dəyişmək, bir neçə qaralama saxlamaq, hər mərhələdən sonra insan təsdiqi istəmək, icraya fasilə vermək və davam etmək mümkündür. `MAX_ACTIVE_CAMPAIGNS` paralel icra sayını təyin edir (ilkin 2).
+- **İdarəetmə paneli → Kampaniyalar.** Mərhələnin nəticəsini açın, qəbul edin və ya iradla qaytarın. İraddan sonra asılı olan mərhələlər yeni nəticə əsasında yenidən işlənir. Motion mərhələsinin kadrlarından uyğun brauzerdə WebM, jingle mərhələsindən WAV faylı yükləmək olur.
+- **KPI hesabatı → CSV şablonu.** Hər mənbə və hesabat dövrü üçün ayrı sətir yükləyə bilərsiniz. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən xanaları boş saxlayın və hər sətirdə pul məbləğləri üçün bir valyuta kodundan istifadə edin. Tarixçədə eyni mənbənin dövrlərini müqayisə etmək və hesabatı kampaniyaya bağlamaq olur. Divar ekranı ən son hesabatı göstərir.
+- **KPI və mənbələr → Mənbə ayarları.** Google Analytics 4, Instagram Professional, Meta Ads, Google Ads və TikTok Ads üçün yalnız oxuma icazəli bağlantı saxlamaq olur. GA4 üçün davamlı bağlantı OAuth müştəri məlumatları və yeniləmə tokenindən istifadə edir. Instagram hesab üzrə hesabat verir. Digər mənbələrdə ofis kampaniyasına bağlamaq üçün platformadakı kampaniya ID-sini, GA4 üçün kampaniya adını yazın. Canlı avtonom növbədə gündəlik oxunu ayrıca aktivləşdirmək və ya seçilmiş hesabatı agentə vermək mümkündür.
 
 ## Ekran görüntüləri
 
@@ -109,7 +111,7 @@ npm run app
 
 **Proqram kimi:** Chrome və ya Edge-də ünvan sətrindəki "Quraşdır" ikonu (və ya menyu → "Install app"), Safari-də (macOS) File → Add to Dock. Ofis şirkətinizin adı ilə ayrıca pəncərədə açılır.
 
-İlk açılışda **quraşdırma sehrbazı** açılır (Azərbaycan və ingilis dilində): qoşulan abunəlikləri yoxlayır, ofisə və sizə ad verirsiniz, işçilərin adını, cinsini və vəzifəsini dəyişirsiniz, kimin hansı abunəlikdə işləyəcəyini seçirsiniz (və ya avtomatik). Sonra ayarlar yuxarı sağdakı "Ayarlar"dan və ya `http://localhost:5180/setup.html` ünvanından dəyişdirilir. Ətraflı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
+İlk açılışda quraşdırma sehrbazı abunəlikləri yoxlayır. Orada ofisin və işçilərin adlarını, vəzifələrini və abunəliklərini seçə bilərsiniz. Sonradan sağ paneldən **Ayarlar → Ofis ayarlarını aç** və ya `http://localhost:5180/setup.html` ünvanına keçin. [Abunəlik bələdçisi](docs/PROVIDERS.md)
 
 Claude olmadan sınamaq üçün demo rejim:
 
@@ -138,7 +140,7 @@ Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovl
 
 ## Yeniləmə
 
-Yeni versiya çıxanda ofisin yuxarı sol küncündə **Yeniləmə var** görünür. Üstünə basanda nələrin dəyişdiyi yazılır, **Yenilə** düyməsi yeni kodu endirir və ofis özü yenidən başlayır (`npm start` və ya `npm run app` ilə işə salınıbsa). Ofis panelinin sonunda cari versiya və **Yeniləməni yoxla** düyməsi var.
+Yeni versiya çıxanda sağ panelin **Ayarlar** bölməsində **Yeniləmə var** görünür. Üstünə basanda nələrin dəyişdiyi yazılır. **Yenilə** düyməsi kodu endirir və `npm start` və ya `npm run app` ilə işə salınmış ofisi yenidən başladır. Jurnalın sonunda cari versiya və **Yeniləməni yoxla** düyməsi var.
 
 - **Nə qalır:** ayarlarınız, işçiləriniz, yaddaş, işlər və şəkillər (`outputs/` və `yaddas/` qovluqları) yeniləmədən təsirlənmir.
 - **Nə vaxt işləmir:** ofis git ilə yüklənməyibsə (zip), kodda yerli dəyişiklik varsa və ya iş gedirsə. Səbəb dialoqda yazılır, heç nə silinmir.
@@ -162,7 +164,7 @@ Sonra serveri dayandırıb (Ctrl+C) yenidən başladın. Avtomatik yoxlama 6 saa
 3. **Abunəlik CLI-si və giriş.** Ən azı biri: `claude auth login`, `codex login` və ya `gemini` ("Sign in with Google"). Heç biri girişli deyilsə server açılır, amma özü demo rejimə keçir. Vəziyyəti sehrbazdakı "Abunəliklər" addımı göstərir.
 4. **Ruflo modeli.** İlk açılışda server çoxdilli embedding modelini (`multilingual-e5-small`, 8-bit, təxminən 118 MB) Hugging Face-dən `~/.cache/ruflo/models` qovluğuna endirir. Server bunu gözləmir. Model gələnə qədər xatirələr yalnız `yaddas/*.jsonl` fayllarına yazılır və semantik axtarış boş qayıdır. Növbəti açılışlarda yenidən endirilmir. İnternet yoxdursa və ya Ruflo lazım deyilsə: `MEMORY_RUFLO=0`.
 5. **Demo rejim.** Claude olmadan baxmaq üçün `npm run demo`. Animasiya, söhbət balonları və görüşlər işləyir, cavablar nümunədir, xərc qeyd olunmur.
-6. **Yoxlama.** Server açılanda konsolda rejim yazılır. Brauzerdə yuxarı soldakı nişan `Canlı`, `Demo` və ya `Simulyasiya` göstərir. Əmr sətrindən:
+6. **Yoxlama.** Server açılanda konsolda rejim yazılır. Brauzerdə sağdakı **İdarəetmə** panelinin başlığı altında `Canlı`, `Demo` və ya `Simulyasiya` görünür. Rejimi əmr sətrindən də yoxlamaq olar.
 
    ```bash
    curl -s http://localhost:5180/api/health
@@ -207,7 +209,8 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `MOOD_TAU` | `40` | Əhvalın normala qayıtma müddəti, dəqiqə |
 | `SOCIAL` | açıq | `0`: Ulduzgram söndürülür |
 | `SOCIAL_MAX_PER_HOUR` | `40` | Ulduzgram üçün saatlıq model çağırışı limiti |
-| `SOCIAL_TICK` | `25` | Sosial həyatın "tik" aralığı, saniyə |
+| `OFFICE_LIFE_INTERVAL_MIN` | `12` | Avtonom fəaliyyət cəhdləri arasında ən az vaxt, dəqiqə |
+| `OFFICE_LIFE_DAILY` / `OFFICE_LIFE_OVERNIGHT_DAILY` | `18` / `6` | Bütün gün və gecə növbəsi üçün fəaliyyət limitləri |
 | `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-ın gündəlik xərc kvotası |
 | `INITIATIVE` | açıq | `0`: işçilərin Rəhbərə özləri təklif yazması söndürülür |
 | `INITIATIVE_MS` | `14400000` | Təklif cəhdləri arasında vaxt, ms (4 saat) |
@@ -279,8 +282,29 @@ Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şif
 
 - **Bacarıq səviyyəsi 1–5:** eyni mövzunu təkrar öyrənmək və o sahədə iş görmək artırır. Öyrənmə işçinin ümumi təcrübə səviyyəsinə də (yeni → təcrübəli → usta) sayılır.
 - **Görmək və yönləndirmək:** işçinin panelində **Bacarıqlar** tabı: siyahı, səviyyə, qeydi açmaq və «Öyrənsin» (mövzu verə bilərsiniz). Öyrənərkən nə axtardığı **Kompüter** tabında görünür.
-- **Nə vaxt:** canlı rejimdə təxminən 45 dəqiqədən bir bir boş işçi özü öyrənir, gündə ən çox 4 dəfə (`STUDY_MIN`, `STUDY_DAILY`; `STUDY=0` söndürür). Bu, Claude abunəliyi ilə işləyən işçilərdə olur, çünki kompüter və brauzer onlardadır.
+- **Bilik öyrət.** İşçiyə yazılı dərs və mənbə əlavə edin. O, mövzuya uyğun sonrakı tapşırıqlarda dərsi xatırlayır. Simulyasiya maaşı vəzifə bazasına, təsdiqlənmiş bacarıq səviyyələrinə və son 30 gündə qəbul edilən canlı işlərə əsaslanır.
+- **Nə vaxt.** Avtonom növbə açıq olanda boş işçilər araşdırma da seçə bilir. İlkin aralıq 45 dəqiqə, gündəlik canlı öyrənmə həddi 4-dür. `STUDY_MIN`, `STUDY_DAILY` və `STUDY=0` bu davranışı idarə edir. Canlı araşdırma Claude-a qoşulmuş işçilərdə işləyir.
 - **Qoruma:** öyrənərkən işçi əmr işlədə bilmir (yalnız axtarış, oxumaq və öz qovluğuna yazmaq); səhifələrdəki mətn məlumat kimi qəbul olunur, göstəriş kimi yox.
+
+### İşçi kompüteri və mesaj kanalları
+
+İşçini seçib **Kompüter → Kompüterə qoşul** düyməsini basın. Həmin işçinin qovluqları və canlı fəaliyyət jurnalı açılır. Mətn sənədini kompüterdə saxlayıb **Tapşırığa əlavə et** düyməsi ilə müraciətə bağlamaq olur. Xatirələr **Yaddaş** bölməsində axtarışla görünür.
+
+**İdarəetmə → Kanallar** bölməsindən Telegram botunu və ya WhatsApp Business nömrəsini qoşub cavab verəcək işçini seçin. Canlı kanallar yalnız qoşulmuş sahib hesabından gələn mesajlara cavab verir. Ofisdən tələb edilən cavablar həmin sahib hesabına göndərilir. [Mesajlaşma təlimatı](docs/MESSAGING.md)
+
+Komanda Mərkəzində hər işçinin son 30 gündə qeydə alınmış tokenləri, çağırış sayı və məlum xərci görünür. Abunəliyin qaytarmadığı qiymət naməlum göstərilir.
+
+### Agentin fikirləri
+
+**Fikirlər** bölməsində agentin seçdiyi mövzunu, oxuduğu mənbələri, müşahidəsini, şəxsi fikrini və növbəti sualını görmək olur. Canlı araşdırma üçün həmin agentin provayderlərində Claude əlçatan olmalı, veb icazəsi və avtonom növbə açıq olmalıdır. Canlı qeyd ən azı iki oxunmuş mənbədən qısa sübut saxlayır. Son qeydlər növbəti araşdırmada və söhbətdə kontekst kimi istifadə olunur. Agent paylaşmağa qərar verəndə və sosial fəaliyyət aktivdirsə, növbəti paylaşım imkanında qeyd ofisdaxili Ulduzgram-a düşür. Demo qeydlərində veb mənbə göstərilmir.
+
+### Canlı ofis və gecə növbəsi
+
+Sol kənar və ya **B** düyməsi binanın çölünü və mərtəbələri açır. Ofis birinci mərtəbədədir. İkinci mərtəbədə açıq mətbəx, yemək masası, söhbət sahəsi və üç sakit otaq var. Sağ kənar və ya **M** düyməsi idarəetməni açır. **Esc** paneli bağlayır. Telefon ekranında boş yerə toxunmaq seçimləri qısa müddətə göstərir.
+
+Saat Bakı vaxtı ilə işləyir. Adi növbə iş günləri 09:00–19:00 arasındadır. 21:00–06:00 aralığında sakit otaqlarda altı əməkdaş dincələ bilir. Yerlər dolanda qalan əməkdaşlar ofisdən çıxır. Gecə növbəsində işə çağırılan əməkdaş masasına qayıdır, iş bitəndə isə dincəlməyə gedir. Ayarlardan gecə səhnəsini önizləmək olur. Server işlədiyi müddətdə brauzeri bağlamaq olar. Fəaliyyət tarixçəsi diskdə qalır.
+
+Canlı rejimdə avtonom növbə ilkin olaraq bağlıdır. Avtonom işlər yalnız daxili nəticə hazırlayır və mövcud model kvotalarına tabedir. `OFFICE_LIFE_AUTO_DEMO=1` yalnız demo rejimində ilk açılışdan nümunə növbəsini aktivləşdirir.
 
 ### Müsahibə, istefa və qeybət
 
@@ -303,11 +327,11 @@ Fayllar `outputs/sekiller/` qovluğundadır. **İşlər → Şəkillər**-də ba
 
 Terminal və `.env` lazım deyil. Ofis panelinin sonunda **Telefondan giriş**:
 
-1. **Ulduzgram-a baxmaq** və ya **Ofisi idarə etmək** üçün «Şifrə yarat». Şifrəni ofis özü yaradır və **bir dəfə** göstərir; diskdə yalnız duzlu heşi qalır (`outputs/uzaq.json`).
+1. **Fərdi giriş hesabları** bölməsində istifadəçi adı seçin. **Baxış** hesabı kampaniya və KPI ekranını açır. **Redaktə** hesabı ofisdə işləri də idarə edir. Şifrə bir dəfə göstərilir və diskdə duzlu heşi saxlanır (`outputs/uzaq.json`). Ulduzgram və əvvəlki ortaq ofis şifrəsi ayrıca idarə edilir.
 2. **Linki aç**: ofis müvəqqəti ünvan yaradır (`cloudflared` quraşdırılıbsa: macOS `brew install cloudflared`, Windows `winget install Cloudflare.cloudflared`). Link yalnız kompüter və ofis açıq olanda işləyir.
-3. Telefonda linki açın. Ulduzgram üçün istifadəçi adı `rehber`-dir.
+3. Telefonda linki açın və hesabın adı ilə şifrəsini yazın. Ulduzgram üçün istifadəçi adı `rehber`-dir. Ortaq ofis şifrəsi ilə istifadəçi adı boş qalır.
 
-«Söndür» girişi dərhal bağlayır, açıq sessiyalar da bitir. Son şifrə silinəndə link özü bağlanır. Aşağıdakı mühit dəyişənləri köhnə qayda ilə də işləyir və üstündür.
+Hesabın şifrəsini yeniləyəndə və ya girişi ləğv edəndə onun açıq sessiyaları bağlanır. Ofis kompüterində **Giriş və fəaliyyət jurnalı** son girişləri və dəyişiklik sorğularını hesab adı ilə göstərir. Son uzaqdan giriş üsulu söndürüləndə link də bağlanır. Aşağıdakı mühit dəyişənləri ortaq şifrə üçün işləyir.
 
 ### Telefondan idarə (mühit dəyişənləri ilə)
 
@@ -357,7 +381,7 @@ Tapşırıq formasında "Ortaq qovluqdan material götür" işarələnəndə, ag
 | Gemini (Gemini CLI) | Mətn rejimi |
 
 - İlkin qayda "üstünlük sırası"dır: hamı siyahıdakı birinci qoşulu abunəlikdə işləyir (ilkin Claude, tam kompüterlə), qalanları ehtiyatdır. Sehrbazda "Bərabər bölgü" seçmək və istənilən işçini əl ilə istənilən abunəliyə vermək olar.
-- Abunəliyin limiti dolanda iş avtomatik olaraq növbəti qoşulmuş abunəlikdə davam edir (15 dəqiqə sonra birinci yenə yoxlanır).
+- Abunəliyin limiti dolanda mətn işi uyğun ehtiyat provayderlə davam edə bilər. Fayl və ya veb araşdırması üçün tapşırıq formasında müvafiq icra rejimini seçin. Bu rejimlər canlı iş üçün Claude-u tələb edir və ehtiyat mətn provayderinə keçmir.
 - Server açar və şifrə saxlamır: giriş hər CLI-nin öz əmri ilə olur.
 - Codex və Gemini-nin sandbox-u Claude qədər sıx olmadığından onlara alət verilmir. Model alət işlətməyə cəhd etsə proses dayandırılır. Təfərrüat: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
@@ -377,17 +401,22 @@ Animasiya, gəzmək, söhbət balonları və görüşlər **heç vaxt** model ç
 
 ## Xərc və limitlər
 
-Hər `claude` çağırışının qiyməti (CLI-nin `total_cost_usd` sahəsi) `outputs/xerc.jsonl`-a yazılır. İki ayrı gündəlik kvota var:
+Model çağırışları `outputs/xerc.jsonl`-a yazılır. Claude-un `total_cost_usd` sahəsi provayderin təxmini xərcidir. İş və Ulduzgram üçün məbləğ və çağırış sayı ayrıca məhdudlaşdırılır:
 
 | Dəyişən | İlkin | Nə üçün |
 |---|---|---|
 | `COST_DAILY_USD` | `10` | söhbət, tapşırıq, kampaniya, komanda işi, arxiv axtarışı, yaddaşın əks etdirilməsi və yığımı |
 | `SOCIAL_BUDGET_USD` | `1` | Ulduzgram-da işçilərin öz-özünə yazdıqları |
+| `COST_DAILY_CALLS` | `120` | İş üçün gündəlik model çağırışı sayı |
+| `SOCIAL_DAILY_CALLS` | `60` | Ulduzgram üçün gündəlik model çağırışı sayı |
+| `CLAUDE_RUN_BUDGET_USD` | `1` | İş üçün hər Claude çağırışına ayrılan ən çox təxmini məbləğ |
+| `CLAUDE_SOCIAL_RUN_BUDGET_USD` | `0.1` | Ulduzgram üçün hər Claude çağırışına ayrılan ən çox təxmini məbləğ |
 
 - İş kvotası dolanda yeni iş, söhbət və kampaniya `429` alır, mesajda hansı dəyişənin artırılacağı yazılır. Gedən işlər tamamlanır. Yaddaşın əks etdirilməsi və yığımı kvota dolanda sakitcə buraxılır.
 - Sosial kvota dolanda şəbəkə şablon mətnə keçir, real işlər dayanmır. Sosial çağırışlar ayrı növbədədir (1 paralel), real işləri gözlətmir.
 - `COST_DAILY_USD=off` limiti söndürür, qeyd davam edir. Demo rejimdə heç nə qeyd olunmur.
-- Qiymət CLI-dən gəlmirsə, çağırış "naməlum" sayılır və limitə təsir etmir. Panel bunu ayrıca göstərir.
+- Qiymət CLI-dən gəlmirsə, çağırış məbləğdə "naməlum" göstərilir və say kvotasına daxil edilir. `0` və ya `off` müvafiq kvotanı söndürür.
+- Gündəlik dollar limiti açıqdırsa, gedən Claude çağırışlarına qalan büdcədən məbləğ ayrılır. CLI təxmini həddi son addımda aşa bilər. [Claude Code CLI sənədləri](https://code.claude.com/docs/en/cli-reference)
 - İş növbəsi (`MAX_PARALLEL` paralel) `QUEUE_MAX` (ilkin 40) çağırışdan uzun olarsa yeni iş `429` alır.
 - Gün server saatının təqvim günüdür.
 - Oxumaq üçün: `GET /api/cost` (bu gün, mənbə və işçi üzrə, 14 gün), `GET /api/center` (indi nə işləyir, növbə, son xətalar), `GET /api/log` (hadisə jurnalı, `outputs/hadise.jsonl`). Eyni məlumat paneldə **Komanda Mərkəzi** pəncərəsindədir.
@@ -529,8 +558,8 @@ marketinq-ofisi/
 
 ## Hüdudlar
 
-- Dizaynerlər vektor dizayn və foto hazırlayır (bax: "Şəkil"). Video və musiqi personajları hələ real fayl yaratmır: ssenari və struktur yazırlar.
-- KPI paneli son yüklənmiş CSV hesabatını göstərir. Yeni hesabatı ayrıca yükləyin.
+- Kampaniya media faylları ilkin kreativ variantlardır. Animasiya ixracı WebM dəstəkləyən brauzer tələb edir.
+- Ödənişli media planı rəhbər üçün hazırlanır. Reklam dərc etmək və xərci təsdiqləmək platformanın özündə aparılır.
 - Brauzer tabı gizlənəndə animasiya dayanır, server isə işləməyə davam edir.
 - `index.html` birbaşa fayl kimi (`file://`) açılmır; modullar server tələb edir.
 - Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.

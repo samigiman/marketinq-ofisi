@@ -49,6 +49,11 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);opacity:1}
 #stage .labels{position:absolute;inset:0;pointer-events:none}
 #hud-l,#hud-r{position:fixed;top:calc(14px + var(--sa-t));z-index:10;display:flex;align-items:center;gap:var(--s3);height:48px;padding:0 var(--s2) 0 var(--s4)}
 #hud-l{left:calc(14px + var(--sa-l))} #hud-r{right:calc(14px + var(--sa-r));padding:0 var(--s1)}
+#sceneFallback[hidden]{display:none}
+#sceneFallback{position:fixed;top:50%;left:50%;z-index:30;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));padding:24px}
+#sceneFallback h1{margin:0;font-size:var(--fs-4)}
+#sceneFallback .btn{text-decoration:none}
+#hud-r #operationsLink{text-decoration:none}
 .brand{display:flex;align-items:baseline;gap:var(--s3);min-width:0}
 .brand b{font-size:var(--fs-3);font-weight:600;white-space:nowrap}
 .brand span{font-size:var(--fs-1);color:var(--ink-2);white-space:nowrap}
@@ -194,7 +199,9 @@ form.inline{display:flex;gap:var(--s2)}
 .step.skip .s{color:var(--wait)}
 .step .act{display:flex;gap:6px;margin-top:var(--s2);flex-wrap:wrap}
 .camp-brief{display:grid;gap:var(--s2);padding:0;margin:var(--s3) 0 0;border:0;min-width:0}
-.camp-brief[hidden],.kpi-import[hidden]{display:none}
+.camp-brief[hidden],.kpi-import[hidden],#kpiMore[hidden]{display:none}
+.kpi-selection{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.kpi-selection select{min-width:0;max-width:100%}
 .camp-brief label{display:grid;gap:4px;font-size:var(--fs-2);font-weight:500}
 .camp-brief input,.camp-brief textarea{width:100%;min-width:0}
 #campReview{margin-top:var(--s3);font-size:var(--fs-2)}
@@ -321,6 +328,7 @@ dialog#outModal{width:min(780px,calc(100% - 32px))}
 #toast{position:fixed;left:50%;right:auto;bottom:auto;top:calc(76px + var(--sa-t));transform:translate(-50%,-8px);max-width:calc(100% - 32px);opacity:0;pointer-events:none;margin:0;padding:10px 14px;border:0;background:var(--ink);color:#fff;border-radius:var(--r);font-size:var(--fs-2);z-index:60;transition:opacity .2s,transform .2s;overflow:visible;width:max-content}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:99;font-size:var(--fs-3);color:var(--ink-2);transition:opacity .4s}
+#loading[hidden]{display:none}
 
 /* 3D etiketlər: bərk fon, blur yoxdur */
 .lbl{pointer-events:none}
@@ -365,6 +373,8 @@ dialog#book[open]{flex-direction:row}
 /* planşet və telefon: alt vərəq (bottom sheet) */
 @media (max-width:900px){
   #hud-l{left:calc(8px + var(--sa-l));top:calc(8px + var(--sa-t));height:44px;padding:0 var(--s2) 0 var(--s3)} #hud-r{right:calc(8px + var(--sa-r));top:calc(8px + var(--sa-t));height:44px}
+  #hud-l{max-width:calc(100% - 3 * var(--hit) - 44px - var(--sa-l) - var(--sa-r))}
+  .brand b{overflow:hidden;text-overflow:ellipsis}
   .brand span,#clock,.desk-only{display:none!important}
   .mode{font-size:0;gap:0} .mode i{width:10px;height:10px}
   #campChip{top:calc(60px + var(--sa-t));height:40px;max-width:calc(100% - 16px)}
@@ -439,8 +449,8 @@ dialog#book[open]{flex-direction:row}
 .idea{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
 .idea-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
 .idea-h time{margin-left:auto}
-.idea-who{min-height:var(--hit);padding:0 var(--s1);margin-left:calc(-1 * var(--s1));font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
-.idea-who:hover{text-decoration-color:var(--acc)}
+.idea-who{min-height:var(--hit);padding:0 var(--s2);margin-left:calc(-1 * var(--s2));border-radius:var(--r);font-weight:600;color:var(--ink)}
+.idea-who:hover{color:var(--acc);background:var(--acc-soft)}
 .idea-t{margin:0;font-size:var(--fs-2);overflow-wrap:anywhere}
 .idea-b{margin:var(--s1) 0 0;overflow-wrap:anywhere}
 .idea-a{display:flex;gap:var(--s2);margin-top:var(--s3)}
@@ -479,7 +489,7 @@ select:focus{border-color:var(--acc)}
 #outModal .drv-s.bad{color:var(--err)}
 #outModal .drv-s a{display:inline-flex;align-items:center;gap:var(--s1);color:var(--acc)}
 /* ofis jurnalı: söhbət sətri */
-.feed .talk-l{display:inline;min-height:0;padding:0;border:0;background:none;color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.feed .talk-l{display:inline;min-height:0;padding:0 3px;border:0;border-radius:4px;background:var(--acc-soft);color:var(--acc);font-weight:600}
 .feed .talk-k{color:var(--ink-2);margin-right:var(--s1)}
 .feed-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2)}
 .feed-h .lab{margin:0}
@@ -607,7 +617,8 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
 .upd-chip{display:inline-flex;align-items:center;flex:none;min-height:var(--hit);border-radius:var(--r)}
 .upd-chip .chip{gap:var(--s1);white-space:nowrap}
 .upd-chip:hover .chip{background:var(--bg-raised)}
-.tbtn{display:inline-flex;align-items:center;min-height:var(--hit);padding:0 var(--s1);border-radius:var(--r);font-size:var(--fs-2);color:var(--acc);text-decoration:underline;text-underline-offset:2px}
+.tbtn{display:inline-flex;align-items:center;min-height:var(--hit);padding:0 var(--s2);border-radius:var(--r);font-size:var(--fs-2);font-weight:600;color:var(--acc);text-decoration:none}
+.tbtn:hover:not(:disabled){background:var(--acc-soft)}
 .tbtn[disabled]{opacity:.55;cursor:default}
 #updDlg .upd-notes{margin:var(--s3) 0;padding-left:var(--s4);overflow-wrap:anywhere}
 #updDlg .upd-notes li+li{margin-top:var(--s1)}
@@ -637,6 +648,8 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
 .tel-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s1)}
 .tel-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-top:var(--s3)!important}
 .tel-a .btn.sm{min-height:var(--hit)}
+#telAccountForm{align-items:end}
+#telAccountForm label{display:grid;gap:4px;min-width:0}
 .tel-env{margin-top:var(--s2)!important;color:var(--wait)}
 .tel-pw{margin-bottom:var(--s3);padding:var(--s3);border:1px solid var(--acc);border-radius:var(--r);background:var(--acc-soft)}
 .tel-pw h4{margin-bottom:var(--s1)!important}
@@ -654,10 +667,10 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
 
 /* bacarıqlar (işçi paneli) və komanda siyahısında səviyyə nişanı */
 .row .n .chip.lv{flex:none;margin-left:auto;height:20px;align-self:center}
-/* beş bölmə panelə sığsın: düymələr boş yeri bölüşür; dar paneldə (telefon üfüqi) zolaq sürüşür */
-#right .tabs{overflow-x:auto;scrollbar-width:none}
-#right .tabs::-webkit-scrollbar{display:none}
-#right .tabs button{flex:1 0 auto;padding:0 var(--s1)}
+#right .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px var(--s3) 7px}
+#right .tabs button{height:auto;min-height:var(--hit);padding:0 var(--s1);margin:0;border:0;border-radius:8px;font-size:var(--fs-1);overflow-wrap:anywhere}
+#right .tabs button:hover{background:var(--bg-raised)}
+#right .tabs button.on{color:var(--acc);background:var(--acc-soft);font-weight:650}
 .skl-top{margin:0 0 var(--s3);font-weight:500}
 .skl-list{list-style:none;margin:0 0 var(--s4);padding:0}
 .skl{padding:var(--s3) 0;border-top:1px solid var(--line)}

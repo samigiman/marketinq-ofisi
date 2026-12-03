@@ -46,7 +46,11 @@ export function validateCv(cv) {
     try { const v = k === 'age' ? (Number.isInteger(cv?.persona?.age) && cv.persona.age >= 18 && cv.persona.age <= 75 ? cv.persona.age : '') : clean(cv?.persona?.[k], max); if (v !== '') out.persona[k] = v; }
     catch (e) { errors.push(`persona.${k}:${e.message}`); }
   }
-  f('stats', () => ({ tasks: Math.max(0, Math.min(9999, Number(cv?.stats?.tasks) | 0)), accepted: Math.max(0, Math.min(1, +cv?.stats?.accepted || 0)) }));
+  f('stats', () => ({
+    tasks: Math.max(0, Math.min(9999, Number(cv?.stats?.tasks) | 0)), accepted: Math.max(0, Math.min(1, +cv?.stats?.accepted || 0)),
+    ...(Number.isInteger(cv?.stats?.verifiedSkillPoints) ? { verifiedSkillPoints: Math.max(0, Math.min(20, cv.stats.verifiedSkillPoints)) } : {}),
+    ...(Number.isInteger(cv?.stats?.acceptedRecent) ? { acceptedRecent: Math.max(0, Math.min(9999, cv.stats.acceptedRecent)) } : {}),
+  }));
   f('prevCompany', () => clean(cv?.prevCompany, 40));
   f('reference', () => clean(cv?.reference, 400));
   f('knowledge', () => clean(cv?.knowledge, 700));

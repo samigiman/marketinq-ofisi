@@ -33,7 +33,7 @@ const PLANT_N = { az: 1, orta: 2, cox: 4 };
 const DESK_MIX = ['#9a7650', '#8f6c4c', '#e4dccb', '#b7c8bd'];
 // Hazır interyer üslubları: bir kliklə divar, döşəmə, mebel və rəng
 const STYLES = [
-  { id: 'studio', wall: 'isti', floor: 'palid', furniture: 'tebii', accent: '#1f5f4a', chairs: 'yasil', plants: 'orta', art: 'afisa', light: 'isti' },
+  { id: 'studio', wall: 'isti', floor: 'travertin', furniture: 'tund', accent: '#1f5f4a', chairs: 'yasil', plants: 'orta', art: 'afisa', light: 'isti' },
   { id: 'minimal', wall: 'ag', floor: 'kafel', furniture: 'ag', accent: '#3b4045', chairs: 'boz', plants: 'az', art: 'sade', light: 'neytral' },
   { id: 'loft', wall: 'kerpic', floor: 'qoz', furniture: 'tund', accent: '#8a6512', chairs: 'qara', plants: 'orta', art: 'afisa', light: 'isti' },
   { id: 'industrial', wall: 'beton', floor: 'beton', furniture: 'tund', accent: '#1f6f78', chairs: 'boz', plants: 'az', art: 'yox', light: 'soyuq' },
@@ -140,7 +140,7 @@ const T = {
     lookH: 'Ofisin görünüşü', lookLead: 'Hazır üslubu seçin. İstəsəniz, aşağıdakı bölmələrdə hər hissəni ayrıca dəyişin. Önizləmədə dərhal görünür.',
     styleH: 'Hazır üslublar', style_studio: 'İsti studiya', style_minimal: 'Ağ minimal', style_loft: 'Loft kərpic', style_industrial: 'Beton sənaye',
     style_yasil: 'Yaşıl ofis', style_tund: 'Tünd studiya', style_skandi: 'Skandinav ağ', style_deniz: 'Dəniz göyü',
-    styleD_studio: 'Suvaq, palıd, yaşıl stullar', styleD_minimal: 'Ağ divar, kafel, boz stullar', styleD_loft: 'Kərpic, qoz, qara stullar', styleD_industrial: 'Beton, soyuq işıq, afişasız',
+    styleD_studio: 'İsti suvaq, travertin və qoz', styleD_minimal: 'Ağ divar, kafel, boz stullar', styleD_loft: 'Kərpic, qoz, qara stullar', styleD_industrial: 'Beton, soyuq işıq, afişasız',
     styleD_yasil: 'Yaşıl divar, çox bitki', styleD_tund: 'Tünd divar, qara mebel', styleD_skandi: 'Ağ taxta, bej stullar, çox bitki', styleD_deniz: 'Göy divar, ağ taxta',
     gWalls: 'Divar və döşəmə', gFurn: 'Mebel', gGreen: 'Bitki və divar', gLight: 'İşıq', gDecor: 'Bayram bəzəyi', gBrand: 'Loqo və rəng', sumStd: 'standart', sumLogo: 'loqo var',
     accent: 'Əsas rəng', accentHint: 'Afişalarda və işarələrdə görünür. Stul rəngi seçilməyibsə, önizləmədə stullar da bu rəngdədir.', custom: 'Öz rənginiz',
@@ -149,7 +149,7 @@ const T = {
     lowContrast: 'Bu rəngdə yazı zəif oxunur. Bir az tünd və ya açıq rəng seçin.',
     wall: 'Divar', floor: 'Döşəmə', furniture: 'Masalar', chairs: 'Stullar', plants: 'Bitkilər', art: 'Divardakı şəkillər', light: 'İşığın tonu', decor: 'Bayram bəzəyi',
     w_isti: 'İsti suvaq', w_ag: 'Ağ', w_kerpic: 'Kərpic', w_beton: 'Beton', w_yasil: 'Yaşıl', w_goy: 'Göy', w_tund: 'Tünd',
-    f_palid: 'Palıd', f_qoz: 'Qoz', f_beton: 'Beton', f_kafel: 'Kafel', 'f_ag-taxta': 'Ağ taxta', 'f_tund-taxta': 'Tünd taxta',
+    f_travertin: 'Travertin', f_palid: 'Palıd', f_qoz: 'Qoz', f_beton: 'Beton', f_kafel: 'Kafel', 'f_ag-taxta': 'Ağ taxta', 'f_tund-taxta': 'Tünd taxta',
     m_tebii: 'Təbii taxta', m_tund: 'Tünd taxta', m_ag: 'Ağ', m_qara: 'Qara',
     c_yasil: 'Yaşıl', c_boz: 'Boz', c_goy: 'Göy', c_qirmizi: 'Qırmızı', c_bej: 'Bej', c_qara: 'Qara',
     pl_az: 'Az', pl_orta: 'Orta', pl_cox: 'Çox', ar_afisa: 'Afişalar', ar_sade: 'Sadə çərçivələr', ar_yox: 'Yoxdur',
@@ -272,7 +272,7 @@ const T = {
     lookH: 'Office look', lookLead: 'Pick a ready style. If you like, change any part on its own in the sections below. The preview updates right away.',
     styleH: 'Ready styles', style_studio: 'Warm studio', style_minimal: 'White minimal', style_loft: 'Brick loft', style_industrial: 'Concrete industrial',
     style_yasil: 'Green office', style_tund: 'Dark studio', style_skandi: 'Scandinavian white', style_deniz: 'Sea blue',
-    styleD_studio: 'Plaster, oak, green chairs', styleD_minimal: 'White wall, tile, grey chairs', styleD_loft: 'Brick, walnut, black chairs', styleD_industrial: 'Concrete, cool light, no posters',
+    styleD_studio: 'Warm plaster, travertine and walnut', styleD_minimal: 'White wall, tile, grey chairs', styleD_loft: 'Brick, walnut, black chairs', styleD_industrial: 'Concrete, cool light, no posters',
     styleD_yasil: 'Green wall, many plants', styleD_tund: 'Dark wall, black furniture', styleD_skandi: 'White wood, beige chairs, many plants', styleD_deniz: 'Blue wall, white wood',
     gWalls: 'Wall and floor', gFurn: 'Furniture', gGreen: 'Plants and wall art', gLight: 'Light', gDecor: 'Holiday decor', gBrand: 'Logo and colour', sumStd: 'default', sumLogo: 'logo added',
     accent: 'Main colour', accentHint: 'Used on posters and markers. If no chair colour is chosen, the chairs in the preview use it too.', custom: 'Your own colour',
@@ -281,7 +281,7 @@ const T = {
     lowContrast: 'Text is hard to read on this colour. Pick a slightly darker or lighter one.',
     wall: 'Wall', floor: 'Floor', furniture: 'Desks', chairs: 'Chairs', plants: 'Plants', art: 'Wall art', light: 'Light tone', decor: 'Holiday decor',
     w_isti: 'Warm plaster', w_ag: 'White', w_kerpic: 'Brick', w_beton: 'Concrete', w_yasil: 'Green', w_goy: 'Blue', w_tund: 'Dark',
-    f_palid: 'Oak', f_qoz: 'Walnut', f_beton: 'Concrete', f_kafel: 'Tile', 'f_ag-taxta': 'White wood', 'f_tund-taxta': 'Dark wood',
+    f_travertin: 'Travertine', f_palid: 'Oak', f_qoz: 'Walnut', f_beton: 'Concrete', f_kafel: 'Tile', 'f_ag-taxta': 'White wood', 'f_tund-taxta': 'Dark wood',
     m_tebii: 'Natural wood', m_tund: 'Dark wood', m_ag: 'White', m_qara: 'Black',
     c_yasil: 'Green', c_boz: 'Grey', c_goy: 'Blue', c_qirmizi: 'Red', c_bej: 'Beige', c_qara: 'Black',
     pl_az: 'Few', pl_orta: 'Some', pl_cox: 'Many', ar_afisa: 'Posters', ar_sade: 'Plain frames', ar_yox: 'None',
@@ -1054,7 +1054,7 @@ const DECOR_SVG = {
 };
 // Otaq: divar (lövhə: loqo + ad böyük hərflə, afişa və ya çərçivə), bitkilər, bayram bəzəyi, personajlar, masalar və stullar, döşəmə, işıq çaları.
 function room(lk, cls = '', people = '') {
-  const wall = lk.wall || 'isti', floor = lk.floor || 'palid', acc = lk.accent || DEF_ACCENT, mini = cls === 'mini';
+  const wall = lk.wall || 'isti', floor = lk.floor || 'travertin', acc = lk.accent || DEF_ACCENT, mini = cls === 'mini';
   const desks = lk.furniture ? DESK[lk.furniture] : DESK_MIX, chair = CHAIR[lk.chairs] || acc;
   const dark = wall === 'kerpic' || wall === 'tund';
   const sign = mini ? '' : `<div class="pv-sign" style="color:${dark ? '#f4ede2' : '#34312b'}">${st.hasLogo && st.logoSrc ? `<img src="${esc(st.logoSrc)}" alt="">` : ''}<span>${esc((st.company.trim() || view.defaults.company).toUpperCase())}</span></div>`;

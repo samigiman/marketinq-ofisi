@@ -20,6 +20,16 @@ export const hooks = { select: () => {}, log: () => {}, toast: () => {}, openCom
 
 // Xətti ikonlar (Lucide əsasında, 1.5 qalınlıq). icon('users') → <svg>
 const P = {
+  moon: '<path d="M20.9 13.4A8.9 8.9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  expand: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>',
+  contract: '<path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m8 22 3-6m5 6-3-7 1-6 3 3h3M6 13l3-4 4-1"/>',
+  plus: '<path d="M5 12h14m-7-7v14"/>',
+  minus: '<path d="M5 12h14"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
@@ -40,6 +50,7 @@ const P = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
   arrowl: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
   arrowr: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
@@ -117,7 +128,7 @@ export function initDialog(dlg) {
   dlg.addEventListener('close', () => {
     let o = dlg._opener; const key = dlg._openerFile; dlg._opener = null;
     if ((!o || !o.isConnected) && key) o = document.querySelector(`[data-file="${CSS.escape(key)}"]`); // panel yenidən çəkilibsə eyni faylın düyməsi
-    const t = o && o.isConnected && visible(o) ? o : document.querySelector('#dock button');
+    const t = o && o.isConnected && visible(o) ? o : document.querySelector('#stage canvas');
     t?.focus({ preventScroll: true });
     dlg.dispatchEvent(new CustomEvent('dlgclose'));
   });
