@@ -12,6 +12,7 @@ import { openBook } from '../book.js';
 import { imageBlock, wireImageBlock, showGallery } from './images.js';
 import { versionLine } from './update.js';
 import { phoneLine } from './phone.js';
+import { kpiPanel, refreshKpi, wireKpiPanel } from './kpi.js';
 
 const $ = id => document.getElementById(id);
 const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
@@ -55,7 +56,7 @@ $('dock').innerHTML = `
   <span class="sep" aria-hidden="true"></span>
   <button id="btnCamp" type="button" title="Böyük iş başlat">${icon('rocket')}<span class="dl">Kampaniya</span></button>
   <button id="btnMeet" type="button" title="Görüş çağır">${icon('calendar')}<span class="dl">Görüş</span></button>
-  <button id="btnOut" type="button" title="Hazır işlər">${icon('folder')}<span class="dl">İşlər</span></button>
+  <button id="btnOut" type="button" title="Nəticələr">${icon('folder')}<span class="dl">İşlər</span></button>
   <button id="btnSocial" type="button" title="Ulduzgram (yeni pəncərə)">${icon('phone')}<span class="dl">Sosial</span></button>`;
 
 /* ---------------- sol: komanda (üzən panel) ---------------- */
@@ -468,24 +469,30 @@ function renderOffice() {
 
 // kampaniya: sağ paneldə addımlar, yuxarıda qısa vəziyyət
 export function renderCampaign() {
-  const c = camp.cur, chip = $('campChip');
+  const c = camp.cur || camp.last, chip = $('campChip');
+  const states = c && (live.camp?.id === c.id && camp.cur ? live.camp.steps : c.steps) || [];
   if (!c) { chip.className = ''; chip.innerHTML = ''; } else {
     chip.className = 'show';
-    chip.innerHTML = `${icon('rocket', 16)}<span>«${esc(c.name)}» · ${c.done ? 'hazırdır' : c.error ? 'dayandı' : `${Math.min(c.step + 1, PIPE.length)}/${PIPE.length}`}</span>`;
+    const status = c.partial ? 'yarımçıqdır' : c.error ? 'dayandı' : c.done ? (c.sim ? 'simulyasiya bitdi' : 'hazırdır')
+      : `${Math.min(c.step + 1, PIPE.length)}/${PIPE.length}`;
+    chip.innerHTML = `${icon('rocket', 16)}<span>«${esc(c.name)}» · ${status}</span>`;
     chip.onclick = () => { select(null); setRight(true); };
   }
   const sec = $('campSec'); if (!sec) return;
   if (!c) { sec.innerHTML = `<h3 class="lab">Kampaniya</h3><div class="empty">Gedən kampaniya yoxdur. Aşağıdakı <b>Kampaniya</b> düyməsi ilə başladın.</div>`; return; }
   sec.innerHTML = `<h3 class="lab">Kampaniya: «${esc(c.name)}» ${simTag()}</h3>
     ${c.error ? `<p class="small" style="color:var(--err)">${esc(c.error)} ${c.id ? resumeLink(c.id, c.name) : ''}</p>` : ''}
-    ${c.done && c.file ? `<p class="small">${fileLink(c.file, `Kampaniya: ${c.name}`, 'Yekun sənədi aç')}</p>` : ''}
+    ${c.partial ? `<p class="small" style="color:var(--wait)">${states.filter(s => s?.skipped).length} mərhələ buraxılıb.</p>` : ''}
+    ${c.done && c.file ? `<p class="small">${fileLink(c.file, `Kampaniya: ${c.name}`, c.partial ? 'Yarımçıq nəticəni aç' : 'Yekun sənədi aç')}</p>` : ''}
     <div class="steps">${PIPE.map((s, i) => {
-      const a = byId(s.id), state = i < c.step || c.done ? 'done' : i === c.step ? (c.error ? 'err' : 'run') : '';
-      const txt = state === 'done' ? 'hazırdır' : state === 'run' ? 'işləyir' : state === 'err' ? 'alınmadı' : 'gözləyir';
+      const a = byId(s.id), item = states[i];
+      const state = item?.skipped ? 'skip' : item?.done || item?.file ? 'done' : i === c.step && !c.done ? (c.error ? 'err' : 'run') : '';
+      const txt = { skip: 'buraxılıb', done: 'hazırdır', run: 'işləyir', err: 'alınmadı' }[state] || 'gözləyir';
       return `<div class="step ${state}"><span class="ix">${String(i + 1).padStart(2, '0')}</span><span class="b"><b>${esc(a.def.name)}</b> · ${esc(s.task)}<div class="s">${txt}</div></span></div>`;
     }).join('')}</div>`;
 }
 hooks.renderCampaign = renderCampaign;
+live.sub('campaign', ev => { if (ev.phase === 'step-done') renderCampaign(); });
 
 const SUGG = ['Bu gün nə üzərində işləyirsən?', 'Bu işə necə gəlmisən?', 'Komandada kimlə yaxşı işləyirsən?', 'Hazırkı işimizdə nəyi bəyənmirsən?'];
 const CHATS = (() => { try { return JSON.parse(localStorage.getItem('ofis-chats') || '{}'); } catch { return {}; } })();
@@ -954,15 +961,26 @@ document.body.insertAdjacentHTML('beforeend', `
   <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">Böyük iş</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <form class="bd" id="campForm">
       <div class="switch" role="radiogroup" aria-label="İşin növü"><label><input type="radio" name="cmode" value="team" checked> Komanda işi</label><label><input type="radio" name="cmode" value="camp"> Kampaniya</label></div>
-      <label class="sr" for="campName">İşin mətni</label><input type="text" id="campName" placeholder="məs: Yay endirimi üçün Instagram postu və slogan" autocomplete="off" maxlength="300" autofocus>
-      <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div>
-      <p class="acts"><button type="button" class="btn" data-close>Ləğv et</button><button class="btn primary" type="submit">Başlat</button></p></form></dialog>
-  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Hazır işlər</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="Hazır işlər"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">Sənədlər</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">Şəkillər</button></div>
+      <div id="teamEntry"><label class="sr" for="campName">İşin mətni</label><input type="text" id="campName" placeholder="məs: Yay endirimi üçün Instagram postu və slogan" autocomplete="off" maxlength="300" autofocus>
+        <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div></div>
+      <fieldset id="campBrief" class="camp-brief" hidden disabled>
+        <label>Kampaniyanın adı <input name="name" required maxlength="120"></label>
+        <label>Məqsəd <textarea name="objective" required maxlength="600" rows="2"></textarea></label>
+        <label>Auditoriya <textarea name="audience" required maxlength="600" rows="2"></textarea></label>
+        <label>Kanallar <input name="channels" required maxlength="240"></label>
+        <label>Son tarix <input name="deadline" type="date" required></label>
+        <label>Materiallar <textarea name="materials" maxlength="1600" rows="2" placeholder="İstinad linkləri və ya qısa qeydlər"></textarea></label>
+      </fieldset>
+      <section id="campReview" aria-labelledby="campReviewH" hidden></section>
+      <p id="campError" class="cc-errtx small" role="status" hidden></p>
+      <p class="acts"><button type="button" class="btn" data-close>Bağla</button><button class="btn primary" id="campSubmit" type="submit">Başlat</button></p></form></dialog>
+  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Nəticələr</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="Nəticələr"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">Sənədlər</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">Şəkillər</button></div>
     <div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1"></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
   <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">Komanda Mərkəzi</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="Yenilə" title="Yenilə">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <div class="bd cc">
       <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">Hazırda</h3><div id="ccNow"><div class="empty">Yüklənir…</div></div></section>
       <section aria-labelledby="ccCostH"><h3 class="lab" id="ccCostH">Xərc</h3><div id="ccCost"><div class="empty">Yüklənir…</div></div></section>
+      ${kpiPanel}
       <section class="wide" aria-labelledby="ccErrH"><h3 class="lab" id="ccErrH">Problemlər</h3><div id="ccErr"><div class="empty">Yüklənir…</div></div></section>
       <section class="wide" aria-labelledby="ccLogH"><h3 class="lab" id="ccLogH">Zaman xətti</h3>
         <div class="cc-chips" role="group" aria-label="Hadisə növü">${CC_TYPES.map(([k, t]) => `<button type="button" data-cct="${k}" aria-pressed="${k === ''}">${t}</button>`).join('')}</div>
@@ -971,16 +989,68 @@ document.body.insertAdjacentHTML('beforeend', `
   <dialog class="dlg" id="pcDlg" aria-labelledby="pcH"><div class="hd"><h3 id="pcH">Kompüter</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <div class="bd"><div class="ftree files" id="pcTree"></div><div class="view" id="pcView" tabindex="0" role="region" aria-label="Fayl"></div><div class="term" id="pcDlgTerm" tabindex="0" role="log" aria-label="Terminal"></div></div></dialog>`);
 document.querySelectorAll('dialog.dlg').forEach(initDialog);
+wireKpiPanel();
 $('pcDlg').addEventListener('dlgclose', () => { pcOpenFor = null; });
 const closeDlg = closeAllDialogs;
 
 // Komanda işi: CMO bölür, hissələr eyni vaxtda gedir. Kampaniya: hamı ardıcıl təhvil verir.
 const cmode = () => document.querySelector('input[name=cmode]:checked')?.value || 'team';
+const briefLabels = { name: 'Kampaniyanın adı', objective: 'Məqsəd', audience: 'Auditoriya', channels: 'Kanallar', deadline: 'Son tarix', materials: 'Materiallar' };
+let campaignDraft = null, reviewDraft = false, campBusy = false;
+function showCampaignError(message = '') {
+  $('campError').textContent = message;
+  $('campError').hidden = !message;
+}
+
 function campHint() {
-  $('campHint').textContent = cmode() === 'team'
-    ? `${byId('cmo')?.def.name || 'Direktor'} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir. Kimin uyğun olduğu sizin qiymətlərinizdən öyrənilir.`
-    : `${PIPE.length} nəfər işi bir-birinə təhvil verir: brifdən hesabata qədər. Ad yazın, məs: Novruz 2027.`;
-  $('campRoute').innerHTML = ''; if (cmode() === 'team') routePreview();
+  const team = cmode() === 'team', reviewing = !team && live.on && reviewDraft && campaignDraft;
+  $('teamEntry').hidden = !team && live.on;
+  $('campBrief').hidden = team || !live.on || !!reviewing;
+  $('campBrief').disabled = $('campBrief').hidden;
+  $('campReview').hidden = !reviewing;
+  if ($('campAcceptMissing')) $('campAcceptMissing').disabled = !reviewing;
+  $('campSubmit').textContent = reviewing ? 'Təsdiqlə və başlat' : team || !live.on ? 'Başlat' : 'Brifi yoxla';
+  $('campSubmit').disabled = campBusy || !!(reviewing && campaignDraft.missing.length === PIPE.length);
+  $('campHint').textContent = team
+    ? `${byId('cmo')?.def.name || 'Direktor'} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir.`
+    : 'Kampaniya yalnız simulyasiya kimi işləyəcək.';
+  $('campRoute').innerHTML = '';
+  if (team) routePreview();
+}
+
+function showCampaignDraft(draft, focus = true) {
+  campaignDraft = draft;
+  reviewDraft = !!draft;
+  if (draft) {
+    for (const key of Object.keys(briefLabels)) $('campForm').elements[key].value = draft.brief[key] || '';
+    $('campReview').innerHTML = `<h3 id="campReviewH">Brif təsdiqi</h3>
+      <dl>${Object.entries(briefLabels).filter(([key]) => draft.brief[key])
+        .map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(draft.brief[key])}</dd></div>`).join('')}</dl>
+      ${draft.missing.length ? `<p class="small cc-errtx">Bu mərhələlər üçün işçi çatışmır:</p>
+        <ul>${draft.missing.map(p => `<li>${esc(p.deliverable)} · ${esc(p.role)}</li>`).join('')}</ul>
+        ${draft.missing.length === PIPE.length ? '<p class="small">İcraya başlamaq üçün uyğun işçi götürün.</p>'
+          : '<label class="camp-ack"><input type="checkbox" id="campAcceptMissing" required> Bu mərhələlərsiz davam et</label>'}`
+        : '<p class="small">Bütün mərhələlər üçün işçi var.</p>'}
+      <div class="camp-actions"><button type="button" class="btn sm" id="campEdit">Brifi düzəlt</button>
+        <button type="button" class="btn sm" id="campDiscard">Qaralamanı ləğv et</button></div>`;
+    $('campEdit').onclick = () => { showCampaignError(); reviewDraft = false; campHint(); $('campForm').elements.name.focus(); };
+    $('campDiscard').onclick = async () => {
+      if (campBusy) return;
+      campBusy = true; campHint(); showCampaignError();
+      try {
+        await live.discardCampaign(draft);
+        $('campForm').reset();
+        document.querySelector('input[name=cmode][value=camp]').checked = true;
+        showCampaignDraft(null);
+      } catch (e) { showCampaignError(e.message); }
+      finally { campBusy = false; campHint(); }
+    };
+  } else $('campReview').replaceChildren();
+  campHint();
+  if (draft && focus) {
+    $('campReviewH').tabIndex = -1;
+    $('campReviewH').focus();
+  }
 }
 let routeT = null;
 function routePreview() {
@@ -992,17 +1062,51 @@ function routePreview() {
     $('campRoute').innerHTML = list.length ? `<span>Bu iş üçün ən uyğun:</span> ${list.slice(0, 4).map(x => `<span class="chip" title="${esc(x.role)}${x.ok + x.redo ? ` · qəbul ${x.ok}, geri ${x.redo}` : ''}">${esc(x.name)} <b>${Math.round(x.score * 100)}</b></span>`).join('')}` : '';
   }, 350);
 }
-document.querySelectorAll('input[name=cmode]').forEach(r => (r.onchange = campHint));
+document.querySelectorAll('input[name=cmode]').forEach(r => (r.onchange = () => { showCampaignError(); campHint(); }));
 $('campName').oninput = () => cmode() === 'team' && routePreview();
-$('btnCamp').onclick = e => { campHint(); openDialog($('campDlg'), e.currentTarget); };
+$('btnCamp').onclick = async e => {
+  if (campBusy) return;
+  showCampaignError(); campBusy = live.on; campHint(); openDialog($('campDlg'), e.currentTarget);
+  if (!live.on) return;
+  try {
+    const draft = (await live.campaigns()).find(c => c.status === 'draft');
+    if (!$('campDlg').open) return;
+    if (draft) document.querySelector('input[name=cmode][value=camp]').checked = true;
+    showCampaignDraft(draft);
+  } catch (err) { showCampaignError(err.message); }
+  finally { campBusy = false; campHint(); }
+};
 $('campForm').onsubmit = async e => {
-  e.preventDefault(); const i = $('campName'), v = i.value.trim();
-  if (cmode() === 'team') {
-    if (!live.on) { toast('Komanda işi server qoşulu olanda işləyir'); return; }
-    if (!v) { i.focus(); return; }
-    try { await live.team(v); } catch (err) { toast(err.message); return; }
-  } else startCampaign(v || pick(['Novruz 2027', 'Yeni il endirimi', 'Yay kolleksiyası']));
-  i.value = ''; closeDlg(); select(null); setRight(true);
+  e.preventDefault();
+  if (campBusy) return;
+  const mode = cmode(), i = $('campName'), name = i.value.trim();
+  const review = reviewDraft && campaignDraft;
+  showCampaignError(); campBusy = true; campHint();
+  try {
+    if (mode === 'team') {
+      if (!live.on) throw new Error('Komanda işi server qoşulu olanda işləyir');
+      if (!name) { i.focus(); return; }
+      await live.team(name);
+    } else if (!live.on) {
+      startCampaign(name || 'Kampaniya');
+    } else if (!review) {
+      const brief = Object.fromEntries(Object.keys(briefLabels).map(key => [key, $('campForm').elements[key].value]));
+      showCampaignDraft(await live.saveCampaign(brief, campaignDraft));
+      return;
+    } else {
+      const accepted = $('campAcceptMissing')?.checked ? review.missing.map(p => p.agentId) : [];
+      await live.approveCampaign(review, accepted);
+      $('campForm').reset();
+      showCampaignDraft(null, false);
+    }
+    i.value = ''; closeDlg(); select(null); setRight(true);
+  } catch (err) {
+    if (mode === 'camp' && err.status === 409) {
+      const draft = (await live.campaigns().catch(() => [])).find(c => c.status === 'draft');
+      if (draft) showCampaignDraft(draft, false);
+    }
+    showCampaignError(err.message);
+  } finally { campBusy = false; campHint(); }
 };
 $('btnMeet').onclick = () => callMeeting();
 // Hazır işlər: iki bölmə (sənədlər və şəkillər). Bölmə seçimi pəncərə bağlananda da yadda qalır.
@@ -1013,6 +1117,7 @@ function setOutTab(t) {
   $('outItems').hidden = t !== 'docs'; $('outImgs').hidden = t !== 'imgs';
   if (t === 'imgs') showGallery($('outImgs'));
 }
+const campaignResultTitle = o => o.name ? `${o.status === 'partial' ? 'Yarımçıq kampaniya' : 'Kampaniya'} · ${o.name}` : '';
 $('outDlg').querySelectorAll('[data-otab]').forEach(b => (b.onclick = () => setOutTab(b.dataset.otab)));
 $('outTabDocs').parentElement.onkeydown = e => {
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -1026,8 +1131,8 @@ $('btnOut').onclick = async e => {
   box.innerHTML = '<div class="empty">Yüklənir…</div>';
   try {
     const list = await fetch('/api/outputs').then(r => r.json());
-    box.innerHTML = list.length ? list.map(o => `<button type="button" data-file="${esc(o.f)}" data-title="${esc(o.f.split('/').pop())}"><span>${esc(o.f.replace(/^(tapsiriqlar|kampaniyalar)\//, ''))}</span><span>${new Date(o.t).toLocaleString('az-AZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')
-      : '<div class="empty">Hələ hazır iş yoxdur. Kiməsə tapşırıq verin və ya kampaniya başladın.</div>';
+    box.innerHTML = list.length ? list.map(o => `<button type="button" data-file="${esc(o.f)}" data-title="${esc(campaignResultTitle(o) || o.f.split('/').pop())}"><span>${esc(campaignResultTitle(o) || o.f.replace(/^(tapsiriqlar|kampaniyalar)\//, ''))}</span><span>${new Date(o.t).toLocaleString('az-AZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')
+      : '<div class="empty">Hələ nəticə yoxdur. Kiməsə tapşırıq verin və ya kampaniya başladın.</div>';
   } catch { box.innerHTML = '<div class="empty">Siyahı açılmadı.</div>'; }
 };
 /* ---------------- Komanda Mərkəzi: indi nə gedir, nə qədər xərcləndi, nə pozuldu, nə baş verdi ----------------
@@ -1045,7 +1150,7 @@ function evPhrase(e) {
   const M = {
     job: { start: 'tapşırığa başladı', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
     team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: e.again ? 'yekunu yenidən birləşdirir' : 'hissələri birləşdirir', done: e.again ? 'yekunu yenilədi' : 'işi hazırdır', error: 'işi alınmadı' },
-    campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', error: 'dayandı' },
+    campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': e.skipped ? 'mərhələ buraxıldı' : 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', partial: 'yarımçıq bitdi', error: 'dayandı' },
     staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi' },
   };
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
@@ -1123,12 +1228,12 @@ function openCenter(opener = document.activeElement) {
   $('ccDlg').querySelectorAll('[data-cct]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cct === ''));
   for (const id of ['ccNow', 'ccCost', 'ccErr', 'ccLog']) $(id).innerHTML = '<div class="empty">Yüklənir…</div>';
   openDialog($('ccDlg'), opener);
-  ccLoad(); clearInterval(ccPoll); clearInterval(ccTick);
+  ccLoad(); refreshKpi(); clearInterval(ccPoll); clearInterval(ccTick);
   ccPoll = setInterval(ccLoad, 10000);
   ccTick = setInterval(() => $('ccNow').querySelectorAll('[data-since]').forEach(el => { el.textContent = dur(Date.now() - +el.dataset.since); }), 1000);
 }
 $('ccDlg').addEventListener('dlgclose', () => { clearInterval(ccPoll); clearInterval(ccTick); clearTimeout(ccSoonT); ccSeq++; });
-$('ccRef').onclick = () => ccLoad();
+$('ccRef').onclick = () => { ccLoad(); refreshKpi(); };
 $('ccNow').addEventListener('click', e => { if (e.target.closest('[data-ideas]')) showIdeas(); });
 $('ccDlg').querySelectorAll('[data-cct]').forEach(b => (b.onclick = () => {
   ccType = b.dataset.cct;
@@ -1358,13 +1463,13 @@ async function loadTrail() {
   const el = $('trail'); if (!el || seq !== trailSeq) return;
   const RT = { ok: ['ok', 'qəbul'], redo: ['redo', 'yenidən'] };
   el.innerHTML = list.length ? list.map((o, i) => {
-    const r = rs[i], ag = r?.agentId ? byId(r.agentId) : null, title = o.f.split('/').pop().replace(/\.md$/, '').replace(/^\d{4}-\d{2}-\d{2}_\d{6}_/, '').replace(new RegExp('^' + (r?.agentId || '\\0') + '_'), '').replace(/-/g, ' ');
+    const r = rs[i], ag = r?.agentId ? byId(r.agentId) : null, title = campaignResultTitle(o) || o.f.split('/').pop().replace(/\.md$/, '').replace(/^\d{4}-\d{2}-\d{2}_\d{6}_/, '').replace(new RegExp('^' + (r?.agentId || '\\0') + '_'), '').replace(/-/g, ' ');
     const [cls, txt] = !r?.rateable ? [null, ''] : r.rating ? RT[r.rating.verdict] || ['', 'gözləyir'] : ['', 'gözləyir'];
     return `<button type="button" data-file="${esc(o.f)}" data-title="${esc(title)}" title="${esc(new Date(o.t).toLocaleString('az-AZ'))}"><span class="tt">${esc(title)}</span>${ag ? `<span class="who">${esc(ag.def.name)}</span>` : ''}${cls === null ? '' : `<span class="rt ${cls}">${txt}</span>`}</button>`;
   }).join('') : '<div class="empty">Hələ bitən iş yoxdur. Kiməsə tapşırıq verin.</div>';
 }
 live.sub('job', ev => { if (ev.phase === 'done') trailSoon(); });
-live.sub('campaign', ev => { if (ev.phase === 'done') trailSoon(); });
+live.sub('campaign', ev => { if (ev.phase === 'done' || ev.phase === 'partial') trailSoon(); });
 
 async function loadBook() {
   const el = $('bookList'); if (!el) return;

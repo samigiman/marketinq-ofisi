@@ -59,12 +59,16 @@ Layihə iki hissədən ibarətdir: brauzerdə işləyən 3D ofis və onu dil mod
 | `/api/ideas?status=` | GET | işçilərin yazdığı təkliflər (`new`, `accepted`, `dismissed`), yeniləri əvvəldə |
 | `/api/ideas/resolve` | POST | `{id, verdict: accept\|dismiss}`: qəbulda həmin işçiyə tapşırıq verilir (`409` artıq cavab verilibdirsə, `429` limit) |
 | `/api/ideas/generate` | POST | sınaq üçün: dərhal bir təklif yazdırır (demo rejimdə şablon, canlıda model); `204` limit və ya təklif yoxdursa |
-| `/api/events` | GET (SSE) | tapşırıq və kampaniya hadisələri: `start`, `delta`, `done`, `error`, `step-*` |
+| `/api/events` | GET (SSE) | tapşırıq və kampaniya hadisələri: `start`, `delta`, `done`, `partial`, `error`, `step-*`. KPI idxalı: `kpi/imported` |
 | `/api/chat` | POST | `{agentId, message, history, activity}` → mətn axını (chunked) |
 | `/api/task` | POST | `{agentId, text}` → `{jobId}`; nəticə SSE ilə gəlir |
-| `/api/campaign` | POST | `{name}` → `{campaignId}`; 11 addım ardıcıl |
-| `/api/campaign/resume` | POST | `{campaignId}` → `{campaignId, from}`; yarımçıq və ya xəta ilə dayanmış kampaniyanı qaldığı addımdan davam etdirir |
-| `/api/campaigns` | GET | son 50 kampaniya: status (`running`, `done`, `error`, `interrupted`), addımlar, fayllar |
+| `/api/campaign` | POST | `{brief, campaignId?, revision?}`; brif qaralamasını yaradır və ya redaktə edir, çatışmayan rolları qaytarır |
+| `/api/campaign/approve` | POST | `{campaignId, revision, acceptedMissing}`; yoxlanmış brif versiyasını təsdiqləyir və icranı başladır |
+| `/api/campaign/discard` | POST | `{campaignId, revision}`; qaralamanı ləğv edir |
+| `/api/campaign/resume` | POST | `{campaignId}` → `{campaignId, from}`; restart və ya xəta ilə dayanmış kampaniyanı qaldığı addımdan davam etdirir |
+| `/api/campaigns` | GET | son 50 kampaniya, status (`draft`, `running`, `done`, `partial`, `error`, `interrupted`), mərhələlər və fayllar |
+| `/api/kpi` | GET, POST | son hesabatı qaytarır. Yerli POST bir sətirlik CSV qəbul edir və hesabatı atomik olaraq `outputs/kpi.json`-a yazır |
+| `/api/kpi/template` | GET | KPI CSV sütunlarının şablonunu endirir |
 | `/api/team`, `/api/teams` | POST, GET | komanda işi başlatmaq; son 10 komanda işi |
 | `/api/feedback`, `/api/rating?f=` | POST, GET | Rəhbərin qiyməti (`ok` / `redo` + irad); bir işin qiyməti |
 | `/api/route?text=` | GET | mətnə ən uyğun 5 işçi |

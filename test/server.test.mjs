@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,17 @@ function startServer(outDir, delay = 0, extra = {}) {
 }
 
 const post = (base, url, data, raw) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw ?? JSON.stringify(data) });
+const brief = (name = 'Test kampaniyası') => ({
+  name, objective: 'Mağazaya müraciətləri artırmaq', audience: 'Bakıdakı yeni müştərilər',
+  channels: 'Instagram və e-poçt', deadline: '2027-03-01', materials: 'Brend bələdçisi',
+});
+const createDraft = async (base, name) => {
+  const r = await post(base, '/api/campaign', { brief: brief(name) });
+  assert.equal(r.status, 200);
+  return r.json();
+};
+const approveDraft = (base, draft, acceptedMissing = draft.missing.map(p => p.agentId)) =>
+  post(base, '/api/campaign/approve', { campaignId: draft.id, revision: draft.revision, acceptedMissing });
 
 // SSE axınını oxuyur; pred(ev) true qaytaranda həmin hadisə ilə bitir.
 async function waitEvent(base, pred, timeoutMs = 30000) {
@@ -81,23 +92,87 @@ test('tapşırıq SSE ilə bitir və nəticə faylı yazılır', async () => {
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test('kampaniya sona qədər gedir, vəziyyət diskdə saxlanılır', async () => {
+test('kampaniya təsdiqi gözləyir, çatışmayan mərhələlər açıq göstərilir', async () => {
   const dir = await tmp(); const s = await startServer(dir);
   try {
-    const done = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'done');
-    const { campaignId } = await post(s.base, '/api/campaign', { name: 'Test kampaniyası' }).then(r => r.json());
-    await done;
+    assert.equal((await post(s.base, '/api/campaign', { brief: { ...brief(), deadline: '2027-02-30' } })).status, 400);
+    const draft = await createDraft(s.base);
+    assert.equal(draft.status, 'draft');
+    assert.equal(draft.steps.length, 0);
+    assert.equal(draft.missing.length, 5);
+    const hello = await waitEvent(s.base, ev => ev.type === 'hello');
+    assert.equal(hello.campaign, null);
+    assert.equal((await approveDraft(s.base, draft, [])).status, 409);
+    const partial = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'partial');
+    assert.equal((await approveDraft(s.base, draft)).status, 200);
+    assert.equal((await approveDraft(s.base, draft)).status, 409);
+    await partial;
     const [c] = await fetch(s.base + '/api/campaigns').then(r => r.json());
-    assert.equal(c.id, campaignId);
-    assert.equal(c.status, 'done');
+    assert.equal(c.id, draft.id);
+    assert.equal(c.status, 'partial');
     assert.equal(c.steps.length, PIPE.length);
     const [sub] = await readdir(path.join(dir, 'kampaniyalar'));
     const files = await readdir(path.join(dir, 'kampaniyalar', sub));
-    assert.ok(files.includes('00-tam-kampaniya.md') && files.includes('state.json'));
-    // yalnız işçisi olan addımların faylı yazılır, qalanları keçilir
+    assert.ok(files.includes('00-yarimciq-kampaniya.md') && files.includes('state.json'));
+    assert.ok(!files.includes('00-tam-kampaniya.md'));
     const working = PIPE.filter(p => START_STAFF.includes(p.id)).length;
     assert.equal(files.filter(f => /^\d\d-/.test(f)).length, working + 1);
     assert.equal(c.steps.filter(x => x.file).length, working);
+    assert.equal(c.steps.filter(x => x.skipped).length, PIPE.length - working);
+    const result = await readFile(path.join(dir, c.file), 'utf8');
+    assert.match(result, /Yarımçıq kampaniya/);
+    assert.match(result, /müraciətləri artırmaq/);
+    assert.equal((result.match(/Buraxılıb/g) || []).length, c.steps.filter(x => x.skipped).length);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('qaralama restartdan sonra qalır və yalnız son brif versiyası təsdiqlənir', async () => {
+  const dir = await tmp();
+  let s = await startServer(dir);
+  try {
+    const first = await createDraft(s.base);
+    await s.stop();
+    s = null;
+    s = await startServer(dir);
+    const [saved] = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    assert.equal(saved.id, first.id);
+    assert.equal(saved.approvedAt, undefined);
+    for (const { agentId } of saved.missing) assert.equal((await post(s.base, '/api/staff/hire', { id: agentId })).status, 200);
+    const revised = await post(s.base, '/api/campaign', { campaignId: saved.id, revision: saved.revision, brief: brief('Yenilənmiş kampaniya') }).then(r => r.json());
+    assert.equal(revised.revision, first.revision + 1);
+    assert.equal(revised.missing.length, 0);
+    assert.equal((await approveDraft(s.base, first, [])).status, 409);
+    const done = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'done');
+    assert.equal((await approveDraft(s.base, revised)).status, 200);
+    await done;
+    const [campaign] = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    assert.equal(campaign.status, 'done');
+    assert.equal(campaign.steps.filter(p => p.file).length, PIPE.length);
+    assert.ok(campaign.approvedAt);
+    assert.match(campaign.file, /00-tam-kampaniya\.md$/);
+  } finally { if (s) await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('əvvəldən saxlanmış buraxılmış mərhələlər də yarımçıq status alır', async () => {
+  const dir = await tmp();
+  const folder = path.join(dir, 'kampaniyalar', 'kohne');
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, 'state.json'), JSON.stringify({
+    id: 'kohne', dir: 'kohne', name: 'Köhnə kampaniya', status: 'done', step: PIPE.length,
+    steps: PIPE.map(step => ({ agentId: step.id, file: START_STAFF.includes(step.id) ? step.id + '.md' : null })),
+  }));
+  await writeFile(path.join(folder, '00-tam-kampaniya.md'), '# Əvvəldən saxlanmış sənəd\n');
+  await writeFile(path.join(dir, 'hadise.jsonl'), JSON.stringify({ t: Date.now(), type: 'campaign', phase: 'done', campaignId: 'kohne' }) + '\n');
+  const s = await startServer(dir);
+  try {
+    const [campaign] = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    assert.equal(campaign.status, 'partial');
+    assert.equal(campaign.steps.filter(step => step.skipped).length, 5);
+    assert.match(campaign.file, /00-tam-kampaniya\.md$/); // Diskdəki əvvəlki fayl adı qüvvədə qalır.
+    const [output] = await fetch(s.base + '/api/outputs').then(r => r.json());
+    assert.equal(output.status, 'partial');
+    const [event] = await fetch(s.base + '/api/log?type=campaign').then(r => r.json());
+    assert.equal(event.phase, 'partial');
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -106,9 +181,11 @@ test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam
   let s = await startServer(dir, 15);
   let campaignId;
   try {
+    const draft = await createDraft(s.base, 'Novruz 2027');
     const twoDone = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'step-done' && ev.step === 1);
-    ({ campaignId } = await post(s.base, '/api/campaign', { name: 'Novruz 2027' }).then(r => r.json()));
-    assert.equal((await post(s.base, '/api/campaign', { name: 'İkinci' })).status, 409, 'eyni anda ikinci kampaniya olmaz');
+    await approveDraft(s.base, draft);
+    campaignId = draft.id;
+    assert.equal((await post(s.base, '/api/campaign', { brief: brief('İkinci') })).status, 409, 'eyni anda ikinci kampaniya olmaz');
     await twoDone;
     // yenidən qoşulan brauzer gedən kampaniyanı görür
     const hello = await waitEvent(s.base, ev => ev.type === 'hello');
@@ -125,7 +202,7 @@ test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam
     assert.ok(from >= 2 && from < PIPE.length);
 
     const start = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'start');
-    const done = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'done');
+    const done = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'partial');
     const r = await post(s.base, '/api/campaign/resume', { campaignId }).then(r => r.json());
     assert.equal(r.from, from);
     const st = await start;
@@ -133,12 +210,47 @@ test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam
     assert.equal(st.done.length, from);
     await done;
     const [after] = await fetch(s.base + '/api/campaigns').then(r => r.json());
-    assert.equal(after.status, 'done');
+    assert.equal(after.status, 'partial');
     assert.equal(after.steps.length, PIPE.length);
     const state = JSON.parse(await readFile(path.join(dir, 'kampaniyalar', (await readdir(path.join(dir, 'kampaniyalar')))[0], 'state.json'), 'utf8'));
-    assert.equal(state.status, 'done');
+    assert.equal(state.status, 'partial');
     assert.equal((await post(s.base, '/api/campaign/resume', { campaignId })).status, 409, 'bitmiş kampaniya davam etdirilmir');
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('KPI: hesabat yoxdursa boşdur, CSV qalıcıdır, səhv fayl əvvəlki hesabatı əvəz etmir', async () => {
+  const dir = await tmp();
+  const upload = (base, csv) => fetch(base + '/api/kpi', { method: 'POST', headers: { 'content-type': 'text/csv' }, body: csv });
+  const get = base => fetch(base + '/api/kpi').then(r => r.json()).then(data => data.report);
+  let s = await startServer(dir);
+  try {
+    assert.equal(await get(s.base), null);
+    const header = await fetch(s.base + '/api/kpi/template').then(r => r.text());
+    assert.equal(header, 'source,period_start,period_end,reach,visits,inquiries,conversions,cost,revenue,currency\n');
+    const update = waitEvent(s.base, ev => ev.type === 'kpi' && ev.phase === 'imported');
+    const response = await upload(s.base, header + '"Mağaza, Bakı",2027-02-01,2027-02-07,800,1000,25,10,12.50,50,AZN\n');
+    assert.equal(response.status, 200);
+    const { report } = await response.json();
+    assert.deepEqual((await update).report, report);
+    assert.equal(report.source, 'Mağaza, Bakı');
+    assert.equal(report.periodEnd, '2027-02-07');
+    assert.equal(report.metrics.inquiries, 25);
+    assert.equal(report.metrics.conversions, 10);
+    assert.equal(report.metrics.cost, 12.5);
+    assert.equal((await upload(s.base, header + 'Səhv,2027-02-30,2027-03-02,100,,,,,,\n')).status, 400);
+    assert.deepEqual(await get(s.base), report);
+    await s.stop();
+    s = null;
+    s = await startServer(dir);
+    assert.deepEqual(await get(s.base), report);
+    const next = await upload(s.base, '\uFEFFsource;period_start;period_end;visits;inquiries;cost;revenue;currency\r\nHesabat;2027-02-08;2027-02-09;0;0;0;5,25;AZN\r\n');
+    assert.equal(next.status, 200);
+    const { metrics } = await get(s.base);
+    assert.equal(metrics.revenue, 5.25);
+    assert.equal(metrics.cost, 0);
+    assert.equal(metrics.conversions, null);
+    assert.equal(metrics.reach, null);
+  } finally { if (s) await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('kompüter: tapşırıq personajın qovluğunda fayl yaradır, monitor jurnalı yazılır, qovluqdan çıxmaq olmur', async () => {

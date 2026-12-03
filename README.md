@@ -17,6 +17,7 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 
 - [Hekayə](#hekayə)
 - [Nə edə bilərsiniz](#nə-edə-bilərsiniz)
+- [Kampaniya brifi və KPI hesabatı](#kampaniya-brifi-və-kpi-hesabatı)
 - [Ekran görüntüləri](#ekran-görüntüləri)
 - [Tez başlanğıc](#tez-başlanğıc)
 - [İlk işə salma siyahısı](#ilk-işə-salma-siyahısı)
@@ -53,7 +54,7 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 | **İzləmək** | Ofisi istənilən bucaqdan görün: fırladın, yaxınlaşın, hərəkət edin. Personajlar işləyir, düşünür, bir-birinə sual verir, qəhvə içir, görüşə toplaşır. Ofisin saatı 09:00-dan 19:00-a qədər gedir, sonra gecə keçidi olur və səhər yenidən başlayır. |
 | **Danışmaq** | Kiminsə yanına yaxınlaşın, **Danış** düyməsi çıxır (`Enter`). Personaj sizə dönür, əl yelləyir və öz xarakterində cavab verir. |
 | **Tapşırıq vermək** | Personajın kartında **Tapşırıq** tabı. Tapşırıq real agentə gedir; yazdığı mətn nitq balonunda axır, hazır olanda nəticə linki çıxır. Altında **Qəbul et** və **Yenidən et** (irad ilə) düymələri var. |
-| **Kampaniya** | Bir ad yazın, 11 nəfər növbə ilə işləsin: brif, insight, konsepsiya, sloqan, vizual, animasiya, jingle, caption, kontent plan, hesabat. |
+| **Kampaniya** | Brifi yazın, heyəti yoxlayın və təsdiqləyin. Komanda 11 mərhələni ardıcıllıqla icra edir. Buraxılan mərhələlər yekunda ayrıca göstərilir. |
 | **Komanda işi** | Böyük tapşırığı Elvin (CMO) hissələrə bölür, bir neçə nəfər eyni vaxtda işləyir, sonra Elvin birləşdirir. |
 | **Yaddaş** | Hər personaj ofisdə yaşadıqlarını xatırlayır. Dünən nə danışdığınızı bu gün yada sala bilər. Kartdakı **Yaddaş** tabında xatirələr görünür. |
 | **Şəxsiləşdirmə** | Sehrbazda şirkətin sahəsi, hekayəsi, müştəriləri və brendi; ofisin rəngi, divar və döşəmə, divarda loqo; işçilərin adı, cinsi, vəzifəsi, şöbəsi; boş masalara 4-ə qədər yeni işçi. İşçilər sizin şirkətinizə uyğun danışır və işləyir. |
@@ -61,8 +62,14 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 | **Ofis daxili söhbət** | İşçilər arada bir-biri ilə qısa danışır: iş, ofis xəbərləri, gündəlik mövzular. Söhbət ekranda balonlarla görünür və hər ikisinin yaddaşına düşür. |
 | **Google Drive** | Nəticəni bir düymə ilə Drive-da yeni Doc və ya Sheet kimi yaradın (şirkətin ofis qovluğunda). Mövcud fayllarınız dəyişmir. Claude abunəliyi ilə. |
 | **Təkliflər** | İşçilər bəzən özləri Rəhbərə qısa təklif yazır (son işlərinə əsaslanaraq). Ofis panelindəki "Təkliflər" bölməsində qəbul edirsiniz (həmin işçiyə tapşırıq verilir) və ya saxlayırsınız. Gündə ən çox 3, yalnız gündəlik iş limitinin yarısı aşılmayıbsa. `INITIATIVE=0` söndürür. |
-| **Komanda Mərkəzi** | Yuxarı sağdakı göstərici düyməsi: indi nə işləyir, növbə, bu günkü xərc və limitlər, son xətalar, hadisə jurnalı. |
+| **Komanda Mərkəzi** | Göstərici düyməsindən gedən işləri, növbəni, xərci, son hadisələri və yüklənmiş KPI hesabatını görün. |
 | **Nəticələr** | Bütün işlər `outputs/` qovluğuna Markdown kimi yazılır. |
+
+## Kampaniya brifi və KPI hesabatı
+
+- **Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və varsa materiallara istinadları yazın. Qaralama diskdə saxlanılır. Brifi və çatışmayan rolları yoxlayandan sonra **Təsdiqlə və başlat** düyməsini basın. Mərhələ buraxılan kampaniya **Yarımçıq** kimi görünür və yekun sənəddə səbəb qeyd olunur.
+- **Komanda Mərkəzi → KPI hesabatı → CSV şablonu.** Sayt analitikası, CRM və ya satış hesabatından bir dövrün yekun göstəricilərini şablonda bir sətirə yazıb yükləyin. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən göstəricinin xanasını boş saxlayın. Xərc və gəlir üçün eyni valyuta kodundan istifadə edin.
+- Əhatə, ziyarət, müraciət, konversiya, gəlir və xərc yüklənmiş fayldan oxunur. Divar ekranında və Komanda Mərkəzində son hesabatın mənbəyi, dövrü və yüklənmə vaxtı göstərilir.
 
 ## Ekran görüntüləri
 
@@ -315,7 +322,7 @@ cloudflared tunnel --url http://localhost:5180
 Telefonda açılan `https://...trycloudflare.com` linkinə girin, ofis şifrəsini yazın. Brauzerin menyusundan "Əsas ekrana əlavə et" seçsəniz, ofis telefonda proqram kimi açılır. Giriş 30 gün yadda qalır.
 
 - **Telefondan olar:** baxmaq, işçilərlə danışmaq, tapşırıq və komanda işi vermək, kampaniya başlatmaq, nəticəni qəbul etmək və ya geri qaytarmaq, təkliflərə cavab vermək, işə götürmək və çıxarmaq.
-- **Yalnız ofisin kompüterindən:** ayarlar, abunəlik quraşdırmaq və giriş, loqo, Drive-a göndərmək.
+- **Yalnız ofisin kompüterindən:** ayarlar, abunəlik quraşdırmaq və giriş, loqo, Drive-a göndərmək, KPI CSV-si yükləmək.
 - **Qoruma:** şifrə yalnız HTTPS tunel ilə gedir; giriş kukisi `HttpOnly` və `SameSite=Strict`-dir; 5 səhv cəhddən sonra gözləmə başlayır; başqa saytdan gələn sorğu rədd olunur. Linki və şifrəni heç kimlə paylaşmayın: şifrəni bilən adam sizin abunəliyinizlə iş verə bilər.
 - **Söndürmək:** serveri `REMOTE_CONTROL` olmadan başladın. Bütün girişləri silmək üçün `outputs/sessiyalar.json` faylını silin.
 
@@ -523,10 +530,10 @@ marketinq-ofisi/
 ## Hüdudlar
 
 - Dizaynerlər vektor dizayn və foto hazırlayır (bax: "Şəkil"). Video və musiqi personajları hələ real fayl yaratmır: ssenari və struktur yazırlar.
-- Divardakı dashboard rəqəmləri hələlik nümunədir.
+- KPI paneli son yüklənmiş CSV hesabatını göstərir. Yeni hesabatı ayrıca yükləyin.
 - Brauzer tabı gizlənəndə animasiya dayanır, server isə işləməyə davam edir.
 - `index.html` birbaşa fayl kimi (`file://`) açılmır; modullar server tələb edir.
-- Canlı rejim sizin Claude hesabınızdan istifadə edir. Bir kampaniya 13 çağırışdır.
+- Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.
 - Gündəlik xərc limiti yalnız bu serverin başlatdığı çağırışları sayır, Claude hesabınızdakı başqa istifadəni yox.
 
 ## Töhfə vermək

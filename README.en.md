@@ -28,10 +28,10 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 - **Watch:** orbit, zoom and pan around the office. Characters work, think, visit each other's desks, grab coffee and gather for meetings. The office clock runs from 09:00 to 19:00, then the scene fades to night and starts again in the morning.
 - **Talk:** move close to someone and a **Danış** (Talk) prompt appears (or press `Enter`). They turn to you, wave and answer in character.
 - **Assign tasks:** the **Tapşırıq** (Task) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble and a result link appears when it's done. Under each result you can **accept** it or send it back with a note (**Yenidən et**); the character remembers the verdict and redoes the work.
-- **Run a campaign:** type a name and 11 people work in sequence: brief, insight, concept, slogans, key visual, adaptations, animation, jingle, captions, content plan, report.
+- **Run a campaign:** enter the objective, audience, channels, deadline and any reference material. Review the brief and confirm before work begins. The team works through 11 steps. Skipped steps are listed in the report and the campaign is marked partial.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
 - **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
-- **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows what is running, queue state, today's cost against the limits, recent errors and an event log.
+- **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows running work, queue state, cost, recent events and the latest KPI report. Download the CSV template under **KPI hesabatı** (KPI report) and upload one aggregate row for the reporting period. It accepts reach, visits, inquiries, conversions, revenue and cost. The wall and Command Center show the source, period and import time. Uploads are available from the office computer.
 - **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
 
@@ -244,9 +244,9 @@ Open the printed link and sign in with user `rehber` and that password. Without 
 ## Limitations
 
 - Design, video and music characters don't produce files; they write briefs, scripts and structures.
-- Dashboard numbers on the wall are placeholders.
+- The dashboard displays the latest manually imported KPI report.
 - The page doesn't open from `file://`; modules need the server. When the browser tab is hidden the animation pauses and the server keeps working.
-- Live mode uses your Claude account. One campaign is 13 calls. The daily limit counts only calls started by this server.
+- A live campaign makes a model call for each step it runs. The daily limit counts calls started by this server.
 
 ## Contributing
 

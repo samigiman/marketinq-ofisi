@@ -9,7 +9,8 @@ import { screenMeshes, updateOffice } from './office.js';
 import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, tickTalk, heard } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
-import { drawDash, drawKanban, tickKPI, callMeeting, meeting, camp, followCampaign, resumeLink } from './scenarios.js';
+import { drawDash } from './kpi.js';
+import { drawKanban, callMeeting, meeting, camp, followCampaign, finishCampaign, rememberCampaign, resumeLink } from './scenarios.js';
 import { select, deselect, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam, studyEvent } from './ui.js';
 import { rand, pick, esc, clock } from './util.js';
 import { WORLD, START_STAFF } from '../team.js';
@@ -54,9 +55,13 @@ for (const a of AGENTS.filter(a => a.hired)) {
   }, 'free');
 }
 log(null, `Saat 09:00. ${esc(WORLD.company)} açıldı, komanda masalarına keçir.`);
-live.sub('campaign', ({ phase, campaignId, name, from }) => {
-  if (phase !== 'rejoin' || camp.cur) return;
-  log(null, `<b>«${esc(name)}»</b> kampaniyası gedir, ${from + 1}-ci addımdan izləyirik`);
+live.sub('campaign', ev => {
+  const { phase, campaignId, name, from } = ev;
+  if (['done', 'partial', 'error'].includes(phase)) { finishCampaign(ev); return; }
+  if (!['start', 'rejoin'].includes(phase) || camp.cur?.id === campaignId) return;
+  camp.cur = null;
+  if (phase === 'rejoin') log(null, `<b>«${esc(name)}»</b> kampaniyası gedir, ${from + 1}-ci addımdan izləyirik`);
+  else if (from === 0) log(null, `<b>«${esc(name)}»</b> kampaniyasının icrası başladı`);
   followCampaign(campaignId, name, from);
 });
 live.init().then(async () => {
@@ -68,7 +73,8 @@ live.init().then(async () => {
   if (st) { syncStaff(st.hired); setMoods(st.mood); renderTeam(st); }
   // əhval zamanla dəyişir (sakitləşir): hərdən yenilə
   setInterval(async () => { const s2 = await live.staff().catch(() => null); if (s2) { setMoods(s2.mood); renderTeam(s2); } }, 45000);
-  const last = (await live.campaigns().catch(() => []))[0];
+  const last = (await live.campaigns().catch(() => [])).find(c => ['partial', 'done', 'interrupted', 'error'].includes(c.status));
+  if (last && !camp.last) rememberCampaign(last);
   if (last && ['interrupted', 'error'].includes(last.status))
     log(null, `<b>«${esc(last.name)}»</b> ${last.steps.length}/${last.total} addımda yarımçıq qalıb. ${resumeLink(last.id, last.name)}`);
 });
@@ -116,7 +122,7 @@ live.sub('study', ev => {
 
 /* ---------------- dövr ---------------- */
 const clk = new THREE.Clock();
-let uiT = 0, kpiT = 0, kanT = 0, nextMeet = 55, simT = 0, nearT = 0;
+let uiT = 0, kanT = 0, nextMeet = 55, simT = 0, nearT = 0;
 const DAY_END = 19 * 60, NEXT_MORNING = 33 * 60, NIGHT_SEC = 40;
 let nightT = -1, holdMin = null;
 window.selectNextPerson = selectNext;
@@ -160,7 +166,6 @@ function animate() {
   stepCamera(REDUCED.on ? 1e6 : rdt); // hərəkət azaldılıbsa kamera keçidi bir kadrda tamamlanır
   nearT += rdt; if (nearT > 0.25) { nearT = 0; updateNear(); }
   uiT += rdt; if (uiT > 0.4) { uiT = 0; refreshPanels(); document.body.classList.toggle('far', camera.position.distanceTo(controls.target) > 44); }
-  kpiT += dt; if (kpiT > 2) { kpiT = 0; tickKPI(); }
   kanT += rdt; if (kanT > 1.5) { kanT = 0; drawKanban(); }
   flush();
   controls.update();

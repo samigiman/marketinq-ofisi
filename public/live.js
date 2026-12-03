@@ -36,7 +36,9 @@ live.task = async (agentId, text, docs = false) => {
   if (!live.jobs.has(jobId)) live.jobs.set(jobId, { agentId, text, chars: 0, tail: '', done: false });
   return jobId;
 };
-live.campaign = async (name) => post('/api/campaign', { name });
+live.saveCampaign = (brief, draft) => post('/api/campaign', { brief, campaignId: draft?.id, revision: draft?.revision });
+live.approveCampaign = (draft, acceptedMissing) => post('/api/campaign/approve', { campaignId: draft.id, revision: draft.revision, acceptedMissing });
+live.discardCampaign = draft => post('/api/campaign/discard', { campaignId: draft.id, revision: draft.revision });
 live.team = async (text) => post('/api/team', { text });
 live.feedback = async (file, verdict, note) => post('/api/feedback', { file, verdict, note });
 live.route = async (text) => fetch('/api/route?text=' + encodeURIComponent(text), { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
@@ -59,12 +61,21 @@ live.resolveIdea = (id, verdict) => post('/api/ideas/resolve', { id, verdict });
 live.images = async () => fetch('/api/images', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`Xəta ${r.status}`))));
 live.imageRequest = (agentId, brief, kind, format) => post('/api/image', { agentId, brief, kind, format });
 live.imageDrive = id => post('/api/image/drive', { id });
-live.campaigns = async () => fetch('/api/campaigns', { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
+live.campaigns = async () => fetch('/api/campaigns', { cache: 'no-store' })
+  .then(r => (r.ok ? r.json() : Promise.reject(new Error('Kampaniya siyahısı açılmadı'))));
+async function requestKpi(options = {}) {
+  const r = await fetch('/api/kpi', { cache: 'no-store', ...options });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `KPI sorğusu alınmadı (${r.status})`);
+  return data.report;
+}
+live.kpi = () => requestKpi();
+live.importKpi = file => requestKpi({ method: 'POST', headers: { 'content-type': 'text/csv' }, body: file });
 
 // Kampaniya vəziyyətini (snapshot və ya davam) brauzerdə qurur: bitmiş addımlar "done" sayılır.
 const campFrom = (id, name, done = []) => {
   const c = { id, name, step: done.length, steps: [], done: false };
-  for (const d of done) c.steps[d.step] = { chars: 0, tail: '', done: true, file: d.file };
+  for (const d of done) c.steps[d.step] = { chars: 0, tail: '', done: true, file: d.file, skipped: d.skipped };
   return c;
 };
 
@@ -90,7 +101,7 @@ function reconcile(ev) {
   }
 
   const sc = ev.campaign, c = live.camp;
-  if (sc && (!c || c.id !== sc.id)) {
+  if (sc && (!c || c.id !== sc.id || c.done)) {
     live.camp = campFrom(sc.id, sc.name, sc.steps);
     fire('campaign', { phase: 'rejoin', campaignId: sc.id, name: sc.name, from: sc.steps.length, camp: live.camp });
     return;
@@ -99,7 +110,10 @@ function reconcile(ev) {
   const settle = (summary) => {
     for (const d of summary.steps) {
       const s = (c.steps[d.step] ||= { chars: 0, tail: '', done: false });
-      if (!s.done) { s.done = true; s.file = d.file; fire('campaign', { type: 'campaign', phase: 'step-done', campaignId: c.id, step: d.step, agentId: d.agentId, file: d.file, camp: c }); }
+      if (!s.done) {
+        Object.assign(s, { done: true, file: d.file, skipped: d.skipped });
+        fire('campaign', { type: 'campaign', phase: 'step-done', campaignId: c.id, ...d, camp: c });
+      }
     }
     c.step = Math.max(c.step, summary.steps.length);
   };
@@ -110,7 +124,10 @@ function reconcile(ev) {
     const s = list.find(x => x.id === c.id);
     if (s) settle(s);
     c.done = true;
-    if (s?.status === 'done') { c.file = s.file; fire('campaign', { type: 'campaign', phase: 'done', campaignId: c.id, name: c.name, file: s.file, camp: c }); }
+    if (['done', 'partial'].includes(s?.status)) {
+      c.file = s.file; c.partial = s.status === 'partial';
+      fire('campaign', { type: 'campaign', phase: s.status, campaignId: c.id, name: c.name, file: s.file, camp: c });
+    }
     else {
       c.error = s?.error || 'Server yenidən başladı, kampaniya yarımçıq qaldı';
       fire('campaign', { type: 'campaign', phase: 'error', campaignId: c.id, error: c.error, camp: c });
@@ -135,6 +152,7 @@ live.init = async () => {
       fire('hello', ev);
       return;
     }
+    if (ev.type === 'kpi') { fire('kpi', ev); return; }
     if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup' || ev.type === 'talk' || ev.type === 'drive' || ev.type === 'image' || ev.type === 'update' || ev.type === 'study' || ev.type === 'order') { fire(ev.type, ev); return; }
     if (ev.type === 'job') {
       let j = live.jobs.get(ev.jobId);
@@ -150,8 +168,10 @@ live.init = async () => {
       if (ev.step != null) { c.step = ev.step; c.steps[ev.step] ||= { chars: 0, tail: '', done: false }; }
       const s = ev.step != null ? c.steps[ev.step] : null;
       if (ev.phase === 'delta') { s.chars = ev.chars; s.tail = ev.tail; }
-      if (ev.phase === 'step-done') { s.done = true; s.output = ev.output; s.file = ev.file; }
-      if (ev.phase === 'done') { c.done = true; c.file = ev.file; }
+      if (ev.phase === 'step-done') Object.assign(s, { done: true, output: ev.output, file: ev.file, skipped: !!ev.skipped });
+      if (ev.phase === 'done' || ev.phase === 'partial') {
+        c.done = true; c.file = ev.file; c.partial = ev.phase === 'partial';
+      }
       if (ev.phase === 'error') { c.done = true; c.error = ev.error; }
       fire('campaign', { ...ev, camp: c });
     }

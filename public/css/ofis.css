@@ -191,7 +191,21 @@ form.inline{display:flex;gap:var(--s2)}
 .step .s{font-size:var(--fs-1);color:var(--ink-2)}
 .step.run .s{color:var(--acc)} .step.wait{background:var(--wait-soft);margin:0 calc(-1 * var(--s4));padding:var(--s2) var(--s4)}
 .step.wait .s{color:var(--wait)} .step.done .s{color:var(--ink-3)} .step.err .s{color:var(--err)}
+.step.skip .s{color:var(--wait)}
 .step .act{display:flex;gap:6px;margin-top:var(--s2);flex-wrap:wrap}
+.camp-brief{display:grid;gap:var(--s2);padding:0;margin:var(--s3) 0 0;border:0;min-width:0}
+.camp-brief[hidden],.kpi-import[hidden]{display:none}
+.camp-brief label{display:grid;gap:4px;font-size:var(--fs-2);font-weight:500}
+.camp-brief input,.camp-brief textarea{width:100%;min-width:0}
+#campReview{margin-top:var(--s3);font-size:var(--fs-2)}
+#campReview h3{font-size:var(--fs-3);margin:0 0 var(--s2)}
+#campReview dl{margin:0 0 var(--s3)}
+#campReview dl>div{margin-bottom:var(--s2)}
+#campReview dt{font-weight:600}
+#campReview dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#campReview ul{padding-inline-start:var(--s5);margin:var(--s1) 0 var(--s2)}
+.camp-ack{display:flex;align-items:center;gap:var(--s2);min-height:var(--hit)}
+.camp-actions{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
 
 /* dialoqlar: yerli <dialog> (showModal): fokus tutulur, Esc bağlayır, arxa plan inertdir */
 dialog.dlg{padding:0;margin:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised);color:var(--ink);box-shadow:var(--shadow);width:min(440px,calc(100% - 32px));max-width:none;max-height:calc(100% - 48px);overflow:hidden}
@@ -220,6 +234,12 @@ dialog#ccDlg{width:min(920px,calc(100% - 32px));height:min(780px,calc(100% - 48p
 .cc .lab{margin-bottom:var(--s3)}
 .cc-gap{margin:var(--s3) 0 0!important}
 .cc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.kpi-meta{margin-bottom:var(--s2)!important;overflow-wrap:anywhere}
+.kpi-import{display:flex;align-items:end;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.kpi-input{display:grid;gap:4px;min-width:0;font-size:var(--fs-2)}
+.kpi-input input{max-width:100%}
+.kpi-import .hint{flex-basis:100%}
+#kpiMessage{margin-top:var(--s2)}
 .cc-stat{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r)}
 .cc-stat b{font-weight:600;font-size:var(--fs-3);line-height:1.3}
 .cc-list{list-style:none;margin:var(--s3) 0 0;padding:0}

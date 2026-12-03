@@ -22,6 +22,7 @@ import { createUpdater } from './update.mjs';
 import { createRouter } from './router.mjs';
 import { stopAll, track } from './proc.mjs';
 import { createCost } from './cost.mjs';
+import { importKpi, KPI_CSV_HEADER, readKpi, validReportDay } from './kpi.mjs';
 import { createInitiative } from './initiative.mjs';
 import { createProviders, PROVIDERS, INFO, FICTION } from './providers.mjs';
 import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS, offRole, OFF_IDS } from './public/naming.js';
@@ -39,6 +40,8 @@ async function readJsonl(file) {
 }
 const PUBLIC = path.join(ROOT, 'public');
 const OUT = path.resolve(process.env.OUT_DIR || path.join(ROOT, 'outputs'));
+const KPI_FILE = path.join(OUT, 'kpi.json');
+let kpiImport = Promise.resolve();
 const WORK = path.join(ROOT, '.agent-workdir'); // agentlər üçün boş qovluq: heç bir layihə faylı görmürlər
 const PORT = process.env.PORT ? +process.env.PORT : 5180;
 const MODEL = process.env.MODEL || 'sonnet';
@@ -788,7 +791,8 @@ const clipTxt = (v, n = 200) => (v == null ? undefined : String(v).slice(0, n));
 function logEvent(ev) {
   if (!LOGGED.has(ev.type) || ev.phase === 'delta') return;
   const e = { t: ev.at, type: ev.type, phase: ev.phase, agentId: ev.agentId, jobId: ev.jobId, teamId: ev.teamId, campaignId: ev.campaignId, step: ev.step,
-    text: clipTxt(ev.text || ev.task || ev.message || ev.name), file: ev.file, error: clipTxt(ev.error), verdict: ev.verdict, again: ev.again || undefined };
+    text: clipTxt(ev.text || ev.task || ev.message || ev.name), file: ev.file, error: clipTxt(ev.error), verdict: ev.verdict,
+    skipped: ev.skipped || undefined, again: ev.again || undefined };
   for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
   eventRing.push(e); if (eventRing.length > 1000) eventRing.shift();
   eventWriting = eventWriting.then(() => appendFile(EVENT_LOG, JSON.stringify(e) + '\n')).catch(() => {});
@@ -1028,9 +1032,39 @@ async function runTeam(text) {
 // yarımçıq kampaniya "interrupted" kimi yüklənir və qaldığı addımdan davam etdirilə bilər.
 const CAMP_DIR = path.join(OUT, 'kampaniyalar');
 const STATE = 'state.json';
-const campSummary = c => ({ id: c.id, name: c.name, status: c.status, step: c.step, total: PIPE.length, error: c.error || null,
-  createdAt: c.createdAt, updatedAt: c.updatedAt, file: c.status === 'done' ? path.join('kampaniyalar', c.dir, '00-tam-kampaniya.md') : null,
-  steps: c.steps.map((s, k) => ({ step: k, agentId: s.agentId, file: s.file })) });
+const stepSkipped = step => !!step.skipped || !step.file;
+const resultStatus = c => c.status === 'done' && c.steps.some(stepSkipped) ? 'partial' : c.status;
+const missingCampaignRoles = () => PIPE.filter(p => !isHired(p.id))
+  .map(p => ({ agentId: p.id, role: byId[p.id].role, deliverable: p.out }));
+const campaignFile = c => ['done', 'partial'].includes(resultStatus(c))
+  ? path.join('kampaniyalar', c.dir, c.resultFile || '00-tam-kampaniya.md') : null;
+const campSummary = c => ({ id: c.id, name: c.name, status: resultStatus(c), step: c.step, total: PIPE.length, error: c.error || null,
+  createdAt: c.createdAt, updatedAt: c.updatedAt, file: campaignFile(c), brief: c.brief || null,
+  revision: c.revision, approvedAt: c.approvedAt,
+  missing: c.status === 'draft' ? missingCampaignRoles() : [],
+  steps: c.steps.map((s, k) => ({ step: k, agentId: s.agentId, file: s.file, skipped: stepSkipped(s) })) });
+
+const BRIEF_FIELDS = {
+  name: ['Kampaniyanın adı', 120], objective: ['Məqsəd', 600], audience: ['Auditoriya', 600],
+  channels: ['Kanallar', 240], deadline: ['Son tarix', 10], materials: ['Materiallar', 1600],
+};
+const campaignError = (message, code = 409) => Object.assign(new Error(message), { code });
+function readCampaignBrief(input) {
+  const brief = {};
+  for (const [key, [label, max]] of Object.entries(BRIEF_FIELDS)) {
+    const value = typeof input?.[key] === 'string' ? input[key].trim() : '';
+    if ((!value && key !== 'materials') || value.length > max) {
+      throw campaignError(`${label} sahəsini yoxlayın (ən çox ${max} simvol)`, 400);
+    }
+    brief[key] = value;
+  }
+  if (!validReportDay(brief.deadline)) {
+    throw campaignError('Son tarix YYYY-MM-DD formatında həqiqi tarix olmalıdır', 400);
+  }
+  return brief;
+}
+const briefText = brief => Object.entries(BRIEF_FIELDS)
+  .filter(([key]) => brief[key]).map(([key, [label]]) => `**${label}:** ${brief[key]}`).join('\n\n');
 
 async function saveCampaign(c) {
   c.updatedAt = Date.now();
@@ -1048,6 +1082,7 @@ async function loadCampaigns() {
       const c = JSON.parse(await readFile(f, 'utf8'));
       if (!c.id || !Array.isArray(c.steps)) continue;
       if (c.status === 'running') { c.status = 'interrupted'; c.error = 'Server dayandı — kampaniya yarımçıq qaldı'; await saveCampaign(c); }
+      c.status = resultStatus(c);
       campaigns.set(c.id, c);
     } catch { /* zədəli state faylı: keçirik */ }
   }
@@ -1059,11 +1094,12 @@ function stepPrompt(camp, i) {
   const nx = PIPE.findIndex((p, k) => k > i && isHired(p.id));
   return [
     `KAMPANİYA: «${camp.name}»`,
+    camp.brief ? `Rəhbərin təsdiqlədiyi brif:\n${briefText(camp.brief)}` : '',
     `TAPŞIRIQ: ${st.task}`,
     `Sənin addımın: ${i + 1}/${PIPE.length}. Gözlənilən nəticə: ${st.out}.`,
-    nx >= 0 ? `Nəticən növbəti addıma — ${byId[PIPE[nx].id].name} (${byId[PIPE[nx].id].role}) — təhvil veriləcək.` : 'Sən sonuncusan: bütün kampaniyanın yekun hesabatını yaz.',
+    nx >= 0 ? `Nəticən növbəti addıma — ${byId[PIPE[nx].id].name} (${byId[PIPE[nx].id].role}) — təhvil veriləcək.` : 'Sən son işləyən agentsən. Yalnız öz addımının nəticəsini yaz.',
     PIPE.some(p => !isHired(p.id)) ? `Komandada bu işləri görən adam yoxdur, onları sən də nəzərə al: ${PIPE.filter(p => !isHired(p.id)).map(p => p.task).join(', ')}.` : '',
-    prev ? `\nƏvvəlki addımların nəticələri:\n\n${prev}` : '\nSən birincisən: kampaniyanın brifini özün formalaşdır və təsdiqlə.',
+    prev ? `\nƏvvəlki addımların nəticələri:\n\n${prev}` : '\nBu, ilk icra olunan addımdır.',
     '\nYalnız öz addımının nəticəsini yaz, əvvəlkiləri təkrarlama.',
   ].join('\n');
 }
@@ -1081,13 +1117,15 @@ function driveCampaign(camp) {
       await saveCampaign(camp);
       for (let i = from; i < PIPE.length; i++) {
         const st = PIPE[i], agent = byId[st.id];
-        // bu rolda işçi yoxdursa, addım keçilir
+        camp.step = i;
         if (!isHired(st.id)) {
+          if (camp.acceptedMissing && !camp.acceptedMissing.includes(st.id)) {
+            throw new Error(`Heyət dəyişib. ${agent.role} roluna işçi götürüb kampaniyanı davam etdirin.`);
+          }
           camp.steps.push({ agentId: st.id, output: '', file: null, skipped: true }); await saveCampaign(camp);
           emit({ type: 'campaign', phase: 'step-done', campaignId: camp.id, step: i, agentId: st.id, task: st.task, out: st.out, skipped: true });
           continue;
         }
-        camp.step = i;
         emit({ type: 'campaign', phase: 'step-start', campaignId: camp.id, step: i, agentId: st.id, task: st.task });
         let output, lastErr;
         for (let attempt = 1; attempt <= STEP_TRIES && !output; attempt++) {
@@ -1108,11 +1146,17 @@ function driveCampaign(camp) {
         if (claudeState.mode === 'live') memory.remember(st.id, `«${camp.name}» kampaniyasında "${st.task}" işini gördüm${i + 1 < PIPE.length ? `, sonra ${byId[PIPE[i + 1].id].name}-a təhvil verdim` : ''}. Əsas fikir: ${output.replace(/[#*_]/g, '').slice(0, 200)}`, 'kampaniya');
         emit({ type: 'campaign', phase: 'step-done', campaignId: camp.id, step: i, agentId: st.id, task: st.task, out: st.out, output, file });
       }
-      const all = camp.steps.map((s, k) => (s.skipped ? '' : `# ${k + 1}. ${byId[s.agentId].name} · ${byId[s.agentId].role} — ${PIPE[k].out}\n\n${s.output}`)).filter(Boolean).join('\n\n---\n\n');
-      await writeFile(path.join(CAMP_DIR, camp.dir, '00-tam-kampaniya.md'), `# Kampaniya: ${camp.name}\n\n${all}\n`);
-      camp.status = 'done'; camp.step = PIPE.length;
+      const partial = camp.steps.some(stepSkipped);
+      const all = camp.steps.map((s, k) => stepSkipped(s)
+        ? `## ${k + 1}. ${PIPE[k].out}\n\n**Buraxılıb** · ${byId[s.agentId].role} rolu üzrə işçi yox idi.`
+        : `## ${k + 1}. ${byId[s.agentId].name} · ${byId[s.agentId].role} — ${PIPE[k].out}\n\n${s.output}`).join('\n\n---\n\n');
+      const intro = camp.brief ? `## Təsdiqlənmiş brif\n\n${briefText(camp.brief)}\n\n` : '';
+      camp.resultFile = partial ? '00-yarimciq-kampaniya.md' : '00-tam-kampaniya.md';
+      await writeFile(path.join(CAMP_DIR, camp.dir, camp.resultFile),
+        `# ${partial ? 'Yarımçıq kampaniya' : 'Kampaniya'}: ${camp.name}\n\n${intro}${all}\n`);
+      camp.status = partial ? 'partial' : 'done'; camp.step = PIPE.length;
       await saveCampaign(camp);
-      emit({ type: 'campaign', phase: 'done', campaignId: camp.id, name: camp.name, file: path.join('kampaniyalar', camp.dir, '00-tam-kampaniya.md') });
+      emit({ type: 'campaign', phase: camp.status, campaignId: camp.id, name: camp.name, file: campaignFile(camp) });
     } catch (e) {
       camp.status = 'error'; camp.error = e?.message || String(e);
       await saveCampaign(camp).catch(() => {});
@@ -1122,12 +1166,57 @@ function driveCampaign(camp) {
   return camp;
 }
 
-async function runCampaign(name) {
-  if (runningCampaign()) throw new Error('Bir kampaniya artıq gedir');
-  const camp = { id: uid(), name, status: 'running', step: 0, steps: [], dir: `${stamp()}_${slug(name)}`, createdAt: Date.now() };
-  campaigns.set(camp.id, camp);
+let campaignMutation = Promise.resolve();
+function changeCampaign(change) {
+  const next = campaignMutation.then(change);
+  campaignMutation = next.catch(() => {});
+  return next;
+}
+
+function campaignDraft(id, revision) {
+  const camp = campaigns.get(id);
+  if (!camp) throw campaignError('Belə kampaniya yoxdur', 404);
+  if (camp.status !== 'draft') throw campaignError('Bu kampaniya artıq qaralama deyil');
+  if (camp.revision !== revision) throw campaignError('Brif dəyişib. Son variantı yenidən yoxlayın');
+  return camp;
+}
+
+async function saveCampaignDraft(input) {
+  const brief = readCampaignBrief(input?.brief);
+  if (runningCampaign()) throw campaignError('Bir kampaniya artıq gedir');
+  const current = input.campaignId ? campaignDraft(input.campaignId, input.revision) : null;
+  if (!current && [...campaigns.values()].some(c => c.status === 'draft')) {
+    throw campaignError('Təsdiq gözləyən brif var. Əvvəl həmin brifə baxın');
+  }
+  const id = current?.id || uid();
+  const camp = { id, name: brief.name, brief, status: 'draft', step: 0, steps: [],
+    dir: current?.dir || `${stamp()}_${slug(brief.name)}_${id}`, createdAt: current?.createdAt || Date.now(),
+    revision: (current?.revision || 0) + 1 };
   await mkdir(path.join(CAMP_DIR, camp.dir), { recursive: true });
+  await saveCampaign(camp);
+  campaigns.set(camp.id, camp);
+  return camp;
+}
+
+function approveCampaign(input) {
+  const camp = campaignDraft(input?.campaignId, input?.revision);
+  if (runningCampaign()) throw campaignError('Bir kampaniya artıq gedir');
+  const missing = missingCampaignRoles();
+  if (missing.length === PIPE.length) throw campaignError('Kampaniyanı icra edə biləcək işçi yoxdur');
+  const accepted = Array.isArray(input.acceptedMissing) ? input.acceptedMissing : [];
+  if (accepted.length !== missing.length || !missing.every(p => accepted.includes(p.agentId))) {
+    throw campaignError('Çatışmayan rolları yenidən yoxlayın və həmin mərhələlərsiz davam etməyi təsdiqləyin');
+  }
+  camp.approvedAt = Date.now();
+  camp.acceptedMissing = accepted;
   return driveCampaign(camp);
+}
+
+async function discardCampaign(input) {
+  const draft = campaignDraft(input?.campaignId, input?.revision);
+  const camp = { ...draft, status: 'discarded' };
+  await saveCampaign(camp);
+  campaigns.set(camp.id, camp);
 }
 
 function resumeCampaign(id) {
@@ -1234,7 +1323,7 @@ const saveSessions = () => writeFile(SESS_FILE, JSON.stringify(Object.fromEntrie
 const cookieOf = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === name)?.[1] || '';
 const sessionOk = req => { const t = cookieOf(req, 'ofis'); const exp = t && sessions.get(sha(t)); return !!exp && exp > Date.now(); };
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
-const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
+const REMOTE_POST_OK = p => ['/api/task', '/api/team', '/api/campaign', '/api/campaign/approve', '/api/campaign/discard', '/api/campaign/resume', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
   '/api/ideas/resolve', '/api/market/hire', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/study', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js' || p === '/api/setup/drive' || p === '/api/setup/remote';
 // Uzaqdan yazma sorğusu yalnız eyni səhifədən: Origin-in hostu sorğunun hostu ilə eyni olmalıdır (tunel hostu).
@@ -1523,7 +1612,7 @@ const server = http.createServer(async (req, res) => {
   if (!remoteGate(req, res, url)) return;
   try {
     // İş başladan sorğular: günlük limit dolubsa və ya növbə uzundursa dərhal 429 (arxada səssiz xəta yox).
-    if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign', '/api/chat'].includes(url.pathname)) {
+    if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign/approve', '/api/campaign/resume', '/api/chat'].includes(url.pathname)) {
       const blocked = admission('task');
       if (blocked) return json(res, 429, { error: blocked.message });
     }
@@ -1537,7 +1626,31 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/log') {
       const since = +url.searchParams.get('since') || 0, limit = Math.min(500, +url.searchParams.get('limit') || 200), type = url.searchParams.get('type');
-      return json(res, 200, eventRing.filter(e => e.t > since && (!type || e.type === type)).slice(-limit));
+      const events = eventRing.filter(e => e.t > since && (!type || e.type === type)).slice(-limit).map(e => {
+        const campaign = e.type === 'campaign' && campaigns.get(e.campaignId);
+        if (e.phase === 'done' && campaign?.status === 'partial') return { ...e, phase: 'partial' };
+        if (e.phase === 'step-done' && campaign?.steps[e.step] && stepSkipped(campaign.steps[e.step])) {
+          return { ...e, skipped: true };
+        }
+        return e;
+      });
+      return json(res, 200, events);
+    }
+    if (url.pathname === '/api/kpi/template' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="marketinq-kpi.csv"' });
+      return res.end(KPI_CSV_HEADER);
+    }
+    if (url.pathname === '/api/kpi' && req.method === 'GET') {
+      res.setHeader('cache-control', 'no-store');
+      return json(res, 200, { report: await readKpi(KPI_FILE) });
+    }
+    if (url.pathname === '/api/kpi' && req.method === 'POST') {
+      const csv = (await rawBody(req, 1024 * 1024)).toString('utf8');
+      const next = kpiImport.then(() => importKpi(KPI_FILE, csv));
+      kpiImport = next.catch(() => {});
+      const report = await next;
+      emit({ type: 'kpi', phase: 'imported', report });
+      return json(res, 200, { report });
     }
     if (url.pathname === '/api/center') {
       await cost.ready;
@@ -1748,14 +1861,23 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, all.slice(-30).reverse().map(({ t, kind, stage, r, text, shown }) => ({ t, kind, stage, r, text, shown })));
     }
     if (url.pathname === '/api/campaign' && req.method === 'POST') {
-      const { name } = await body(req);
-      if (!name || String(name).length > 120) return json(res, 400, { error: 'Kampaniya adı 1–120 simvol olmalıdır' });
-      try { const c = await runCampaign(String(name).trim()); return json(res, 200, { campaignId: c.id, mode: claudeState.mode }); }
-      catch (e) { return json(res, 409, { error: e.message }); }
+      const input = await body(req);
+      const c = await changeCampaign(() => saveCampaignDraft(input));
+      return json(res, 200, { ...campSummary(c), campaignId: c.id });
+    }
+    if (url.pathname === '/api/campaign/approve' && req.method === 'POST') {
+      const input = await body(req);
+      const c = await changeCampaign(() => approveCampaign(input));
+      return json(res, 200, { campaignId: c.id, mode: claudeState.mode });
+    }
+    if (url.pathname === '/api/campaign/discard' && req.method === 'POST') {
+      const input = await body(req);
+      await changeCampaign(() => discardCampaign(input));
+      return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/campaign/resume' && req.method === 'POST') {
       const { campaignId } = await body(req);
-      try { const c = resumeCampaign(String(campaignId || '')); return json(res, 200, { campaignId: c.id, from: c.steps.length, mode: claudeState.mode }); }
+      try { const c = await changeCampaign(() => resumeCampaign(String(campaignId || ''))); return json(res, 200, { campaignId: c.id, from: c.steps.length, mode: claudeState.mode }); }
       catch (e) { return json(res, e.code || 500, { error: e.message }); }
     }
     // heyət: kim işləyir, kim namizəddir; işə götür və çıxar
@@ -1877,7 +1999,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, staffView());
     }
     if (url.pathname === '/api/campaigns') {
-      const list = [...campaigns.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 50).map(campSummary);
+      const list = [...campaigns.values()].filter(c => c.status !== 'discarded')
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 50).map(campSummary);
       return json(res, 200, list);
     }
     if (url.pathname === '/api/chat' && req.method === 'POST') {
@@ -2022,9 +2145,18 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/outputs') {
       const list = [];
+      const summaries = new Map([...campaigns.values()].filter(c => campaignFile(c)).map(c => [campaignFile(c), c]));
       for (const sub of ['tapsiriqlar', 'kampaniyalar']) {
         const base = path.join(OUT, sub); if (!existsSync(base)) continue;
-        const walk = async (d) => { for (const n of await readdir(d)) { const f = path.join(d, n); const s = await stat(f); if (s.isDirectory()) await walk(f); else if (n.endsWith('.md')) list.push({ f: path.relative(OUT, f), t: s.mtimeMs }); } };
+        const walk = async d => {
+          for (const n of await readdir(d)) {
+            const file = path.join(d, n), statInfo = await stat(file);
+            if (statInfo.isDirectory()) { await walk(file); continue; }
+            if (!n.endsWith('.md')) continue;
+            const f = path.relative(OUT, file), campaign = summaries.get(f);
+            list.push({ f, t: statInfo.mtimeMs, ...(campaign && { status: campaign.status, name: campaign.name }) });
+          }
+        };
         await walk(base);
       }
       return json(res, 200, list.sort((a, b) => b.t - a.t).slice(0, 100));
@@ -2037,7 +2169,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-store', ...(ext === '.html' ? { 'content-security-policy': CSP } : {}) });
     res.end(await readFile(file));
   } catch (e) {
-    json(res, [400, 413].includes(e.code) ? e.code : 500, { error: e.message });
+    json(res, [400, 404, 409, 413].includes(e.code) ? e.code : 500, { error: e.message });
   }
 });
 

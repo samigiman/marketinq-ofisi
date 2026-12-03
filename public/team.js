@@ -99,7 +99,7 @@ export const TEAM = [
 ];
 
 export const PIPE = [
-  { id: 'cmo',      task: 'Brifi təsdiqləyir',          out: 'Təsdiqlənmiş brif' },
+  { id: 'cmo',      task: 'Brifi iş planına çevirir',   out: 'Kampaniya iş planı' },
   { id: 'marketer', task: 'Auditoriya & insight',       out: 'Insight sənədi' },
   { id: 'artdir',   task: 'Kreativ konsepsiya',         out: 'Konsepsiya' },
   { id: 'copy',     task: 'Sloqan & reklam mətnləri',   out: 'Sloqan və mətnlər' },
