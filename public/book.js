@@ -22,6 +22,7 @@ export const CHAPTERS = [
     Hərənin iş haqqında öz fikri var. Siz zəif ideya təklif etsəniz, bunu deyəcəklər. Kimin kimlə dost olduğunu, kimin kimlə mübahisə etdiyini söhbətlərdə görəcəksiniz.</p>
     <p>Kameranı istədiyiniz yerə aparın, kiminsə yanına gedin və danışın. Ona tapşırıq verin və ya bütün komandanı bir kampaniyaya qoşun.
     Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.</p>
+    <p>Kompüterdə kameranı klaviatura ilə gəzdirə bilərsiniz: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> və ya oxlar sürüşdürür, <kbd>Q</kbd> və <kbd>E</kbd> fırladır, <kbd>Shift</kbd> sürətləndirir.</p>
     <div class="bk-note">Kitabı sağdakı İdarəetmə panelinin Ayarlar bölməsindən və ya <kbd>?</kbd> ilə aça bilərsiniz.</div>` },
 
   { id: 'agentlik', get title() { return WORLD.profile?.kind ? 'Şirkət' : 'Agentlik'; }, html: () => `
@@ -44,7 +45,7 @@ export const CHAPTERS = [
 
   { id: 'rehber', title: 'Necə idarə etməli', html: () => `
     <h3>Kamera</h3>
-    <ul><li>Soldakı <b>Bina</b> düyməsindən (telefonda <b>Daha çox</b>) binanın çölünü, aşağı ofisi və ikinci mərtəbədəki mətbəx və istirahət sahəsini seçin.</li><li>Sürükləyərək kameranı fırladın. Təkər, iki barmaq və ya aşağıdakı <b>+</b> və <b>−</b> düymələri ilə yaxınlaşıb uzaqlaşın.</li><li>Kamera alətlərindəki <b>Ofisdə gəz</b> düyməsini seçin və ya <kbd>V</kbd> basın. Klaviaturada oxlarla, telefonda ekrandakı istiqamət düymələri ilə hərəkət edin. Ətrafa baxmaq üçün ekranı sürüşdürün.</li><li><kbd>F</kbd> və ya kamera alətlərindəki <b>Tam ekran</b> düyməsi ilə tam ekrana keçin (telefonda <b>Daha çox</b> bölməsində).</li></ul>
+    <ul><li>Soldakı <b>Bina</b> düyməsindən (telefonda <b>Daha çox</b>) binanın çölünü, aşağı ofisi və ikinci mərtəbədəki mətbəx və istirahət sahəsini seçin.</li><li>Sürükləyərək kameranı fırladın. Təkər, iki barmaq və ya aşağıdakı <b>+</b> və <b>−</b> düymələri ilə yaxınlaşıb uzaqlaşın.</li><li>Klaviaturada <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> və ya oxlar kameranı baxdığı istiqamətə görə ofis boyunca sürüşdürür, <kbd>Q</kbd> və <kbd>E</kbd> fırladır, <kbd>+</kbd> və <kbd>−</kbd> yaxınlaşdırır. <kbd>Shift</kbd> basılı olanda daha sürətli gedir.</li><li>Kamera alətlərindəki <b>Ofisdə gəz</b> düyməsini seçin və ya <kbd>V</kbd> basın. Klaviaturada oxlar və ya <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ilə (<kbd>Q</kbd>/<kbd>E</kbd> dönür), telefonda ekrandakı istiqamət düymələri ilə hərəkət edin. Ətrafa baxmaq üçün ekranı sürüşdürün.</li><li><kbd>F</kbd> və ya kamera alətlərindəki <b>Tam ekran</b> düyməsi ilə tam ekrana keçin (telefonda <b>Daha çox</b> bölməsində).</li></ul>
     <h3>Komanda</h3>
     <p>Aşağıdakı <b>Komanda</b> düyməsi siyahını açır: orada hər kəsin nə etdiyi görünür. <b>Söhbət</b> son danışdığınız işçini açır. İşçini seçəndə sağda paneli açılır. Səhnədə işçinin özünə klikləmək və ya yaxınlaşanda <kbd>Enter</kbd> basmaq da olar.</p>
     <h3>Personaj paneli</h3>
@@ -80,6 +81,10 @@ export const CHAPTERS = [
     </ul>
     <h3>Klaviatura</h3>
     <dl class="bk-keys">
+      <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, oxlar</dt><dd>kameranı sürüşdür (<kbd>Shift</kbd> ilə sürətli)</dd>
+      <dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>kameranı fırlat</dd>
+      <dt><kbd>+</kbd> / <kbd>−</kbd></dt><dd>yaxınlaş / uzaqlaş</dd>
+      <dt><kbd>V</kbd></dt><dd>ofisdə gəz (göz səviyyəsində)</dd>
       <dt><kbd>B</kbd></dt><dd>bina və komanda</dd>
       <dt><kbd>M</kbd></dt><dd>idarəetmə, növbə və ayarlar</dd>
       <dt><kbd>J</kbd> və ya <kbd>]</kbd></dt><dd>növbəti işçini seç</dd>
@@ -89,7 +94,7 @@ export const CHAPTERS = [
       <dt><kbd>?</kbd></dt><dd>bu kitabı aç</dd>
       <dt><kbd>Tab</kbd></dt><dd>düymələr və sahələr arasında keç; pəncərə açıqdırsa fokus onun içində qalır</dd>
     </dl>
-    <p class="hint">Yazı sahəsində olanda <kbd>J</kbd>, <kbd>K</kbd> və <kbd>?</kbd> yazı kimi qəbul olunur, qısayol işləmir.</p>` },
+    <p class="hint">Yazı sahəsində olanda hərflər və <kbd>?</kbd> yazı kimi qəbul olunur, qısayol və kamera düymələri işləmir.</p>` },
 
   { id: 'kampaniya', title: 'Kampaniya', html: () => `
     <p class="bk-lead"><b>Kampaniya</b> düyməsi ilə brifi yazın, heyəti yoxlayın və təsdiqləyin. Sonra komanda işi mərhələ-mərhələ təhvil verir.</p>
@@ -147,6 +152,7 @@ export const CHAPTERS = [
       <li>Personajlar rəqəm uydurmamağa çalışır, data yoxdursa bunu deyirlər. Yenə də nəticələri yoxlayın.</li>
       <li><b>Komanda Mərkəzi:</b> sağ panelin Ayarlar bölməsindən və ya jurnalın <b>Mərkəz</b> düyməsindən açılır. Hazırkı fəaliyyət, bu günkü xərc, son xətalar və hadisələr burada görünür. Canlı rejimdə iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> tətbiq olunur.</li>
       <li><b>Ulduzgram şəkilləri:</b> işçi post paylaşanda ofisdən real kadr çəkir: selfi, masası, komanda və ya Mırmır. Kadr bu pəncərədəki 3D ofisdən götürülür, ona görə ofis səhifəsi açıq olanda işləyir; bağlıdırsa post sadə illüstrasiya ilə çıxır.</li>
+      <li><b>Öz dünyası: yeni məkanlar.</b> <b>Bina → Tikinti</b> panelində ofisin ətrafındakı boş sahələr görünür. Siz (paneldə və ya söhbətdə: «ofisin yanında kafe tikək») və ya işçinin özü yeni məkan təklif edir: studiya, kafe, podkast studiyası, park, kitabxana və s. Qəbul etsəniz, məsul işçi öz kompüterində real nümunələrə baxır, <code>tikinti/</code> qovluğuna qısa layihə yazır və bina binanın çölündə iskələdən dama qədər ucalır. Ad lövhəsinə basın: hekayəsi, kim tikib, adını dəyişmək və sökmək. İlkin olaraq gündə ən çox 2 tikinti (<code>WORLD_DAILY</code>), eyni anda biri.</li>
       <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
       <li>Canlı kampaniyada hər icra olunan mərhələ abunəliyə ayrıca sorğudur.</li>
       <li><code>company.md</code> faylına şirkət məlumatını yazsanız, bütün komanda onu bilər.</li>

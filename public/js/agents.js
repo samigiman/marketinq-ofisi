@@ -4,9 +4,9 @@
 // Klaviatura ilə gəzmək üçün çağırın (məs. "[" / "]" düymələri, ya da düymə). main.js bunu window.selectNextPerson kimi də açır.
 import { THREE, scene, camera, M, REDUCED, canvasTex } from './kit.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { findPath, walkable } from './nav.js';
-import { SEATS, POIS, DESKS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE } from './office.js';
-import { COMMONS_SPOTS, REST_BEDS, REST_FLOOR_Y, STAIR_ROUTE } from './building.js';
+import { findPath, pathFound, standable } from './nav.js';
+import { SEATS, POIS, DESKS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE, seatApproach } from './office.js';
+import { COMMONS_SPOTS, REST_BEDS, REST_FLOOR_Y, STAIR_ROUTE, walkableCommons } from './building.js';
 import { PI, rand, pick, lerp, clamp, wrapA, hash, esc, clockStr, hooks, fileLink, shuffle, plainText } from './util.js';
 import { TEAM, DEPTS, PERSONAS } from '../team.js';
 import { buildCute, LEG_RIG } from './cute.js';
@@ -66,6 +66,12 @@ const WALK = 1.7, STRIDE = 0.82, STRIDE_K = 2 * PI / STRIDE, SUPPORT = 0.59;
 const REST_WALK = 2.4;
 const IDLE_STATUS = { day: 'idle', 'after-hours': 'offshift', overnight: 'night' };
 const ease = t => t * t * (3 - 2 * t);
+// nöqtədən parçaya məsafə (xz müstəvisi)
+function segDist(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const t = l2 > 1e-9 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
 function poseLeg(hip, knee, foot, phase, walk, pelvis, seated) {
   const step = ((phase / (2 * PI)) % 1 + 1) % 1;
   const travel = STRIDE * SUPPORT / 2 * walk;
@@ -82,8 +88,14 @@ function poseLeg(hip, knee, foot, phase, walk, pelvis, seated) {
   knee.rotation.x = lerp(bend, 1.44, seated);
   foot.rotation.x = lerp(pitch - lean - bend, 0.08, seated);
 }
-const TURN = 7.5, TURN_SEATED = 4.2, STAND_FRONT = 0.36;
-const AVOID_R = 1.0, BODY_R = 0.42;
+const TURN = 7.5, TURN_SEATED = 4.2, STAND_FRONT = 0.4, STAND_SWIVEL = 0.55;
+// Bir-birinin içindən keçməmə. Hər adamın şəxsi sahəsi var: yolda bir-birinə SEP-dən yaxın düşməməyə çalışırlar (sağa çəkilir,
+// qarşıdakına yol verir, arxadakı qabaqdakını izləyir). MIN_SEP isə sərt həddir: addım heç vaxt kimisə ondan yaxına gətirmir
+// (oturanın ombası üçün MIN_SEAT). Yol bağlıdırsa ayaq üstə dayananlar müvəqqəti maneə sayılıb yol yenidən qurulur; kimin yol
+// verəcəyi AGENTS sırası ilə həll olunur (sabit, hər iki tərəf eyni nəticəyə gəlir). "N saniyədən sonra içindən keç" yoxdur.
+const LOOK = 1.9, SEP = 0.62, MIN_SEP = 0.5, MIN_SEAT = 0.42, LANE = 0.3;
+const NUDGE = [PI / 2, -PI / 2, PI * 0.75, -PI * 0.75, PI / 4, -PI / 4, PI];
+const _avoid = []; // findPath üçün təkrar istifadə olunan maneə siyahısı (kadrda yeni massiv yaranmır)
 // kameraya yaxın personajlar kölgə salır (həqiqi kölgə xəritəsi bahalıdır); uzaqdakılar yumşaq dairəvi kölgə ilə yerə oturur: bütün personajlar üçün 1 çəkiliş
 const blobTex = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(30,22,14,.42)'); r.addColorStop(0.6, 'rgba(30,22,14,.18)'); r.addColorStop(1, 'rgba(30,22,14,0)'); g.clearRect(0, 0, 64, 64); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
 const BLOB_MAX = 40;
@@ -111,13 +123,15 @@ export class Agent {
     this.rot = this.targetRot = seat.rot;
     this.sit = 1; this.sitTarget = 1; this.sitDrop = seat.drop;
     this.sitAt = { x: seat.x, z: seat.z, rot: seat.rot, dir: seat.rot, f: STAND_FRONT, s: 0, home: true }; // oturduğu yer (yoxdursa null)
-    this.arriveSeat = null; this.swivelTo = null; this.speed = 0; this.stuckT = 0; this.ghostT = 0;
+    this.arriveSeat = null; this.swivelTo = null; this.speed = 0;
+    this.vx = 0; this.vz = 0; this.waitT = 0; this.replanT = 0; this.holdT = 0; this.goalX = 0; this.goalZ = 0; this.goalSeat = false;
+    this.claim = { x: seat.x, z: seat.z, on: false }; this.leavingPoi = null; this.leavingMeet = null; this.laneX = 0; this.laneZ = 0; this.restWait = 0; this.prio = AGENTS.length; this.cap = WALK; this.yieldTo = null; this.evadePt = null; this.nudgeT = 0; this.nudgeX = 0; this.nudgeZ = 0; this.oppWait = 0;
     this.pose = [0, 0, 0, 0, 0, 0, -0.15, -0.15]; // qol: çiyin əyilməsi L/R, yana açılma L/R, içəri dönmə L/R, dirsək L/R
     this.path = []; this.gen = 0; this.mode = 'free';
     this.anim = 'idle'; this.t = Math.random() * 10; this.seed = Math.random() * 10; this.walkPhase = 0;
     this.status = 'idle'; this.task = ''; this.bubbleText = ''; this.flashText = ''; this.flashT = 0;
     this.activities = {}; this.firstBreak = true;
-    this.bed = null; this.bedPath = []; this.restPath = []; this.restProgress = null; this.restTravel = null;
+    this.bed = null; this.bedPath = []; this.restPath = []; this.restCum = new Float32Array(1); this.restProgress = null; this.restTravel = null;
     this.commonsSpot = null; this.offsite = false;
     this.sleepTarget = 0; this.sleepBlend = 0; this.nightWake = false;
     this.progTimer = null; this.history = []; this.poi = null; this.meetSeat = null;
@@ -158,25 +172,58 @@ export class Agent {
   // o.front / o.side: dayanma nöqtəsinin oturacaqdan irəli / yana məsafəsi (masaya dirənən stullar üçün).
   async walkTo(x, z, rot = null, drop = null, o = null) {
     if (this.restProgress != null) await this.leaveRestFloor();
+    // ofisdən kənardan qayıdanlar giriş nöqtəsində bir-bir görünür (hamı eyni nöqtədə üst-üstə çıxmasın)
+    if (this.offsite && !REDUCED.on) while (this.entryBusy()) await this.sleep(0.3);
     this.offsite = false;
     return this.walkOnOffice(x, z, rot, drop, o);
   }
-  walkOnOffice(x, z, rot = null, drop = null, o = null) {
+  walkOnOffice(x, z, rot = null, drop = null, o = null, exact = false) {
     return new Promise((res, rej) => {
       let gx = x, gz = z; this.arriveSeat = null;
       if (drop != null) {
         const r = rot ?? this.rot, ch = this.chairAt(x, z);
-        if (ch && Math.abs(wrapA(ch.rotation.y - r)) < 1.9) ch.rotation.y = r + PI; // stul masaya baxırsa (ilk gəliş): arxaya çevrilmiş olsun
-        const dir = ch ? wrapA(ch.rotation.y) : r, f = o?.front ?? STAND_FRONT, sd = ch ? 0 : o?.side ?? 0;
+        o = o ?? seatApproach(x, z);
+        // Öz fırlanan stulu masaya baxırsa adam keçid tərəfdən gəlir; stul gələndə ona tərəf fırlanır (update), birdən çevrilmir.
+        const dir = ch ? (Math.abs(wrapA(ch.rotation.y - r)) < 1.9 ? wrapA(r + PI) : wrapA(ch.rotation.y)) : r;
+        const f = ch ? STAND_SWIVEL : o?.front ?? STAND_FRONT, sd = ch ? 0 : o?.side ?? 0;
         this.arriveSeat = { x, z, rot: r, dir, f, s: sd, swivel: !!ch, home: Math.abs(x - this.seat.x) + Math.abs(z - this.seat.z) < 0.02 };
         gx = x + Math.sin(dir) * f - Math.cos(dir) * sd; gz = z + Math.cos(dir) * f + Math.sin(dir) * sd;
-      }
+      } else if (!exact) { this.reserveSpot(x, z); gx = this.claim.x; gz = this.claim.z; }
+      this.claim.x = gx; this.claim.z = gz; this.claim.on = true;
+      this.goalX = gx; this.goalZ = gz; this.goalSeat = drop != null;
       this.path = findPath(this.pos.x, this.pos.z, gx, gz);
+      this.waitT = this.replanT = this.holdT = 0;
       this.arriveRot = rot; this.arriveDrop = drop;
       this.status = 'walk'; this.anim = 'idle';
       this.walkRes = res; this.walkRej = rej;
       if (!this.path.length) this.arrive();
     });
+  }
+  // Hədəf nöqtə başqasınındırsa (oraya gedir və ya orada dayanıb, oturanın qabağıdır) yaxınlıqda boş yer seçilir: this.claim.
+  spotTaken(x, z) {
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || o.restProgress != null) continue;
+      if (o.claim.on && Math.hypot(o.claim.x - x, o.claim.z - z) < 0.62) return true;
+      if (!o.path.length && Math.hypot(o.pos.x - x, o.pos.z - z) < (o.sit > 0.5 ? 0.9 : 0.62)) return true;
+    }
+    return false;
+  }
+  reserveSpot(x, z) {
+    let bx = x, bz = z;
+    if (this.spotTaken(x, z) || !standable(x, z)) {
+      let best = Infinity;
+      for (let ring = 1; ring <= 4 && best === Infinity; ring++) {
+        const r = 0.35 * ring;
+        for (let k = 0; k < 12; k++) {
+          const a = k / 12 * 2 * PI + ring * 0.26, cx = x + Math.sin(a) * r, cz = z + Math.cos(a) * r;
+          if (!standable(cx, cz) || this.spotTaken(cx, cz)) continue;
+          const score = Math.hypot(cx - this.pos.x, cz - this.pos.z) * 0.3 + r;
+          if (score < best) { best = score; bx = cx; bz = cz; }
+        }
+      }
+    }
+    this.claim.x = bx; this.claim.z = bz;
   }
   arrive() {
     const st = this.arriveSeat; this.arriveSeat = null;
@@ -187,6 +234,7 @@ export class Agent {
       if (this.arriveRot != null) this.targetRot = this.arriveRot;
       if (!this.sitAt) this.sitTarget = 0;
     }
+    this.claim.x = this.pos.x; this.claim.z = this.pos.z; this.waitT = 0;
     const r = this.walkRes; this.walkRes = this.walkRej = null; r && r();
   }
   // bu nöqtədəki öz fırlanan iş stulu (yalnız öz masasında)
@@ -198,6 +246,7 @@ export class Agent {
     this.sitAt = { x: st.x, z: st.z, rot: st.rot, dir: st.rot, f: STAND_FRONT, s: 0, home: true }; this.swivelTo = null; this.speed = 0; this.path = []; this.arriveSeat = null;
     this.restProgress = null; this.restTravel = null; this.sleepTarget = this.sleepBlend = 0;
     this.nightWake = false; this.commonsSpot = null; this.offsite = false;
+    this.claim.on = false; this.waitT = this.holdT = 0; this.laneX = this.laneZ = 0; this.restWait = 0; this.vx = this.vz = 0;
   }
   interrupt() {
     this.gen++;
@@ -208,10 +257,12 @@ export class Agent {
     if (this.restProgress == null) this.commonsSpot = null;
     // oturduğu yerdə yolun əvvəlində kəsildisə (stulu döndərirdi və ya qalxırdı): yenidən düz otursun, tərs/yan qalmasın
     if (this.sitAt && this.sit > 0.15) { this.sitTarget = 1; if (this.swivelTo == null) this.targetRot = this.sitAt.rot; }
-    if (this.poi) { this.poi.busy = null; this.poi = null; }
-    if (this.meetSeat) { this.meetSeat.busy = null; this.meetSeat = null; }
+    // fasilə/görüş yeri adam oradan uzaqlaşanda boşalır (update): qalxıb gedənin yerinə o hələ oradaykən başqası gəlməsin
+    if (this.poi) { this.releasePoi(); this.leavingPoi = this.poi; this.poi = null; }
+    if (this.meetSeat) { if (this.leavingMeet && this.leavingMeet.busy === this) this.leavingMeet.busy = null; this.leavingMeet = this.meetSeat; this.meetSeat = null; }
     this.bubbleText = '';
   }
+  releasePoi() { if (this.leavingPoi && this.leavingPoi.busy === this) this.leavingPoi.busy = null; this.leavingPoi = null; }
   async run(script, mode = 'task') {
     this.interrupt(); const g = this.gen; this.mode = mode;
     try { await script(); }
@@ -257,21 +308,52 @@ export class Agent {
   }
   async goUpstairs(path) {
     if (this.restProgress == null) {
-      this.restPath = path;
+      this.setRestPath(path);
       const landing = path[0];
       this.offsite = false;
-      if (!REDUCED.on) await this.walkOnOffice(landing.x, landing.z);
+      if (!REDUCED.on) {
+        // pilləkənin aşağı başı ortaqdır: kimsə enib ora çatmaq üzrədirsə və ya orada dayanıbsa kənarda gözləyir
+        while (this.landingBusy(landing)) { this.status = 'walk'; await this.sleep(0.3); }
+        await this.walkOnOffice(landing.x, landing.z, null, null, null, true);
+        // artıq aşağı başdayıq: yalnız orada dayanan varsa gözləyir; enən gəlsə zolaqla yanından keçir
+        while (this.landingBusy(landing, true)) await this.sleep(0.2);
+      }
       this.pos.set(landing.x, landing.y, landing.z);
-      this.restProgress = 0;
+      this.restProgress = 0; this.claim.on = false;
     }
     await this.moveOnRestRoute(this.restPath.length - 1);
+  }
+  setRestPath(path) {
+    this.restPath = path;
+    const cum = this.restCum = new Float32Array(path.length);
+    for (let i = 1; i < path.length; i++) cum[i] = cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, path[i].z - path[i - 1].z);
+  }
+  // marşrut üzrə qət olunan məsafə (restProgress kəsr indeksdir)
+  routeAt(progress) { const i = Math.floor(progress), c = this.restCum; return i >= c.length - 1 ? c[c.length - 1] : c[i] + (c[i + 1] - c[i]) * (progress - i); }
+  entryBusy() {
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || Math.abs(o.pos.y) > 0.3) continue;
+      if (Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < SEP) return true;
+    }
+    return false;
+  }
+  landingBusy(pt, standingOnly = false) {
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite) continue;
+      const tr = o.restTravel;
+      if (!standingOnly && tr && tr.goal === 0 && o.routeAt(o.restProgress) < 3.2) return true; // enir, aşağı başa yaxındır
+      if (Math.abs(o.pos.y - pt.y) < 0.3 && Math.hypot(o.pos.x - pt.x, o.pos.z - pt.z) < MIN_SEP && (o.restProgress != null || !o.path.length)) return true;
+    }
+    return false;
   }
   async goOffsite() {
     if (!REDUCED.on) await this.walkOnOffice(ENTRY.x, ENTRY.z);
     this.pos.set(ENTRY.x, 0, ENTRY.z);
     this.sitAt = null; this.sit = this.sitTarget = 0;
     this.status = 'offsite'; this.anim = 'idle'; this.say('');
-    this.offsite = true;
+    this.offsite = true; this.claim.on = false;
     this.updateVisibility();
   }
   async leaveRestFloor() {
@@ -282,51 +364,261 @@ export class Agent {
     }
     if (this.sleepTarget || this.sleepBlend > 0.03) {
       this.sleepTarget = 0; this.status = 'walk'; this.anim = 'idle';
-      if (!REDUCED.on) await this.sleep(0.65);
+      if (!REDUCED.on) await this.sleep(0.65 + rand(0, 2)); // səhər hamı eyni anda yox, bir-bir qalxır
       else this.sleepBlend = 0;
     }
     await this.moveOnRestRoute(0);
-    this.restProgress = null; this.commonsSpot = null;
+    this.restProgress = null; this.commonsSpot = null; this.laneX = this.laneZ = 0;
   }
   moveOnRestRoute(goal) {
     if (this.restProgress === goal) return Promise.resolve();
     if (REDUCED.on) {
       const p = this.restPath[goal];
-      this.pos.set(p.x, p.y, p.z); this.restProgress = goal;
+      this.pos.set(p.x, p.y, p.z); this.restProgress = goal; this.laneX = this.laneZ = 0;
       return Promise.resolve();
     }
-    this.status = 'walk'; this.anim = 'idle';
-    return new Promise((res, rej) => { this.restTravel = { goal, res, rej }; });
+    this.status = 'walk'; this.anim = 'idle'; this.restWait = 0;
+    return new Promise((res, rej) => { this.restTravel = { goal, res, rej, from: this.routeAt(this.restProgress) }; });
   }
+  // Yuxarı mərtəbənin və pilləkənin sabit marşrutları. Qarşıdan gələn olanda hər kəs öz sağına (LANE) çəkilir; pilləkən
+  // marşları 2 m enlidir, mərtəbədə yan zolaq walkableCommons ilə yoxlanır. Marşrutun uclarında zolaq sıfırdır (uc nöqtələr dəqiqdir).
+  // Sərt hədd: addım heç kimi MIN_SEP-dən yaxına gətirmir; arxadakı qabaqdakını gözləyir.
   stepRestRoute(dt) {
     const travel = this.restTravel;
     if (!travel) return false;
-    const progress = this.restProgress, up = travel.goal > progress;
+    const P = this.pos, progress = this.restProgress, up = travel.goal > progress;
     const start = up ? Math.floor(progress) : Math.ceil(progress);
-    const next = start + (up ? 1 : -1), target = this.restPath[next];
-    const separation = Math.hypot(target.x - this.pos.x, target.z - this.pos.z);
-    if (separation > 0.005) this.targetRot = Math.atan2(target.x - this.pos.x, target.z - this.pos.z);
-    const from = this.restPath[start], heightDelta = target.y - from.y;
-    const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
-    const nearingPeer = separation > 0.01 && AGENTS.some(a => {
-      if (a === this || !a.restTravel || (a.restTravel.goal > a.restProgress) !== up) return false;
-      if (Math.abs(a.pos.y - this.pos.y) > 0.48) return false;
-      const peerTarget = a.restPath[up ? Math.floor(a.restProgress) + 1 : Math.ceil(a.restProgress) - 1];
-      const sameDirection = (peerTarget.x - a.pos.x) * dx + (peerTarget.z - a.pos.z) * dz > 0.01;
-      const ox = a.pos.x - this.pos.x, oz = a.pos.z - this.pos.z;
-      const ahead = (ox * dx + oz * dz) / separation;
-      return sameDirection && ahead > 0.02 && ahead < 0.58 && Math.hypot(ox, oz) < 0.64;
-    });
-    if (nearingPeer) { this.speed = 0; return false; }
-    const length = Math.hypot(target.x - from.x, heightDelta, target.z - from.z);
+    const next = start + (up ? 1 : -1), target = this.restPath[next], from = this.restPath[start];
+    const sx = target.x - from.x, sz = target.z - from.z, flat = Math.hypot(sx, sz), length = Math.hypot(sx, target.y - from.y, sz) || 1e-6;
+    const ux = flat > 1e-4 ? sx / flat : Math.sin(this.rot), uz = flat > 1e-4 ? sz / flat : Math.cos(this.rot);
+    if (flat > 0.005) this.targetRot = Math.atan2(ux, uz);
+    // qarşıdan gələn (və ya yolda dayanan) var? marşrutun ucuna qədər qalan və başlanğıcdan keçilən məsafə
+    const here = this.routeAt(progress), goalAt = this.restCum[travel.goal];
+    const remain = Math.abs(goalAt - here), done = Math.abs(here - travel.from);
+    let opp = false;
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || Math.abs(o.pos.y - P.y) > 0.7) continue;
+      const ox = o.pos.x - P.x, oz = o.pos.z - P.z;
+      if (ox * ox + oz * oz > 9 || ox * ux + oz * uz < -0.2) continue;
+      if (o.vx * ux + o.vz * uz < 0.2) { opp = true; break; }
+    }
+    const stairs = P.y > 0.01 && P.y < REST_FLOOR_Y - 0.01;
+    // zolaq hədəfə yaxınlaşanda sıfıra enir (uc nöqtə dəqiqdir); başlanğıcda isə dəyişmə sürəti onsuz da hamar edir.
+    // Qarşıdakı ilə üz-üzə ilişibsə (o hədəfinin lap yanındadır, zolağa çıxa bilmir) daha geniş çəkilir.
+    const taper = clamp(remain / 0.9, 0, 1), rx = -uz, rz = ux, wide = this.oppWait > 0.3 ? 0.62 : LANE;
+    let laneGoal = 0;
+    if (opp && taper > 0) {
+      const bx = P.x - this.laneX, bz = P.z - this.laneZ, ox = bx + rx * (wide + 0.22), oz = bz + rz * (wide + 0.22); // zolaqsız nöqtədən sağa
+      if (stairs || (P.y > 1 ? walkableCommons(ox, oz) : standable(ox, oz))) laneGoal = wide * taper;
+    }
+    // zolaq dünya vektorudur və yavaş dəyişir: döngədə adam yana sıçramır, hamar keçir
+    let lx = this.laneX + clamp(rx * laneGoal - this.laneX, -dt * 1.6, dt * 1.6), lz = this.laneZ + clamp(rz * laneGoal - this.laneZ, -dt * 1.6, dt * 1.6);
+    const lm = Math.hypot(lx, lz), lcap = wide * taper;
+    if (lm > lcap) { lx *= lcap / lm; lz *= lcap / lm; }
     this.speed = REST_WALK * clamp(1 - (Math.abs(wrapA(this.targetRot - this.rot)) - 0.45), 0.15, 1);
     const step = Math.min(Math.abs(next - progress), this.speed * dt / length);
     const fraction = Math.abs(progress - start) + step;
-    this.restProgress = Math.abs(next - progress) === step ? next : start + fraction * (up ? 1 : -1);
-    this.pos.set(lerp(from.x, target.x, fraction), lerp(from.y, target.y, fraction), lerp(from.z, target.z, fraction));
+    const arrived = Math.abs(next - progress) === step;
+    const nx = lerp(from.x, target.x, fraction) + lx, nz = lerp(from.z, target.z, fraction) + lz;
+    const block = this.crowded(nx, nz, up, here);
+    if (block) { // irəli olmur: yalnız yana (zolağa) keçməyi yoxla
+      const f0 = Math.abs(progress - start), cx = lerp(from.x, target.x, f0) + lx, cz = lerp(from.z, target.z, f0) + lz;
+      if (!this.crowded(cx, cz, up, here)) { this.laneX = lx; this.laneZ = lz; P.x = cx; P.z = cz; }
+    }
+    if (block) {
+      this.speed = 0; this.restWait += dt;
+      if (block.restTravel && (block.restTravel.goal > block.restProgress) !== up) this.oppWait += dt;
+      // ikisi də bir-birini gözləyir (məs. iki yataqdan çıxanlar eyni nöqtədə birləşir): sırası sonra olan bir addım geri çəkilir
+      // eyni istiqamətdə: marşrut üzrə arxada olan çəkilir; qarşı-qarşıya: sırası sonra olan
+      const behind = block.leads(this, up, block.restTravel ? block.routeAt(block.restProgress) : 0);
+      if (done > 0.05 && (behind ? this.restWait > 0.6 : this.restWait > 1.2 && block.restWait > 0.6 && this.prio > block.prio)) this.stepBack(dt, up);
+      return false;
+    }
+    this.laneX = lx; this.laneZ = lz;
+    this.restWait = 0;
+    if (!opp) this.oppWait = 0;
+    this.restProgress = arrived ? next : start + fraction * (up ? 1 : -1);
+    P.set(nx, lerp(from.y, target.y, fraction), nz);
     this.walkPhase += step * length * STRIDE_K;
-    if (this.restProgress === travel.goal) { this.restTravel = null; travel.res(); }
+    if (this.restProgress === travel.goal) { this.restTravel = null; this.laneX = this.laneZ = 0; P.set(target.x, target.y, target.z); travel.res(); }
     return true;
+  }
+  // Qabaqdakı adamlara görə sürət həddi (this.cap) və yan çəkilmə (müsbət: sağa). Kadrda yeni obyekt yaranmır.
+  steer(ux, uz, near = 9) {
+    const P = this.pos;
+    let cap = WALK, side = 0;
+    this.yieldTo = null;
+    const mvx = ux * Math.max(this.speed, 0.7), mvz = uz * Math.max(this.speed, 0.7);
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || o.sleepBlend > 0.5 || Math.abs(o.pos.y - P.y) > 0.5) continue;
+      const ox = o.pos.x - P.x, oz = o.pos.z - P.z, od2 = ox * ox + oz * oz;
+      if (od2 > LOOK * LOOK) continue;
+      const od = Math.sqrt(od2), fwd = ox * ux + oz * uz, lm = oz * ux - ox * uz; // lm > 0: o mənim sağımdadır
+      const seated = o.sit > 0.5, ov = Math.hypot(o.vx, o.vz), moving = !seated && ov > 0.15;
+      if (!moving) { // dayanıb (və ya oturub): yanından keçir, çox yaxınlaşmır
+        if (fwd <= 0.05) continue;
+        const clear = seated ? MIN_SEAT + 0.12 : SEP;
+        if (Math.abs(lm) >= clear) continue;
+        side += (lm >= 0 ? -1 : 1) * clamp(1.5 - fwd / LOOK, 0, 1) * 1.3;
+        cap = Math.min(cap, WALK * clamp((fwd - (seated ? MIN_SEAT : MIN_SEP)) / 0.7, 0.15, 1));
+        continue;
+      }
+      // yeriyir: ən yaxın keçmə anı
+      const wx = o.vx - mvx, wz = o.vz - mvz, w2 = wx * wx + wz * wz;
+      const t = w2 > 1e-6 ? -(ox * wx + oz * wz) / w2 : 0;
+      if (t <= 0 || t > 1.8) continue;
+      const cx = ox + wx * t, cz = oz + wz * t;
+      if (cx * cx + cz * cz >= SEP * SEP) continue;
+      const head = (o.vx * ux + o.vz * uz) / ov; // o mənim istiqamətimdə gedirmi
+      if (head > 0.5) { // eyni istiqamətdə: qabaqdakını izləyir, arxadakı isə öz yolundadır
+        if (fwd > 0) cap = Math.min(cap, Math.max(0, ov * head) + WALK * clamp((fwd - SEP) / 0.6, 0, 1));
+        continue;
+      }
+      // qarşıdan və ya yandan: hər ikisi sağa çəkilir, sırası sonra olan yol verir (dayanıb gözləyir)
+      side += clamp(1.2 - t / 1.8, 0, 1);
+      if (this.prio > o.prio && near > 0.3) { cap = Math.min(cap, WALK * clamp((od - 1.0) / 0.8, 0, 1)); this.yieldTo = o; }
+    }
+    this.cap = cap;
+    return side;
+  }
+  // (mx, mz) addımı: kimisə MIN_SEP-dən yaxına gətirən hissə kəsilir (yanından sürüşür); alınmırsa yerində qalır. Qət olunan məsafəni qaytarır.
+  tryMove(mx, mz) {
+    const P = this.pos;
+    for (let pass = 0; pass < 3; pass++) {
+      let ok = true;
+      for (let i = 0; i < AGENTS.length; i++) {
+        const o = AGENTS[i];
+        if (o === this || !o.inScene || o.offsite || o.sleepBlend > 0.5 || Math.abs(o.pos.y - P.y) > 0.5) continue;
+        const lim = o.sit > 0.5 ? MIN_SEAT : MIN_SEP;
+        const ex = o.pos.x - P.x, ez = o.pos.z - P.z, d0 = Math.hypot(ex, ez);
+        const d1 = Math.hypot(ex - mx, ez - mz);
+        if (d1 >= lim || d1 >= d0 - 1e-5) continue;
+        ok = false;
+        if (d0 < 1e-5) { mx = mz = 0; break; }
+        const tow = (mx * ex + mz * ez) / d0;
+        if (tow > 0) { mx -= ex / d0 * tow; mz -= ez / d0 * tow; } else { mx = mz = 0; break; }
+      }
+      if (ok) { P.x += mx; P.z += mz; return Math.hypot(mx, mz); }
+      if (!mx && !mz) return 0;
+    }
+    return 0;
+  }
+  // nöqtədə (və ya 0.45 m yaxınında) ayaq üstə duran başqası (yoxdursa null)
+  pointTaken(x, z) {
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || o.sit > 0.5 || Math.abs(o.pos.y - this.pos.y) > 0.5) continue;
+      if (Math.hypot(o.pos.x - x, o.pos.z - z) < 0.45) return o;
+    }
+    return null;
+  }
+  // Yolda dayanıb başqasına mane olur: (x, z) nöqtəsindən (ux, uz) istiqamətinə perpendikulyar, kiçik addımla kənara çəkilir.
+  makeRoom(by, x, z, ux, uz) {
+    if (this.path.length || this.restProgress != null || this.sit > 0.05 || this.sitAt) return;
+    const P = this.pos;
+    let best = -1;
+    for (const k of NUDGE) {
+      const a = Math.atan2(ux, uz) + k, nx = P.x + Math.sin(a) * 0.6, nz = P.z + Math.cos(a) * 0.6;
+      if (!standable(nx, nz) || segDist(nx, nz, by.pos.x, by.pos.z, x + ux * 1.2, z + uz * 1.2) < 0.55) continue;
+      let clash = false;
+      for (let i = 0; i < AGENTS.length && !clash; i++) { const o = AGENTS[i]; if (o !== this && o.inScene && !o.offsite && Math.abs(o.pos.y - P.y) < 0.5 && Math.hypot(o.pos.x - nx, o.pos.z - nz) < SEP) clash = true; }
+      if (clash) continue;
+      this.nudgeX = nx; this.nudgeZ = nz; this.nudgeT = 2; best = k; break;
+    }
+    return best >= -PI;
+  }
+  unstick() {
+    const P = this.pos;
+    this.replanT = 1.2;
+    const gx = this.goalX, gz = this.goalZ, toGoal = Math.hypot(gx - P.x, gz - P.z);
+    // hədəf (oturacaq deyil) başqasınındır: yanında boş yer, ya da artıq yaxındırsa elə burada dayanır
+    // hədəf (oturacaq deyil) başqasınındır və ya izdihamda uzun müddət çatmaq olmur: yaxınlıqdadırsa elə burada dayanır
+    if (!this.goalSeat && ((toGoal < 0.9 || (toGoal < 1.8 && this.waitT > 3)) && this.spotTaken(gx, gz) || (toGoal < 2.5 && this.waitT > 6))) { this.path.length = 0; this.speed = 0; this.arrive(); return; }
+    // qabaqda ayaq üstə dayanan (yolu bitmiş) adam varsa ondan kənara çəkilməyi xahiş edir
+    const tg = this.path[0], tx = tg.x - P.x, tz = tg.y - P.z, tl = Math.hypot(tx, tz) || 1;
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || o.path.length || o.sit > 0.05 || Math.abs(o.pos.y - P.y) > 0.5) continue;
+      const ox = o.pos.x - P.x, oz = o.pos.z - P.z, f = (ox * tx + oz * tz) / tl;
+      if (f > 0 && f < 1.2 && Math.abs((oz * tx - ox * tz) / tl) < SEP) o.makeRoom(this, P.x, P.z, tx / tl, tz / tl);
+    }
+    if (!this.goalSeat && this.spotTaken(gx, gz)) {
+      this.reserveSpot(gx, gz); this.goalX = this.claim.x; this.goalZ = this.claim.z; this.claim.on = true;
+    }
+    // yol verirəm, qarşıdakı da dayanıb (bir-birimizi kəsmişik): onun yolundan kənara çəkilib gözləyirəm
+    const y = this.yieldTo;
+    if (y && this.prio > y.prio && y.path.length && y.waitT > 0.5 && Math.hypot(y.pos.x - P.x, y.pos.z - P.z) < 1.6) {
+      const e = this.evadeSpot(y);
+      if (e) { this.evadePt = new THREE.Vector2(e.x, e.z); this.path.unshift(this.evadePt); this.holdT = 0; this.waitT = 0; return; }
+    }
+    // dayanmış adamları müvəqqəti maneə sayıb yolu yenidən qur
+    _avoid.length = 0;
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || Math.abs(o.pos.y - P.y) > 0.5) continue;
+      if ((o.sit > 0.5 || Math.hypot(o.vx, o.vz) < 0.2) && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 6) _avoid.push(o.pos);
+    }
+    const p = findPath(P.x, P.z, this.goalX, this.goalZ, _avoid);
+    if (p.length && pathFound()) this.path = p;
+    _avoid.length = 0;
+  }
+  // y-nin qarşıdakı yolundan ən azı 0.7 m kənarda, başqalarından da aralı yaxın nöqtə
+  evadeSpot(y) {
+    const P = this.pos, p0 = y.pos, p1 = y.path[0], p2 = y.path[1] || p1;
+    let best = null, bs = Infinity;
+    for (let ring = 1; ring <= 4; ring++) {
+      const r = 0.35 * ring;
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * 2 * PI, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
+        if (!standable(x, z) || !standable(x + Math.sin(a) * 0.2, z + Math.cos(a) * 0.2)) continue;
+        if (segDist(x, z, p0.x, p0.z, p1.x, p1.y) < 0.75 || segDist(x, z, p1.x, p1.y, p2.x, p2.y) < 0.75) continue;
+        let clash = false;
+        for (let i = 0; i < AGENTS.length && !clash; i++) { const o = AGENTS[i]; if (o !== this && o !== y && o.inScene && !o.offsite && Math.abs(o.pos.y - P.y) < 0.5 && Math.hypot(o.pos.x - x, o.pos.z - z) < SEP) clash = true; }
+        if (clash) continue;
+        if (r < bs) { bs = r; best = { x, z }; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  // (x, z)-ə addım kimisə MIN_SEP-dən yaxına gətirirmi (və indikindən yaxına)? Marşrutda eyni istiqamətdə arxadan gələn sayılmır:
+  // döngədə qabaqdakı arxadakına bir az yaxınlaşa bilər, yoxsa ikisi də bir-birini gözləyib ilişərdi (arxadakı onsuz da dayanır).
+  crowded(x, z, up = null, at = 0) {
+    const P = this.pos;
+    for (let i = 0; i < AGENTS.length; i++) {
+      const o = AGENTS[i];
+      if (o === this || !o.inScene || o.offsite || o.sleepBlend > 0.5 || Math.abs(o.pos.y - P.y) > 0.5) continue;
+      const lim = o.sit > 0.5 ? MIN_SEAT : MIN_SEP, d1 = Math.hypot(o.pos.x - x, o.pos.z - z);
+      if (up != null && d1 >= 0.42 && this.leads(o, up, at)) continue;
+      if (d1 < lim && d1 < Math.hypot(o.pos.x - P.x, o.pos.z - P.z) - 1e-4) return o;
+    }
+    return null;
+  }
+  // Eyni istiqamətdə gedən o-dan marşrut üzrə qabaqdayammı (enəndə: aşağı başa daha yaxın; qalxanda: daha çox qalxmış)? Bərabərdə sıra.
+  // Qabaqdakı keçir (0.42 m-dən yaxına yox), arxadakı gözləyir və lazım olsa geri çəkilir: döngədə və qovşaqda ilişmə olmur.
+  leads(o, up, at) {
+    const tr = o.restTravel;
+    if (!tr || (tr.goal > o.restProgress) !== up) return false;
+    const lead = up ? at - o.routeAt(o.restProgress) : o.routeAt(o.restProgress) - at;
+    return lead > 0.05 || (lead > -0.05 && this.prio < o.prio);
+  }
+  // marşrutda başladığı tərəfə yavaş bir addım (qarşıdakına yer açır); arxada kimsə varsa çəkilmir
+  stepBack(dt, up) {
+    const P = this.pos, progress = this.restProgress, travel = this.restTravel;
+    const back = up ? Math.ceil(progress) - 1 : Math.floor(progress) + 1, cur = up ? back + 1 : back - 1;
+    if (back < 0 || back >= this.restPath.length || cur < 0 || cur >= this.restPath.length) return;
+    const a = this.restPath[cur], b = this.restPath[back];
+    const length = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1e-6;
+    const f = Math.min(Math.abs(progress - cur) + 0.6 * dt / length, 1);
+    const fromAt = travel.from, nextProg = cur + (back - cur) * f;
+    if (Math.abs(this.routeAt(nextProg) - fromAt) > Math.abs(this.routeAt(progress) - fromAt)) return; // başlanğıcdan o yana yox
+    const nx = lerp(a.x, b.x, f) + this.laneX, nz = lerp(a.z, b.z, f) + this.laneZ;
+    if (this.crowded(nx, nz)) return;
+    this.restProgress = nextProg;
+    P.set(nx, lerp(a.y, b.y, f), nz);
+    this.walkPhase -= 0.6 * dt * STRIDE_K;
   }
   // Balon və status sətri düz mətndir: markdown işarələri (_(demo)_, **qalın**) görünməsin.
   say(t) { this.bubbleText = plainText(t); }
@@ -377,9 +669,11 @@ export class Agent {
     }
   }
   async useCommons(spot) {
+    if (AGENTS.some(a => a !== this && a.commonsSpot === spot)) return; // oturacaq artıq başqasınındır
     this.commonsSpot = spot;
     await this.goUpstairs([...STAIR_ROUTE, ...spot.route]);
-    this.sitAt = { x: spot.x, z: spot.z, dir: spot.rot, rot: spot.rot, f: 0, s: 0 };
+    // marşrut oturacağın dayanma nöqtəsində bitir (building.js: front): adam üzünü oturacağın istiqamətinə çevirib oturur
+    this.sitAt = { x: spot.x, z: spot.z, dir: spot.rot, rot: spot.rot, f: spot.front, s: 0 };
     this.sitDrop = spot.height - 0.735; this.sitTarget = 1; this.targetRot = spot.rot;
     this.status = 'break'; this.anim = spot.anim;
     await this.sleep(rand(18, 36));
@@ -388,11 +682,11 @@ export class Agent {
   async doBreak() {
     const opts = POIS.filter(p => !p.busy && poiOpen(p) && ['coffee', 'tea', 'coffee3', 'win1', 'kt2', 'sofa0', 'sofc0'].includes(p.id));
     if (!opts.length) return;
-    const p = pick(opts); p.busy = this; this.poi = p;
+    const p = pick(opts); this.releasePoi(); p.busy = this; this.poi = p;
     await this.walkTo(p.x, p.z, p.rot, p.drop ?? null, p);
     this.status = 'break'; this.anim = p.anim === 'drink' ? 'drink' : 'idle';
     await this.sleep(rand(6, 12));
-    p.busy = null; this.poi = null;
+    this.leavingPoi = p; this.poi = null;
     await this.goHome();
   }
 
@@ -404,76 +698,105 @@ export class Agent {
       const d = camera.position.distanceTo(this.group.position), want = d < (this.shadowOn ? SHADOW_FAR : SHADOW_NEAR);
       if (want !== this.shadowOn) { this.shadowOn = want; for (const m of this.shMeshes) m.castShadow = want; }
     }
-    const P = this.pos;
+    const P = this.pos, px0 = P.x, pz0 = P.z;
     let walking = false;
+    // tərk edilən fasilə yeri: adam oradan aralananda boşalır
+    if (this.leavingPoi && (this.restProgress != null || Math.hypot(P.x - this.leavingPoi.x, P.z - this.leavingPoi.z) > 1.2)) this.releasePoi();
+    if (this.leavingMeet && Math.hypot(P.x - this.leavingMeet.x, P.z - this.leavingMeet.z) > 1.2) { if (this.leavingMeet.busy === this) this.leavingMeet.busy = null; this.leavingMeet = null; }
     if (this.restTravel) walking = this.stepRestRoute(dt);
     else if (this.path.length) {
       const tg = this.path[0], dx = tg.x - P.x, dz = tg.y - P.z, d = Math.hypot(dx, dz);
       const want = d > 0.001 ? Math.atan2(dx, dz) : this.rot;
       if (this.sit > 0.15) {
-        // oturub: öz fırlanan stulunda əvvəl çıxış istiqamətinə dönür (stul da dönür), sonra qalxır: stulun söykənəcəyindən keçmir
+        // Oturub. Öz fırlanan stulunda əvvəl stulla birlikdə çıxış tərəfinə (masadan uzağa) dönür, sonra qalxır; adi oturacaqdan
+        // gəldiyi tərəfə (qabağa) qalxır. Qalxacağı yerdə kimsə dayanıbsa gözləyir. Söykənəcəyin içindən keçmir.
         const st = this.sitAt, ch = st && this.sitTarget === 1 && this.chairAt(st.x, st.z);
-        if (ch && this.sit > 0.9 && Math.abs(wrapA(want - this.rot)) > 0.35) { this.targetRot = want; this.swivelTo = null; }
-        else { if (ch) { st.dir = this.rot; st.f = STAND_FRONT; st.s = 0; } this.sitTarget = 0; this.swivelTo = null; }
+        const away = st ? wrapA(st.rot + PI) : want, exit = ch ? wrapA(away + clamp(wrapA(want - away), -1.2, 1.2)) : want;
+        if (ch && this.sit > 0.9 && Math.abs(wrapA(exit - this.rot)) > 0.2) { this.targetRot = exit; this.swivelTo = null; }
+        else if (st && this.sitTarget === 1) {
+          const dir = ch ? this.rot : st.dir, f = ch ? STAND_SWIVEL : st.f, sd = ch ? 0 : st.s;
+          const sx = st.x + Math.sin(dir) * f - Math.cos(dir) * sd, sz = st.z + Math.cos(dir) * f + Math.sin(dir) * sd;
+          const occ = this.pointTaken(sx, sz);
+          if (occ) { this.speed = 0; if ((this.waitT += dt) > 1) { this.waitT = 0; occ.makeRoom(this, sx, sz, Math.sin(dir), Math.cos(dir)); } }
+          else { if (ch) { st.dir = dir; st.f = f; st.s = 0; } this.sitTarget = 0; this.swivelTo = null; this.waitT = 0; }
+        }
       } else {
         if (this.sitAt) { this.sitAt = null; this.sitTarget = 0; this.swivelTo = null; }
         walking = true; this.targetRot = want;
         // sürət: kəskin döngədə yavaşıyır, arxaya dönəndə yerində dönür; son nöqtəyə yaxınlaşanda yumşaq dayanır
         const err = Math.abs(wrapA(want - this.rot)), last = this.path.length === 1;
-        let v = WALK * clamp(1 - (err - 0.25) / 0.4, 0, 1), side = 0, occupied = false, held = false; // üzü yola dönməmiş yerimir (yanakı/arxaya sürüşmə yoxdur)
+        let v = WALK * clamp(1 - (err - 0.25) / 0.4, 0, 1); // üzü yola dönməmiş yerimir (yanakı/arxaya sürüşmə yoxdur)
         if (last) v = Math.min(v, 0.45 + d * 3.2);
-        const ux = d > 0.001 ? dx / d : 0, uz = d > 0.001 ? dz / d : 0;
-        // sadə yayınma: qabaqdakı ayaq üstə adamın yanından keçir (hər kəs öz sağına çəkilir), çox yaxındırsa gözləyir
-        if (this.ghostT > 0) this.ghostT -= dt;
-        else if (d > 0.001) {
-          const gl = this.path[this.path.length - 1];
-          for (const o of AGENTS) {
-            if (o === this || !o.group.visible || o.sit > 0.5 || o.restProgress != null) continue;
-            const ox = o.pos.x - P.x, oz = o.pos.z - P.z, od2 = ox * ox + oz * oz;
-            if (last && !o.path.length && Math.abs(o.pos.x - gl.x) < BODY_R && Math.abs(o.pos.z - gl.y) < BODY_R) occupied = true;
-            if (od2 > AVOID_R * AVOID_R || od2 < 1e-6) continue;
-            const od = Math.sqrt(od2), ahead = (ox * ux + oz * uz) / od;
-            const lat = (oz * ux - ox * uz) / od; // müsbət: o mənim sağımdadır
-            if (ahead < 0.25) { // yanaşı eyni yolla gedən: bir-birinin içində yox, çiyin-çiyinə
-              if (od < 0.5 && ahead > -0.5 && o.path.length) side += (Math.abs(lat) < 0.05 ? (this.id < o.id ? 1 : -1) : lat > 0 ? -1 : 1) * (1 - od / 0.5);
-              continue;
-            }
-            side += (lat > 0.1 ? -1 : 1) * (1 - od / AVOID_R) * ahead;
-            if (od < BODY_R + 0.2 && ahead > 0.6) { const lim = WALK * clamp((od - BODY_R) / 0.2, 0, 1); if (lim < v) { v = lim; held = lim < 0.2; } }
+        const ux = d > 0.001 ? dx / d : Math.sin(this.rot), uz = d > 0.001 ? dz / d : Math.cos(this.rot);
+        const side = this.steer(ux, uz, last ? d : 9);
+        if (this.holdT > 0) { this.holdT -= dt; this.cap = 0; }
+        v = Math.min(v, this.cap);
+        this.speed += clamp(v - this.speed, -dt * 9, dt * 5);
+        if (this.speed < 0) this.speed = 0;
+        const step = this.speed * dt;
+        let moved = 0;
+        if (d <= Math.max(step, 0.02) || (!last && d < 0.14)) {
+          moved = last ? this.tryMove(dx, dz) : 0;
+          if (!last || moved > d - 0.005) {
+            // kənara çəkilmə nöqtəsinə çatdı: qarşıdakı keçənə qədər bir az gözləyir
+            if (this.path.shift() === this.evadePt) { this.evadePt = null; this.holdT = 1.6; this.speed = 0; }
+            if (!this.path.length) { this.speed = 0; this.arrive(); }
           }
-        }
-        if (held) { if ((this.stuckT += dt) > 1.1) { this.stuckT = 0; this.ghostT = 1.3; } } else if (this.stuckT > 0) this.stuckT = Math.max(0, this.stuckT - dt);
-        if (occupied && !this.arriveSeat && d < 0.8) { this.path.length = 0; this.speed = 0; this.arrive(); } // hədəf nöqtədə başqası dayanıb: yanında dayanır
-        else {
-          this.speed += clamp(v - this.speed, -dt * 9, dt * 5);
-          const step = this.speed * dt;
-          if (d <= step || (!last && d < 0.14)) { if (last) { P.x = tg.x; P.z = tg.y; } this.path.shift(); if (!this.path.length) { this.speed = 0; this.arrive(); } }
-          else {
-            // üzü hara baxırsa ora addımlayır (döngəni qövslə keçir); yalnız son 0.3 m-də düz hədəfə gedir ki, tam nöqtədə dayansın
-            if (last && d < 0.3) { P.x += ux * step; P.z += uz * step; } else { P.x += Math.sin(this.rot) * step; P.z += Math.cos(this.rot) * step; }
-            if (side) { // yan addım: bədən də getdiyi tərəfə dönür
-              const sl = clamp(side, -1, 1) * 0.9 * dt * Math.min(1, d), sg = sl < 0 ? -0.22 : 0.22, nx = P.x - uz * sl, nz = P.z + ux * sl;
-              if (walkable(nx - uz * sg, nz + ux * sg)) { P.x = nx; P.z = nz; this.targetRot = Math.atan2(ux * (step + 0.004) - uz * sl, uz * (step + 0.004) + ux * sl); this.walkPhase += Math.abs(sl) * STRIDE_K; }
+        } else {
+          // üzü hara baxırsa ora addımlayır (döngəni qövslə keçir); yalnız son 0.3 m-də düz hədəfə gedir ki, tam nöqtədə dayansın
+          if (last && d < 0.3) moved = this.tryMove(ux * step, uz * step);
+          else moved = this.tryMove(Math.sin(this.rot) * step, Math.cos(this.rot) * step);
+          if (side) { // yan addım (sağa çəkilmə, dayanmış adamın yanından keçmə): bədən də getdiyi tərəfə dönür
+            const sl = clamp(side, -1, 1) * 0.8 * dt, sg = sl < 0 ? -0.24 : 0.24, rx = -uz, rz = ux;
+            if (standable(P.x + rx * (sl + sg), P.z + rz * (sl + sg))) {
+              const lm = this.tryMove(rx * sl, rz * sl);
+              if (lm > 0) { this.targetRot = Math.atan2(ux * (step + 0.004) + rx * sl, uz * (step + 0.004) + rz * sl); moved += lm; }
             }
           }
-          this.walkPhase += step * STRIDE_K;
         }
+        this.walkPhase += moved * STRIDE_K;
+        // irəliləmə: növbəti nöqtəyə məsafə azalmırsa (yan addımlar sayılmır) gözləyir sayılır
+        const tg2 = this.path[0], gain = tg2 === tg ? d - Math.hypot(tg.x - P.x, tg.y - P.z) : 1;
+        // hədəfə 15 sm qalıb, amma yanındakı imkan vermir: elə burada dayanır
+        if (last && this.path.length && d < 0.15 && this.waitT > 0.4 && !this.goalSeat) { this.path.length = 0; this.speed = 0; this.arrive(); }
+        // ilişib qalıb: yolu ayaq üstə dayananları maneə sayaraq yenidən qurur; hədəf başqasının yeridirsə yanında boş yer seçir;
+        // qarşıdakı ilə bir-birinin yolunu kəsiblərsə yol verən kənara çəkilir (evade)
+        if (gain < WALK * 0.12 * dt && this.holdT <= 0) this.waitT += dt; else this.waitT = Math.max(0, this.waitT - dt * 2);
+        if (this.replanT > 0) this.replanT -= dt;
+        if (this.waitT > 0.9 && this.replanT <= 0 && this.path.length) this.unstick();
       }
     } else {
-      this.speed = 0; this.stuckT = 0;
-      // ayaq üstə iki nəfər eyni nöqtədə dayanıbsa biri kiçik addımla kənara çəkilir
-      if (this.restProgress == null && !this.sitAt && this.sit < 0.05) for (const o of AGENTS) {
-        if (o === this || !o.group.visible || o.sit > 0.5 || o.path.length || o.id < this.id || o.restProgress != null) continue;
+      this.speed = 0; this.waitT = 0;
+      if (this.nudgeT > 0) { // başqasına yol vermək üçün kənara addım
+        this.nudgeT -= dt;
+        const nx = this.nudgeX - P.x, nz = this.nudgeZ - P.z, nd = Math.hypot(nx, nz);
+        if (nd > 0.03 && this.restProgress == null && !this.sitAt) {
+          const m = this.tryMove(nx / nd * Math.min(nd, 0.9 * dt), nz / nd * Math.min(nd, 0.9 * dt));
+          if (m > 0) { this.speed = 0.9; this.walkPhase += m * STRIDE_K; walking = true; }
+        } else this.nudgeT = 0;
+        if (this.claim.on) { this.claim.x = P.x; this.claim.z = P.z; }
+      }
+      // ayaq üstə iki nəfər bir-birinə çox yaxın dayanıbsa (məs. teleportdan sonra) biri kiçik addımla kənara çəkilir
+      if (this.restProgress == null && !this.sitAt && this.sit < 0.05) for (let i = 0; i < AGENTS.length; i++) {
+        const o = AGENTS[i];
+        if (o === this || !o.inScene || o.offsite || o.sit > 0.5 || o.path.length || o.prio < this.prio || o.restProgress != null) continue;
         const ox = P.x - o.pos.x, oz = P.z - o.pos.z, od2 = ox * ox + oz * oz;
-        if (od2 >= BODY_R * BODY_R) continue;
+        if (od2 >= MIN_SEP * MIN_SEP * 0.96) continue;
         const od = Math.sqrt(od2), ax = od > 0.01 ? ox / od : Math.sin(this.rot + 1.6), az = od > 0.01 ? oz / od : Math.cos(this.rot + 1.6), stp = 0.7 * dt;
-        if (walkable(P.x + ax * 0.25, P.z + az * 0.25)) { P.x += ax * stp; P.z += az * stp; this.speed = 0.7; this.walkPhase += stp * STRIDE_K; walking = true; }
+        if (standable(P.x + ax * 0.3, P.z + az * 0.3)) { const m = this.tryMove(ax * stp, az * stp); if (m > 0) { this.speed = 0.7; this.walkPhase += m * STRIDE_K; walking = true; } }
         break;
       }
     }
+    if (dt > 0) { this.vx = (P.x - px0) / dt; this.vz = (P.z - pz0) / dt; }
     // oturma: stulun qabağında arxasını stula çevirəndən sonra oturur (dönə-dönə oturmur); fırlanan stulda oturandan sonra masaya dönür
+    // Öz fırlanan stuluna gələndə stul əvvəl ona tərəf fırlanır (söykənəcək arxada qalsın), sonra oturur.
     const st = this.sitAt;
-    if (!(st && this.sitTarget > this.sit && this.sit < 0.05 && Math.abs(wrapA(this.targetRot - this.rot)) > 0.3))
+    let chairReady = true;
+    if (st && st.swivel && this.sitTarget === 1 && this.sit < 0.05) {
+      const ch = this.chairAt(st.x, st.z), e = ch ? wrapA(st.dir - ch.rotation.y) : 0;
+      if (Math.abs(e) > 0.04) { ch.rotation.y += clamp(e, -TURN_SEATED * dt, TURN_SEATED * dt); chairReady = false; }
+    }
+    if (chairReady && !(st && this.sitTarget > this.sit && this.sit < 0.05 && Math.abs(wrapA(this.targetRot - this.rot)) > 0.3))
       this.sit += clamp(this.sitTarget - this.sit, -dt * 3.2, dt * 2.6);
     const s = this.sit;
     if (st) {
@@ -626,7 +949,7 @@ export class Agent {
 // (cx, cz) ətrafında r məsafədə keçilən nöqtə: əvvəl ang istiqamətində, mebelin içinə düşürsə yana doğru axtarır
 const SPOT_TRY = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, PI];
 function freeSpot(cx, cz, ang, r) {
-  for (const k of SPOT_TRY) { const x = cx + Math.sin(ang + k) * r, z = cz + Math.cos(ang + k) * r; if (walkable(x, z)) return { x, z }; }
+  for (const k of SPOT_TRY) { const x = cx + Math.sin(ang + k) * r, z = cz + Math.cos(ang + k) * r; if (standable(x, z)) return { x, z }; }
   return { x: cx + Math.sin(ang) * r, z: cz + Math.cos(ang) * r };
 }
 export function sideSpot(b) {

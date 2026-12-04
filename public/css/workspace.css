@@ -249,6 +249,8 @@ dialog#pcDlg.workstation{width:min(980px,calc(100% - 30px));height:min(680px,cal
 .office-audio-toggle svg{width:20px;height:20px;flex:0 0 auto}
 .office-audio-toggle[aria-pressed=false] .audio-on,
 .office-audio-toggle[aria-pressed=true] .audio-off{display:none}
+.office-audio-volume{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 11px 0 41px;font-size:13px;color:var(--ink-2)}
+.office-audio-volume input{flex:1;min-width:0;accent-color:var(--acc)}
 @media(max-width:480px) and (pointer:coarse){
   .walking #btnOfficeAudioQuick{display:none}
 }

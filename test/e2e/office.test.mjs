@@ -121,6 +121,24 @@ test('desktop office moves between floors, saves a lesson and shows independent 
     await page.getByRole('button', { name: /^(Exit full screen|Exit scene only)$/ }).click();
     await page.waitForFunction(() => !document.fullscreenElement && !document.body.classList.contains('immersive-office'));
     await stage.locator('canvas').focus();
+    // Overview: WASD pans the camera target along the floor and Q rotates around it, without walk mode.
+    const view = () => page.evaluate(async () => {
+      const { camera, controls } = await import('/js/kit.js');
+      return { target: controls.target.toArray(), angle: Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) };
+    });
+    const overview = await view();
+    await page.keyboard.down('w');
+    try {
+      await waitForValue(async () => {
+        const { target } = await view();
+        return Math.hypot(target[0] - overview.target[0], target[2] - overview.target[2]) > 0.5 && Math.abs(target[1] - overview.target[1]) < 1e-6;
+      }, 'W did not move the overview camera.');
+    } finally { await page.keyboard.up('w'); }
+    const panned = await view();
+    await page.keyboard.down('q');
+    try {
+      await waitForValue(async () => Math.abs((await view()).angle - panned.angle) > 0.2, 'Q did not rotate the overview camera.');
+    } finally { await page.keyboard.up('q'); }
     await page.keyboard.press('v');
     assert.match(await body.getAttribute('class'), /\bwalking\b/);
     const walkStart = await page.evaluate(async () => (await import('/js/kit.js')).camera.position.toArray());
@@ -527,6 +545,8 @@ test('office audio follows controls, nearby work and sleep, and a desk shows a r
       updateOfficeAudio(1, { camera, agents: [worker], view: 'rest', night: true });
     });
     await waitForValue(() => emitted(0.085, 0.105), 'The nearby agent keyboard did not play.');
+    const audioState = await page.evaluate(async () => (await import('/js/office-audio.js')).officeAudioDebug());
+    assert.ok(audioState.peak <= audioState.maxVoices, `Too many office sounds at once: ${audioState.peak}`);
     await waitForValue(() => emitted(1.05, 1.35), 'The office cat did not play its sound.');
     await waitForValue(() => emitted(2.8, 2.9), 'The upstairs sleeping breath did not play.');
     await toggle.click();

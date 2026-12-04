@@ -42,11 +42,13 @@ export function createInitiative({ file, now = () => Date.now(), maxPerDay = 3, 
     return { ok: true };
   }
 
-  async function add({ agentId, text, basis = null }) {
+  // kind/ref: xüsusi təklif növü (məsələn, 'world' — tikinti təklifi, ref onun id-si); adi təklifdə yoxdur.
+  async function add({ agentId, text, basis = null, kind = null, ref = null }) {
     await ready;
     const clean = clip280(String(text || '').replace(/\s+/g, ' ').trim());
     if (!clean) return null;
-    const idea = { id: `${now().toString(36)}${(seq++).toString(36)}`, t: now(), agentId, text: clean, basis: basis ? String(basis).slice(0, 160) : undefined, status: 'new' };
+    const idea = { id: `${now().toString(36)}${(seq++).toString(36)}`, t: now(), agentId, text: clean, basis: basis ? String(basis).slice(0, 160) : undefined, status: 'new',
+      ...(kind ? { kind: String(kind), ref: ref ? String(ref) : undefined } : {}) };
     byId.set(idea.id, idea); await write(idea);
     return idea;
   }

@@ -88,8 +88,8 @@ $('dock').innerHTML = dockItems.map(([id, glyph, label, title, cls = '']) =>
   `<button id="${id}" type="button"${cls ? ` class="${cls}"` : ''} aria-pressed="false" title="${title}">${icon(glyph, 20)}<span class="dl">${label}</span></button>`).join('');
 $('dMore').setAttribute('aria-controls', 'sceneMenu');
 const sceneButtons = [
-  ['btnZoomOut', 'minus', l('Uzaqlaş', 'Zoom out')],
-  ['btnZoomIn', 'plus', l('Yaxınlaş', 'Zoom in')],
+  ['btnZoomOut', 'minus', l('Uzaqlaş', 'Zoom out'), 'aria-keyshortcuts="-"'],
+  ['btnZoomIn', 'plus', l('Yaxınlaş', 'Zoom in'), 'aria-keyshortcuts="+"'],
   ['btnQuickWalk', 'walk', walkLabel, 'aria-keyshortcuts="V" aria-pressed="false"'],
   ['btnQuickFull', 'expand', openSceneViewLabel, 'aria-keyshortcuts="F" aria-pressed="false"'],
 ];
@@ -107,6 +107,8 @@ $('moreView').innerHTML = [
 $('floorH').textContent = l('Mərtəbələr', 'Floors');
 $('moreViewH').textContent = l('Görünüş', 'View');
 $('sceneViewTools').setAttribute('aria-label', l('Kamera alətləri', 'Camera tools'));
+$('sceneViewTools').title = l('Klaviatura: W A S D və ya oxlar kameranı sürüşdürür, Q/E fırladır, + və − yaxınlaşdırır, Shift sürətləndirir. V: ofisdə gəz.',
+  'Keyboard: W A S D or arrows move the camera, Q/E rotate, + and − zoom, Shift goes faster. V: walk around.');
 $('sceneViewTools').innerHTML = sceneButtons.map(([id, glyph, label, attrs = '']) =>
   `<button id="${id}" class="iconbtn" type="button" aria-label="${label}" title="${label}" ${attrs}>${icon(glyph, 20)}</button>`).join('');
 $('sceneViewTools').hidden = false;
@@ -1929,7 +1931,9 @@ addEventListener('keydown', e => {
   if (e.key === 'Tab' && mobile() && !document.querySelector('dialog[open]')) { keepDrawerFocus(e); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || typing || document.querySelector('dialog[open]')) return;
   const onPage = el === document.body || el?.tagName === 'CANVAS';
-  if (onPage && handleWalkKey(e)) return;
+  // Kamera: WASD/QE hər yerdə (yazı sahəsi və dialoq yuxarıda istisna olunub), oxlar yalnız səhnə fokusdadırsa (siyahılar oxla gəzilir).
+  const cameraLetter = /^Key[WASDQE]$/.test(e.code) && !el?.closest?.('[role=tablist],[role=listbox],[role=menu],[role=radiogroup]');
+  if ((onPage || cameraLetter) && handleWalkKey(e)) return;
   if (e.key === 'Enter' && onPage && nearAgent && !selected) { e.preventDefault(); select(nearAgent, true); }
   else if (e.key.toLowerCase() === 'b') { e.preventDefault(); if ($('sceneMenu').hidden) setSceneMenu(true); else { setSceneMenu(false); focusScene(); } }
   else if (e.key.toLowerCase() === 'm') { e.preventDefault(); if ($('officeManage').hidden) setManagement(true); else { setManagement(false); focusScene(); } }
@@ -2017,8 +2021,10 @@ export function revealSceneControls(withHint = false) {
   hint.textContent = isWalking()
     ? (matchMedia('(pointer:coarse)').matches
       ? l('Ekrandakı oxlarla gəzin. Ətrafa baxmaq üçün boş sahəni sürüşdürün.', 'Move with the on-screen arrows. Drag an empty area to look around.')
-      : l('Ox düymələri və ya WASD ilə gəzin. Ətrafa baxmaq üçün ekranı sürüşdürün.', 'Move with the arrows or WASD. Drag to look around.'))
-    : l('Bölmələr aşağıdakı paneldədir. Mərtəbələr soldadır, idarəetmə sağda.', 'Sections are in the bar below. Floors are on the left, management on the right.');
+      : l('Ox düymələri və ya WASD ilə gəzin, Q/E ilə dönün. Ətrafa baxmaq üçün ekranı sürüşdürün.', 'Move with the arrows or WASD, turn with Q/E. Drag to look around.'))
+    : matchMedia('(pointer:coarse)').matches
+      ? l('Bölmələr aşağıdakı paneldədir. Mərtəbələr soldadır, idarəetmə sağda.', 'Sections are in the bar below. Floors are on the left, management on the right.')
+      : l('WASD və ya oxlarla kameranı sürüşdürün, Q/E ilə fırladın. Bölmələr aşağıdakı paneldədir.', 'Move the camera with WASD or the arrows, rotate with Q/E. Sections are in the bar below.');
   document.body.classList.add('reveal-scene-controls');
   hint.hidden = !withHint || (mobile() && !isWalking());
   clearTimeout(controlsHintTimeout);

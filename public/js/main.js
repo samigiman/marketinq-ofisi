@@ -18,8 +18,10 @@ import { WORLD, START_STAFF } from '../team.js';
 import { live } from '../live.js';
 import { officeText as l } from './locale.js';
 import { isWalking, stepWalking } from './scene-navigation.js';
-import { mountOfficeAudio, updateOfficeAudio } from './office-audio.js';
+import { mountOfficeAudio, updateOfficeAudio, playOfficeChime, officeStaffSound } from './office-audio.js';
 import { openBook, bookSeen } from '../book.js';
+import { updateCampus } from './campus.js';
+import './campus-panel.js'; // «Tikinti»: yeni məkanlar (öz dünyası)
 
 let holdMin = null, clockOffset = 0, nightShiftEnabled = false, lastSecond = -1;
 function tickClock(immediate = false) {
@@ -152,9 +154,12 @@ live.sub('social', ({ kind, agentId, post }) => {
 });
 // ofis daxili söhbət (server): iki nəfər yaxınlaşır, replikalar balonlarla növbə ilə gedir (agents.js playTalk)
 live.sub('talk', ev => playTalk(ev));
+// söhbət cavabı bitdi (server cavabın sonunda göndərir): yumşaq bildiriş səsi
+live.sub('chat', () => playOfficeChime('reply'));
 live.sub('job', ({ phase, jobId, agentId, text }) => {
   const a = byId(agentId);
   if (phase === 'start') a?.setActivity('job', { id: jobId, kind: 'work', title: text });
+  if (phase === 'done') playOfficeChime('done');
   if (!a || !['done', 'error'].includes(phase)) return;
   const next = [...live.jobs].find(([id, job]) => id !== jobId && !job.done && job.agentId === agentId);
   a.setActivity('job', next ? { id: next[0], kind: 'work', title: next[1].text } : null, jobId);
@@ -164,6 +169,7 @@ window.playTalk = playTalk;
 live.sub('staff', ({ phase, agentId, back, mood, resigned }) => {
   const a = byId(agentId); if (!a) return;
   setMoods(mood);
+  officeStaffSound(phase, a); // giriş qapısının zəngi: gələndə dərhal, gedəndə qapıdan çıxanda
   if (phase === 'hire') { arrive(a, back); log(a, back ? 'yenidən işə götürüldü' : `işə götürüldü: ${esc(a.def.role)}`); }
   if (phase === 'fire') { if (selected?.id === a.id) closeScenePanels(); leave(a); log(a, resigned ? 'öz istəyi ilə işdən çıxdı' : 'işdən çıxarıldı'); }
   // istefa: ərizə yazıldı / saxlanıldı (siyahı renderTeam ilə yenilənir: ui.js «İstefa ərizələri»)
@@ -237,7 +243,7 @@ function animate() {
     if (tm.t <= 0) { timers.delete(tm); if (tm.agent && tm.agent.progTimer === tm) tm.agent.progTimer = null; tm.res(); }
   }
   for (const a of AGENTS) if (a.inScene) a.update(dt);
-  updateCat(dt); updateOffice(rdt); updateBlobs();
+  updateCat(dt); updateOffice(rdt); updateBlobs(); updateCampus(rdt);
   stepWalking(rdt);
   stepCamera(REDUCED.on ? 1e6 : rdt); // hərəkət azaldılıbsa kamera keçidi bir kadrda tamamlanır
   nearT += rdt; if (nearT > 0.25) { nearT = 0; updateNear(); }
@@ -245,7 +251,7 @@ function animate() {
   kanT += rdt; if (kanT > 1.5) { kanT = 0; drawKanban(); }
   const view = buildingView();
   flush(AGENTS, view);
-  updateOfficeAudio(rdt, { camera, agents: AGENTS, view, night: clock.min >= 21 * 60 || clock.min < 6 * 60 });
+  updateOfficeAudio(rdt, { camera, target: controls.target, agents: AGENTS, view, night: clock.min >= 21 * 60 || clock.min < 6 * 60 });
   if (!isWalking()) controls.update();
   updateWallCutaway(camera.position);
   updateBuildingCutaway(camera.position);

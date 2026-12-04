@@ -252,8 +252,11 @@ function leg(parent, x, z, height, material, thickness = 0.028) {
   support.rotation.z = Math.sign(x) * 0.12;
 }
 
+// Qaytarılan qrupun rotation.y-i oturanın baxdığı istiqamətdir (agents.js fırlanan stulu adamla birlikdə bu bucağa çevirir).
+// Model söykənəcəyi yerli +z tərəfdə qurulub, ona görə hissələr içəridə PI dönmüş qrupdadır.
 export function taskChair(parent, x, z, angle, color) {
-  const g = localGroup(parent, x, z, angle + Math.PI);
+  const outer = localGroup(parent, x, z, angle);
+  const g = localGroup(outer, 0, 0, Math.PI);
   const upholstery = linenSurface(color);
   box(g, 0.61, 0.105, 0.55, ashSurface(), 0, 0.361, 0.012, 0.047);
   box(g, 0.55, 0.091, 0.51, upholstery, 0, 0.414, 0.012, 0.043);
@@ -269,7 +272,7 @@ export function taskChair(parent, x, z, angle, color) {
     spoke.rotation.y = -theta;
     cyl(g, 0.036, 0.036, 0.050, iron, dx * 0.28, 0.043, dz * 0.28, 10).rotation.set(0, -theta, Math.PI / 2);
   }
-  return g;
+  return outer;
 }
 
 export function studioBench(parent, x, z, length, color) {
@@ -295,10 +298,12 @@ export function studioBench(parent, x, z, length, color) {
   }
 }
 
+// Oturacaq yastığının ön kənarı yerli z = -0.26-dadır: oturanın ombası -0.06-da olanda (office.js SOFA_SEAT) dizləri kənara
+// çatır, baldırları yastığın içinə girmir, kürəyi söykənəcəyə yaxındır (əvvəl yastıq 1.13 m dərin idi, ayaqlar içində qalırdı).
 export function studioSofa(parent, x, z, angle, width, color) {
   const couch = localGroup(parent, x, z, angle), upholstery = linenSurface(color);
-  roundedSlab(couch, width - 0.35, 0.87, 0.42, 0.145, ashSurface('#88674f'), 0, 0.125, 0);
-  roundedSlab(couch, width - 0.04, 1.13, 0.48, 0.30, upholstery, 0, 0.298, -0.065);
+  roundedSlab(couch, width - 0.35, 0.68, 0.30, 0.145, ashSurface('#88674f'), 0, 0.125, 0.11);
+  roundedSlab(couch, width - 0.04, 0.76, 0.32, 0.30, upholstery, 0, 0.298, 0.12);
   upholsteredBack(couch, width - 0.22, 0.075, 0.62, 0.26, 0.305, 0.645, upholstery);
   for (const side of [-1, 1]) {
     const pillow = box(couch, 0.42, 0.35, 0.152, linenSurface(side < 0 ? '#7a8979' : '#be8e73'), side * width * 0.32, 0.598, 0.163, 0.075);
@@ -324,6 +329,7 @@ export function cafeChair(parent, x, z, angle, color) {
   }
   box(chair, 0.55, 0.069, 0.49, linenSurface(color), 0, 0.435, 0, 0.033);
   upholsteredBack(chair, 0.51, 0.19, 0.16, 0.058, 0.655, 0.197, ash);
+  return chair;
 }
 
 export function pedestalTable(parent, x, z, size, y = 0.76) {
