@@ -122,7 +122,7 @@ export function createWorld({ file, now = () => Date.now(), dailyCap = 2, buildM
       Object.assign(x, { spec, fallback, status: 'building', buildingAt: now() });
       await save();
       changed(x, 'building', fallback ? { fallback } : {});
-      await new Promise(r => setTimeout(r, buildMs).unref?.());
+      await new Promise(r => { const t = setTimeout(r, buildMs); if (buildMs > 1000) t.unref?.(); }); // qısa gözləmə prosesi açıq saxlamalıdır, uzunu bağlanmağa mane olmasın
       if (x.status !== 'building') return;
       Object.assign(x, { status: 'built', builtAt: now() });
       await save();
