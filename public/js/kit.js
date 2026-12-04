@@ -58,8 +58,7 @@ controls.minDistance = 2.1;
 controls.maxDistance = 95;
 controls.zoomToCursor = true;
 controls.screenSpacePanning = false;
-controls.keyPanSpeed = 18;
-controls.listenToKeyEvents(renderer.domElement); // kanvas fokusdadırsa ox düymələri kameranı sürüşdürür
+// Ox düymələri və WASD scene-navigation.js-dədir (yumşaq sürüşmə, Q/E fırlatma): OrbitControls-un öz klaviaturası qoşulmur.
 
 /* ---------------- işıq: günəş şimaldan (pəncərələr şimal divarındadır), 4 lampa, hemisfer ---------------- */
 const hemi = new THREE.HemisphereLight('#fbf5ea', '#bfb2a0', 1.4);
