@@ -583,6 +583,7 @@ export function walkableCommons(x, z) {
   if (Math.abs(z - ROOM_FRONT) < 0.24 && !QUIET_ROOMS.some(roomX => Math.abs(x - roomX) < 0.52)) return false;
   return !commonsObstacles.some(([left, right, back, front]) => x > left && x < right && z > back && z < front);
 }
+const PORTRAIT_DIR = [0.14, 1.45, 0.78];
 let view = 'office';
 export const buildingView = () => view;
 export function buildingCamera(next = view) {
@@ -602,9 +603,20 @@ export function buildingCamera(next = view) {
   const direction = new THREE.Vector3(...preset.p).sub(target);
   let distance = direction.length();
   direction.normalize();
+  // Şaquli (telefon) kadr: ofisə diaqonal yox, önündən və bir az yuxarıdan baxılır, hədəf ofisin ortasına keçir.
+  // Diaqonal baxışda kvadrat otaq enli romb olur və dar ekranda kiçik görünür; önündən baxanda eni ~30% azalır.
+  const portrait = camera.aspect < 0.9;
+  if (portrait) {
+    const box = new THREE.Box3();
+    for (const [xs, ys, zs] of preset.bounds) for (const x of xs) for (const y of ys) for (const z of zs) box.expandByPoint(new THREE.Vector3(x, y, z));
+    box.getCenter(target);
+    target.y = preset.t[1];
+    direction.set(PORTRAIT_DIR[0], PORTRAIT_DIR[1], PORTRAIT_DIR[2]).normalize();
+    distance = 1;
+  }
   const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
   const up = new THREE.Vector3().crossVectors(direction, right);
-  const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * 0.91;
+  const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * (portrait ? 0.98 : 0.91);
   const halfWidth = halfHeight * camera.aspect;
   const point = new THREE.Vector3();
   for (const [xs, ys, zs] of preset.bounds) {

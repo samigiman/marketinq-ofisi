@@ -90,8 +90,23 @@ export function resize() {
   camera.aspect = w / h;
   const verticalFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(19)) / camera.aspect));
   camera.fov = THREE.MathUtils.clamp(verticalFov, 36, 74);
-  camera.updateProjectionMatrix();
+  applyViewShift(w, h);
   setShadowRes();
+}
+// Telefonda vərəq səhnənin bir hissəsini örtəndə kadrın mərkəzi görünən sahəyə sürüşür: seçilmiş işçi (kameranın hədəfi)
+// vərəqin arxasında qalmır. x, y: örtülən en/hündürlüyün yarısı (px); x mənfidirsə vərəq soldadır.
+let shiftX = 0, shiftY = 0;
+function applyViewShift(w, h) {
+  if (shiftX || shiftY) camera.setViewOffset(w, h, THREE.MathUtils.clamp(shiftX, -w / 2, w / 2), Math.min(shiftY, h / 2), w, h);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+export function setViewShift(x = 0, y = 0) {
+  x = Math.round(x) || 0; y = Math.max(0, Math.round(y) || 0);
+  if (x === shiftX && y === shiftY) return;
+  shiftX = x; shiftY = y;
+  const [w, h] = size();
+  applyViewShift(w, h);
 }
 new ResizeObserver(resize).observe(stage);
 resize();

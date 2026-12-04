@@ -1,6 +1,6 @@
 // İnterfeys: binanın mərtəbələri, kənar panellər, dialoqlar və işçi kompüteri.
-import { THREE, scene, camera, controls } from './kit.js';
-import { STAGE } from './office.js';
+import { THREE, scene, camera, controls, setViewShift } from './kit.js';
+import { STAGE, LOOK } from './office.js';
 import { buildingCamera, buildingView, setBuildingView } from './building.js';
 import { AGENTS, STATUS, byId, setSelectedAgent, setMoods, isHired, talkPending, ENTRY, setAgentFloorView } from './agents.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink, workOn } from './scenarios.js';
@@ -71,20 +71,41 @@ $('sceneTools').innerHTML = [
   ['btnNight', 'moon', l('Gecə önizləməsi', 'Preview nighttime'), 'aria-pressed="false"'],
   ['btnCenter', 'gauge', centerLabel], ['btnBook', 'book', bookLabel],
 ].map(([id, glyph, label, attrs = '']) => `<button class="btn" type="button" id="${id}" ${attrs}>${icon(glyph, 18)}<span>${label}</span></button>`).join('');
-$('dock').innerHTML = `
-  <button id="dTeam" type="button" aria-pressed="false" title="${l('Komanda', 'Team')}">${icon('users')}<span class="dl">${l('Komanda', 'Team')}</span></button>
-  <button id="dLog" type="button" aria-pressed="false" title="${l('Jurnal və iş izi', 'Journal and activity')}">${icon('terminal')}<span class="dl">${l('Jurnal', 'Journal')}</span></button>
-  <button id="btnCamp" type="button" title="${l('Böyük iş başlat', 'Start a project')}">${icon('rocket')}<span class="dl">${l('Kampaniya', 'Campaign')}</span></button>
-  <button id="btnMeet" type="button" title="${l('Görüş çağır', 'Call a meeting')}">${icon('calendar')}<span class="dl">${l('Görüş', 'Meeting')}</span></button>
-  <button id="btnOut" type="button" title="${l('Nəticələr', 'Results')}">${icon('folder')}<span class="dl">${l('İşlər', 'Results')}</span></button>
-  <button id="btnSocial" type="button" title="${l('Ulduzgram (yeni pəncərə)', 'Ulduzgram (new window)')}">${icon('phone')}<span class="dl">${l('Sosial', 'Social')}</span></button>
-  <button id="dWalk" type="button" aria-keyshortcuts="V" aria-pressed="false">${icon('walk')}<span class="dl">${walkLabel}</span></button>`;
+// Əsas bölmələr bir kliklə: masaüstündə aşağıdakı paneldə, telefonda alt naviqasiya zolağında (Ofis, Komanda, Söhbət, İşlər, Daha çox).
+// desk-only düymələr telefonda «Daha çox» vərəqindədir, ph-only düymələr yalnız telefonda görünür.
+const dockItems = [
+  ['dHome', 'home', l('Ofis', 'Office'), l('Ofisin ümumi görünüşü', 'Office overview'), 'ph-only'],
+  ['dTeam', 'users', l('Komanda', 'Team'), l('Komanda', 'Team')],
+  ['dChat', 'chat', l('Söhbət', 'Chat'), l('Son danışdığınız işçi ilə söhbət', 'Chat with the last person you talked to')],
+  ['btnCamp', 'rocket', l('Kampaniya', 'Campaign'), l('Böyük iş başlat', 'Start a project'), 'desk-only'],
+  ['btnMeet', 'calendar', l('Görüş', 'Meeting'), l('Görüş çağır', 'Call a meeting'), 'desk-only'],
+  ['btnOut', 'folder', l('İşlər', 'Results'), l('Hazır sənədlər və şəkillər', 'Finished documents and images')],
+  ['dLog', 'terminal', l('Jurnal', 'Journal'), l('Jurnal və iş izi', 'Journal and activity'), 'desk-only'],
+  ['btnSocial', 'phone', l('Sosial', 'Social'), 'Ulduzgram', 'desk-only'],
+  ['dMore', 'dots', l('Daha çox', 'More'), l('Digər bölmələr və görünüş', 'Other sections and view options'), 'ph-only'],
+];
+$('dock').innerHTML = dockItems.map(([id, glyph, label, title, cls = '']) =>
+  `<button id="${id}" type="button"${cls ? ` class="${cls}"` : ''} aria-pressed="false" title="${title}">${icon(glyph, 20)}<span class="dl">${label}</span></button>`).join('');
+$('dMore').setAttribute('aria-controls', 'sceneMenu');
 const sceneButtons = [
   ['btnZoomOut', 'minus', l('Uzaqlaş', 'Zoom out')],
   ['btnZoomIn', 'plus', l('Yaxınlaş', 'Zoom in')],
   ['btnQuickWalk', 'walk', walkLabel, 'aria-keyshortcuts="V" aria-pressed="false"'],
   ['btnQuickFull', 'expand', openSceneViewLabel, 'aria-keyshortcuts="F" aria-pressed="false"'],
 ];
+// «Daha çox» vərəqi (telefonda): bölmələr və görünüş ayarları. Mərtəbələr eyni vərəqdədir (floorNav).
+const moreItems = [
+  ['mCamp', 'rocket', l('Kampaniya', 'Campaign')], ['mMeet', 'calendar', l('Görüş çağır', 'Call a meeting')],
+  ['mLog', 'terminal', l('Jurnal', 'Journal')], ['mCenter', 'gauge', centerLabel],
+  ['mSocial', 'phone', 'Ulduzgram'], ['mSettings', 'settings', l('Ayarlar', 'Settings')], ['mBook', 'book', l('Bələdçi', 'Guide')],
+];
+$('moreNav').innerHTML = moreItems.map(([id, glyph, label]) => `<button class="btn" type="button" id="${id}">${icon(glyph, 18)}<span>${label}</span></button>`).join('');
+$('moreView').innerHTML = [
+  ['mNight', 'moon', l('Gecə görünüşü', 'Night view'), 'btnNight'], ['mNames', 'tag', namesLabel, 'btnNames'],
+  ['mFull', 'expand', openSceneViewLabel, 'btnFull'],
+].map(([id, glyph, label, source]) => `<button class="btn" type="button" id="${id}" data-source="${source}" aria-pressed="false">${icon(glyph, 18)}<span>${label}</span></button>`).join('');
+$('floorH').textContent = l('Mərtəbələr', 'Floors');
+$('moreViewH').textContent = l('Görünüş', 'View');
 $('sceneViewTools').setAttribute('aria-label', l('Kamera alətləri', 'Camera tools'));
 $('sceneViewTools').innerHTML = sceneButtons.map(([id, glyph, label, attrs = '']) =>
   `<button id="${id}" class="iconbtn" type="button" aria-label="${label}" title="${label}" ${attrs}>${icon(glyph, 20)}</button>`).join('');
@@ -102,50 +123,80 @@ bindWalkPad($('walkPad'));
 const rowEls = {};
 $('left').innerHTML = `${gripHtml(true)}
   <div class="side-h"><h2>${l('Komanda', 'Team')}</h2><span class="small muted" id="teamCount"></span><button class="iconbtn" id="lX" aria-label="${closeLabel}">${icon('x')}</button></div>
+  <p class="team-pick" id="teamPick" hidden>${l('Kiminlə danışmaq istəyirsiniz? Birini seçin.', 'Who would you like to talk to? Pick a person.')}</p>
   <div id="team"><div class="team-market-action"><button type="button" id="careerOpen" class="btn">${icon('users', 16)}${l('İş birjası', 'Job market')}</button></div><div id="teamList"></div><section id="mktSec" class="mk" aria-labelledby="mkH" hidden></section></div>`;
 mountCareerMarket($('careerOpen'), workspaceRequest);
-const setLeft = open => {
+// Söhbət düyməsi ilə açılan komanda siyahısı: işçi seçiləndə birbaşa söhbət açılır.
+let pickForChat = false;
+const setLeft = (open, size = 'half') => {
   if (open) { clearWalkInput(); setRight(false); setManagement(false); setSceneMenu(false); }
-  $('left').classList.toggle('open', open); if (open) setPeek($('left'), false);
-  $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); marketWatch();
+  if (!open) pickForChat = false;
+  $('teamPick').hidden = !pickForChat;
+  $('left').classList.toggle('open', open); if (open) setSheet($('left'), size);
+  marketWatch();
   if (open && mobile()) $('lX').focus({ preventScroll: true });
+  syncNav();
 };
-const setRight = open => {
+const setRight = (open, size = 'half') => {
   if (open) { clearWalkInput(); setLeft(false); setManagement(false); setSceneMenu(false); }
-  $('right').classList.toggle('open', open); if (open) setPeek($('right'), false);
-  $('dLog').classList.toggle('on', open && !selected); $('dLog').setAttribute('aria-pressed', open && !selected);
+  $('right').classList.toggle('open', open); if (open) setSheet($('right'), size);
   if (open && mobile()) ($('pX') || $('rX'))?.focus({ preventScroll: true });
+  syncNav();
 };
 function setManagement(open) {
   if (open) { clearWalkInput(); setLeft(false); setRight(false); setSceneMenu(false); }
   $('officeManage').hidden = !open;
   $('btnManage').setAttribute('aria-expanded', String(open));
+  $('barManage').setAttribute('aria-expanded', String(open));
   if (open) {
     if (!$('lifePage').hidden) refreshLife();
     if (!$('sourcesPage').hidden) showSources($('sourcesPage'));
     if (!$('messagingPage').hidden) refreshMessaging();
     $('manageClose').focus({ preventScroll: true });
   }
+  syncNav();
 }
 function setSceneMenu(open) {
   if (open) { clearWalkInput(); setLeft(false); setRight(false); setManagement(false); }
   $('sceneMenu').hidden = !open;
   $('btnNavigate').setAttribute('aria-expanded', String(open));
+  $('dMore').setAttribute('aria-expanded', String(open));
   if (open) $('sceneMenuClose').focus({ preventScroll: true });
+  syncNav();
+}
+// Aktiv bölmə: alt zolaqda və masaüstü paneldə hansı düymənin açıq olduğu görünür.
+function syncNav() {
+  const leftOpen = $('left').classList.contains('open'), rightOpen = $('right').classList.contains('open');
+  const moreOpen = !$('sceneMenu').hidden, manageOpen = !$('officeManage').hidden;
+  const dialogOpen = id => !!$(id)?.open;
+  const state = {
+    dHome: !leftOpen && !rightOpen && !moreOpen && !manageOpen,
+    dTeam: leftOpen && !pickForChat, dChat: (rightOpen && !!selected && curTab === 'chat') || (leftOpen && pickForChat),
+    dLog: rightOpen && !selected, btnOut: dialogOpen('outDlg'), btnSocial: dialogOpen('socialDlg'), dMore: moreOpen,
+    btnCamp: dialogOpen('campDlg'),
+  };
+  for (const [id, on] of Object.entries(state)) { const b = $(id); if (!b) continue; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  document.body.classList.toggle('sheet-open', leftOpen || rightOpen || moreOpen || manageOpen);
+  queueSheetShift();
 }
 const refreshMessaging = mountMessaging($('messagingPage'));
 const refreshLife = mountLifePanel($('lifePage'), { names: id => byId(id)?.def.name });
 $('btnManage').innerHTML = `<span>${icon('settings', 18)}${l('İdarəetmə', 'Manage')}</span>`;
-$('btnNavigate').innerHTML = `<span>${icon('layers', 18)}${l('Bina və komanda', 'Building and team')}</span>`;
+$('btnNavigate').innerHTML = `<span>${icon('layers', 18)}${l('Bina', 'Building')}</span>`;
 $('btnManage').setAttribute('aria-keyshortcuts', 'M');
 $('btnNavigate').setAttribute('aria-keyshortcuts', 'B');
-$('sceneMenuH').textContent = l('Bina', 'Building');
+// Telefonda eyni vərəq «Daha çox» adlanır: bölmələr, mərtəbələr, görünüş. Masaüstündə yalnız mərtəbələr (Bina).
+$('sceneMenuH').innerHTML = `<span class="desk-only">${l('Bina', 'Building')}</span><span class="ph-only">${l('Daha çox', 'More')}</span>`;
 $('floorNav').setAttribute('aria-label', l('Mərtəbələr', 'Floors'));
 $('sceneMenuClose').setAttribute('aria-label', closeLabel);
 $('officeManageH').textContent = l('İdarəetmə', 'Manage office');
 $('manageSettings').textContent = l('Ofis ayarlarını aç', 'Open office settings');
 $('manageClose').setAttribute('aria-label', closeLabel);
 $('btnManage').onclick = () => setManagement($('officeManage').hidden);
+$('barManage').innerHTML = icon('settings', 20);
+$('barManage').setAttribute('aria-label', l('İdarəetmə', 'Manage'));
+$('barManage').title = l('İdarəetmə', 'Manage');
+$('barManage').onclick = () => setManagement($('officeManage').hidden);
 $('btnNavigate').onclick = () => setSceneMenu($('sceneMenu').hidden);
 $('manageClose').onclick = () => { setManagement(false); focusScene(); };
 $('sceneMenuClose').onclick = () => { setSceneMenu(false); focusScene(); };
@@ -187,17 +238,110 @@ for (const button of $('officeManage').querySelectorAll('[data-manage]')) {
   button.textContent = managementNames[page];
   button.onclick = () => openManagementPage(page);
 }
-// Telefonda panel alt vərəqdir: tutacaq düyməsi (klik, Enter, yuxarı/aşağı sürüşdürmə) onu "peek" vəziyyətinə salır, səhnə görünür.
-function setPeek(p, peek) { p.classList.toggle('peek', peek); const g = p.querySelector('.grip'); if (g) { g.setAttribute('aria-expanded', !peek); g.setAttribute('aria-label', peek ? 'Paneli böyüt' : 'Paneli kiçilt'); } }
-for (const p of [$('left'), $('right')]) {
-  let y0 = null, swiped = false;
-  p.addEventListener('pointerdown', e => { if (e.target.closest('.grip')) { y0 = e.clientY; swiped = false; } });
-  p.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (Math.abs(dy) > 24) { swiped = true; setPeek(p, dy > 0); } });
-  p.addEventListener('click', e => { if (!e.target.closest('.grip')) return; if (swiped) { swiped = false; return; } setPeek(p, !p.classList.contains('peek')); });
+/* ---------------- telefonda alt vərəq: üç hündürlük (peek / half / full) ----------------
+   Tutacaq: toxunmaq peek ilə əvvəlki hündürlük arasında keçir, sürüşdürmək ən yaxın hündürlüyə yapışır, klaviaturada Enter eyni işi görür.
+   Vərəq açıq olanda kamera kadrı vərəqin üstündəki görünən sahəyə sürüşür (kit.js setViewShift): seçilmiş işçi görünür qalır. */
+const SHEETS = ['peek', 'half', 'full'];
+const sheetLabel = size => size === 'peek' ? l('Paneli böyüt', 'Expand panel') : l('Paneli kiçilt', 'Collapse panel');
+function setSheet(p, size) {
+  if (!SHEETS.includes(size)) size = 'half';
+  if (size !== 'peek') p.dataset.last = size;
+  p.dataset.sheet = size;
+  for (const k of SHEETS) p.classList.toggle(k, k === size);
+  p.style.removeProperty('height'); p.style.removeProperty('top');
+  const g = p.querySelector('.grip');
+  if (g) { g.setAttribute('aria-expanded', String(size !== 'peek')); g.setAttribute('aria-label', sheetLabel(size)); }
+  queueSheetShift();
 }
+const sheetHeights = p => {
+  const stage = $('stage').getBoundingClientRect(), bottom = stage.bottom;
+  return { peek: 104, half: Math.round((bottom - stage.top) * 0.56), full: Math.round(bottom - stage.top - 8), bottom };
+};
+for (const p of [$('left'), $('right')]) {
+  let drag = null, moved = false;
+  p.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.grip') || !mobile() || matchMedia('(max-height:500px)').matches) return;
+    drag = { y: e.clientY, h: p.getBoundingClientRect().height, id: e.pointerId }; moved = false;
+    e.target.closest('.grip').setPointerCapture?.(e.pointerId);
+  });
+  p.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y; if (Math.abs(dy) > 6) moved = true;
+    if (moved) { const hs = sheetHeights(p); p.style.top = 'auto'; p.style.height = Math.max(hs.peek, Math.min(hs.full, drag.h - dy)) + 'px'; }
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const h = p.getBoundingClientRect().height; drag = null;
+    if (!moved) return;
+    const hs = sheetHeights(p);
+    setSheet(p, SHEETS.reduce((best, k) => Math.abs(hs[k] - h) < Math.abs(hs[best] - h) ? k : best, 'half'));
+  };
+  p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
+  p.addEventListener('click', e => {
+    if (!e.target.closest('.grip')) return;
+    if (moved) { moved = false; return; }
+    setSheet(p, p.dataset.sheet === 'peek' ? p.dataset.last || 'half' : 'peek');
+  });
+}
+// Vərəq səhnənin nə qədərini örtür: portretdə aşağıdan (hündürlük), üfüqi telefonda sağdan/soldan (en).
+let shiftQueued = false;
+function queueSheetShift() {
+  if (shiftQueued) return; shiftQueued = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => { shiftQueued = false; applySheetShift(); }));
+}
+function applySheetShift() {
+  if (!mobile() || isWalking()) { setViewShift(0, 0); return; }
+  const stage = $('stage').getBoundingClientRect();
+  const sheet = [$('left'), $('right')].find(p => p.classList.contains('open')) || [$('sceneMenu'), $('officeManage')].find(p => !p.hidden);
+  if (!sheet) { setViewShift(0, 0); return; }
+  const r = sheet.getBoundingClientRect();
+  if (matchMedia('(max-height:500px)').matches) {
+    const fromRight = r.left > stage.left + stage.width / 2;
+    const covered = fromRight ? Math.max(0, stage.right - r.left) : Math.max(0, r.right - stage.left);
+    setViewShift((fromRight ? 1 : -1) * covered / 2, 0);
+  } else setViewShift(0, Math.max(0, stage.bottom - r.top) / 2);
+}
+addEventListener('resize', queueSheetShift);
+for (const p of [$('left'), $('right')]) p.addEventListener('transitionend', queueSheetShift);
 $('lX').onclick = () => { setLeft(false); focusScene(); };
-$('dTeam').onclick = () => setLeft(!$('left').classList.contains('open'));
-$('dLog').onclick = () => { if (selected) { select(null); setRight(true); } else setRight(!$('right').classList.contains('open')); };
+$('dTeam').onclick = () => { if ($('left').classList.contains('open') && !pickForChat) setLeft(false); else { pickForChat = false; setLeft(true); } };
+function openJournal() { if (selected) select(null); setRight(true); }
+$('dLog').onclick = () => { if (!selected && right.classList.contains('open')) setRight(false); else openJournal(); };
+// Ofis: bütün vərəqləri bağlayır və kameranı ümumi görünüşə qaytarır.
+$('dHome').onclick = () => {
+  closeAllDialogs();
+  if (isWalking()) updateWalkMode(false);
+  enterFloor(buildingView() === 'building' ? 'office' : buildingView());
+  focusScene();
+};
+// Söhbət: son danışılan işçi (yaddaşda), yoxdursa komanda siyahısından seçmək.
+const LAST_CHAT = 'ofis-last-chat';
+const lastChatAgent = () => { try { const a = byId(localStorage.getItem(LAST_CHAT)); return a?.hired ? a : null; } catch { return null; } };
+function rememberChat(a) { try { localStorage.setItem(LAST_CHAT, a.id); } catch {} }
+$('dChat').onclick = () => {
+  const a = lastChatAgent();
+  if (a) { curTab = 'chat'; if (selected === a) { setRight(true, 'full'); setTab('chat'); } else select(a, true); return; }
+  pickForChat = true; setLeft(true, 'full');
+};
+$('dMore').onclick = () => setSceneMenu($('sceneMenu').hidden);
+const closeMore = () => setSceneMenu(false);
+$('mCamp').onclick = () => { closeMore(); openCampaign($('dMore')); };
+$('mMeet').onclick = () => { closeMore(); callMeeting(); };
+$('mLog').onclick = () => { closeMore(); openJournal(); };
+$('mCenter').onclick = () => openCenter($('dMore'));
+$('mSocial').onclick = () => { closeMore(); openSocial('', $('dMore')); };
+$('mSettings').onclick = () => { setManagement(true); openManagementPage('settings'); };
+$('mBook').onclick = () => { closeMore(); openBook('xos', $('dMore')); };
+for (const b of $('moreView').querySelectorAll('[data-source]')) {
+  const source = $(b.dataset.source);
+  const mirror = () => {
+    b.setAttribute('aria-pressed', source.getAttribute('aria-pressed') || 'false');
+    if (b.id === 'mFull') { const label = source.getAttribute('aria-label') || openSceneViewLabel; b.querySelector('span').textContent = label; }
+  };
+  new MutationObserver(mirror).observe(source, { attributes: true, attributeFilter: ['aria-pressed', 'aria-label'] });
+  mirror();
+  b.onclick = () => { if (b.id === 'mFull') toggleFullscreen(); else source.click(); };
+}
 // Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə), sonda İş birjası (Birjadan).
 // staffSeq: əl ilə verilən vəziyyətdən (məs. çıxarmanın cavabı) əvvəl başlamış /api/staff sorğusu onu köhnə ilə əvəz etməsin.
 let staffInfo = null, staffSeq = 0, staffSet = 0;
@@ -219,7 +363,7 @@ export async function renderTeam(st) {
       const r = document.createElement('button'); r.type = 'button'; r.className = 'row' + (selected === a ? ' sel' : '');
       r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small>${lvChip(a.id)}</span>
         <span class="st"><i class="sdot"></i><span class="tx"></span></span></span>`;
-      r.onclick = () => { select(a, true); if (mobile()) setLeft(false); };
+      r.onclick = () => { if (pickForChat) curTab = 'chat'; select(a, true); if (mobile()) setLeft(false); };
       box.appendChild(r);
       rowEls[a.id] = { r, dot: r.querySelector('.sdot'), tx: r.querySelector('.tx') };
     }
@@ -657,18 +801,18 @@ const activityOf = a => `${STATUS[a.status][0]}: ${a.task || a.bubbleText || 'ma
 export function select(a, focus = false) {
   if (selected) { selected.el.classList.remove('sel'); rowEls[selected.id]?.r.classList.remove('sel'); selected.faceBoss = false; }
   selected = a; setSelectedAgent(a);
-  if (!a) { selRing.visible = false; follow = false; refreshInquiryPane = null; renderOffice(); $('dLog').classList.toggle('on', right.classList.contains('open')); return; }
+  if (!a) { selRing.visible = false; follow = false; refreshInquiryPane = null; renderOffice(); syncNav(); return; }
   a.el.classList.add('sel'); rowEls[a.id]?.r.classList.add('sel');
   rowEls[a.id]?.r.scrollIntoView({ block: 'nearest' });
   selRing.visible = true;
   a.faceBoss = true; a.waveT = 1.2;
   announce(`${a.def.name}, ${a.def.role} seçildi`);
   renderPerson(a);
-  setRight(true); $('dLog').classList.remove('on');
+  setRight(true, 'full');
   if (focus && !isWalking()) {
     const floor = (a.group.position.y || 0) > 2.5 ? 'rest' : 'office';
     if (buildingView() !== floor) activateFloor(floor);
-    follow = true; focusOn(a);
+    follow = true; focusOn(a, mobile() ? 12.5 : 7.7);
   }
 }
 hooks.select = select;
@@ -678,16 +822,17 @@ function renderPerson(a) {
   const modeHint = live.mode === 'live' ? `Tapşırıq ${d.name}-ın kompüterində real agentlə gedir.` : live.mode === 'mock' ? 'Demo rejim: nəticə nümunədir, abunəlik işlənmir.' : 'Server qoşulu deyil: yalnız animasiya gedir.';
   right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}
     <div class="p-head"><span class="av lg" style="--c:${a.color}">${esc(initials(d.name))}</span>
-      <div class="who"><h2>${esc(d.name)}</h2><div class="role">${esc(d.role)} · ${p.age}, ${esc(p.from || '')}</div><p class="p-bio">${esc(p.view || '')}</p></div>
+      <div class="who"><h2>${esc(d.name)}</h2><div class="role">${esc(d.role)} · ${p.age}, ${esc(p.from || '')}</div><p class="p-bio" id="pBio">${esc(p.view || '')}</p></div>
       <div class="p-tools">
+        <button class="btn sm p-about-btn ph-only" type="button" id="pAboutBtn" aria-expanded="false" aria-controls="pBio pAbout">${l('Haqqında', 'About')}${icon('chevron', 16)}</button>
         <button class="iconbtn" type="button" id="pInspect" aria-label="${l('Yaxından bax', 'Inspect up close')}">${icon('search')}</button>
         <button class="iconbtn" type="button" id="pX" aria-label="${l('Bağla', 'Close')}">${icon('x')}</button>
       </div></div>
     <div id="pResign" hidden></div>
-    <div class="p-now"><i class="sdot" id="nowDot"></i><span class="t" id="nowT"></span></div>
+    <div class="p-about" id="pAbout"><button class="btn sm p-inspect ph-only" type="button" id="pInspectPh">${icon('search', 16)}${l('Yaxından bax', 'Inspect up close')}</button><div class="p-now"><i class="sdot" id="nowDot"></i><span class="t" id="nowT"></span></div>
     <div class="p-meta" id="pMeta"></div>
     <p class="p-runs" id="pRuns"></p>
-    <div class="bar" style="margin:0 16px"><i id="nowP"></i></div>
+    <div class="bar" style="margin:0 16px"><i id="nowP"></i></div></div>
     <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['inquiry', l('Fikirlər', 'Ideas')], ['pc', 'Kompüter'], ['mem', 'Yaddaş'], ['skl', 'Bacarıqlar']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="pane" data-pane="chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat">
       ${live.mode === 'live' ? '' : `<p class="sim-note small">${simTag()} Cavablar nümunədir, ${esc(d.name)} real cavab yazmır.</p>`}
@@ -718,7 +863,13 @@ function renderPerson(a) {
     <div class="pane" data-pane="skl" id="pane-skl" role="tabpanel" aria-labelledby="tab-skl"><div class="scroll" id="sklBox"></div></div>`;
   refreshInquiryPane = mountInquiryPane($('inquiryBox'), a.id, workspaceRequest);
   $('pX').onclick = () => { select(null); setRight(false); };
-  $('pInspect').onclick = () => inspectSelectedAgent();
+  // Telefonda bio, əhval, abunəlik və vəziyyət «Haqqında» altındadır: söhbətə yer qalsın.
+  right.classList.remove('about-open');
+  $('pAboutBtn').onclick = e => {
+    const open = right.classList.toggle('about-open');
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+  };
+  $('pInspect').onclick = $('pInspectPh').onclick = () => inspectSelectedAgent();
   $('taskAttachment').querySelector('button').onclick = () => setTaskAttachment();
   right.querySelectorAll('.tabs button').forEach(b => (b.onclick = () => setTab(b.dataset.tab)));
   $('tab-chat').parentElement.onkeydown = e => {
@@ -779,6 +930,7 @@ function setTab(t) {
   if (t === 'pc' && selected) loadComputer(selected);
   if (t === 'skl' && selected) paintSkills(selected, true);
   if (t === 'chat' && !mobile()) setTimeout(() => $('chatIn')?.focus(), 50);
+  syncNav();
 }
 live.sub('office-life', ({ phase, activity }) => {
   if (selected && curTab === 'inquiry' && (!activity || activity.agentId === selected.id || phase !== 'running')) refreshInquiryPane?.();
@@ -893,7 +1045,7 @@ async function sendChat(a, text) {
   if (busyChat.has(a.id)) return;
   if (!live.on) { toast('Söhbət üçün server lazımdır: npm start'); return; }
   const msgs = (CHATS[a.id] ||= []);
-  msgs.push({ role: 'me', text }); saveChats();
+  msgs.push({ role: 'me', text }); saveChats(); rememberChat(a);
   const isOpen = () => selected === a && curTab === 'chat';
   if (isOpen()) renderChat(a);
   const logEl = () => (isOpen() ? $('chatLog') : null);
@@ -1267,8 +1419,6 @@ function updateWalkMode(on) {
   $('walkPad').hidden = !on;
   $('btnZoomIn').hidden = $('btnZoomOut').hidden = on;
   const label = on ? overviewLabel : walkLabel;
-  $('dWalk').querySelector('span').textContent = label;
-  $('dWalk').setAttribute('aria-pressed', String(on));
   $('btnQuickWalk').setAttribute('aria-pressed', String(on));
   $('btnQuickWalk').setAttribute('aria-label', label);
   $('btnQuickWalk').title = label;
@@ -1462,9 +1612,10 @@ function routePreview() {
 }
 document.querySelectorAll('input[name=cmode]').forEach(r => (r.onchange = () => { showCampaignError(); campHint(); }));
 $('campName').oninput = () => cmode() === 'team' && routePreview();
-$('btnCamp').onclick = async e => {
+$('btnCamp').onclick = e => openCampaign(e.currentTarget);
+async function openCampaign(opener) {
   if (campBusy) return;
-  showCampaignError(); campBusy = live.on; campHint(); openDialog($('campDlg'), e.currentTarget);
+  showCampaignError(); campBusy = live.on; campHint(); openDialog($('campDlg'), opener); syncNav();
   if (!live.on) return;
   try {
     const drafts = (await live.campaigns()).filter(c => c.status === 'draft');
@@ -1484,7 +1635,7 @@ $('btnCamp').onclick = async e => {
     showCampaignDraft(draft);
   } catch (err) { showCampaignError(err.message); }
   finally { campBusy = false; campHint(); }
-};
+}
 $('campForm').onsubmit = async e => {
   e.preventDefault();
   if (campBusy) return;
@@ -1535,7 +1686,7 @@ $('outTabDocs').parentElement.onkeydown = e => {
   const n = outTab === 'docs' ? 'imgs' : 'docs'; e.preventDefault(); setOutTab(n); $(n === 'docs' ? 'outTabDocs' : 'outTabImgs').focus();
 };
 $('btnOut').onclick = async e => {
-  openDialog($('outDlg'), e.currentTarget);
+  openDialog($('outDlg'), e.currentTarget); syncNav();
   setOutTab(outTab);
   const box = $('outItems');
   if (!live.on) { box.innerHTML = '<div class="empty">Server qoşulu deyil.</div>'; return; }
@@ -1692,7 +1843,35 @@ $('ccDlg').querySelectorAll('[data-cct]').forEach(b => (b.onclick = () => {
 $('btnCenter').onclick = e => openCenter(e.currentTarget);
 for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
 $('btnBook').onclick = e => openBook('xos', e.currentTarget);
-$('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
+/* ---------------- Ulduzgram ofisin içində ----------------
+   Lent ayrıca pəncərədə yox, tam hündürlüklü vərəqdə açılır (telefonda tam ekran, geri düyməsi ilə). Məzmunu sosial.js çəkir
+   (mountUlduzgram), vərəq bağlananda 5 saniyəlik yenilənmə dayanır. Ulduzgram-a aparan bütün linklər (məs. araşdırma qeydi) buranı açır. */
+document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg social-dlg" id="socialDlg" aria-labelledby="socialH">
+  <div class="hd"><button class="btn social-back" type="button" data-close>${icon('arrowl', 18)}<span>${l('Ofisə qayıt', 'Back to office')}</span></button>
+    <h3 id="socialH">Ulduzgram</h3><span data-ug-sim></span></div>
+  <nav class="ug-nav social-nav" data-ug-nav aria-label="${l('Ulduzgram bölmələri', 'Ulduzgram sections')}"><button type="button" data-v="feed" aria-pressed="true">${l('Lent', 'Feed')}</button><button type="button" data-v="chat" aria-pressed="false">${l('Yazışma', 'Messages')}</button><button type="button" data-v="report" aria-pressed="false">${l('Hesabat', 'Report')}</button></nav>
+  <div class="bd social-body" data-ug-view tabindex="-1"></div></dialog>`);
+initDialog($('socialDlg'));
+let ugram = null;
+async function openSocial(postId = '', opener = document.activeElement) {
+  closeAllDialogs(); setSceneMenu(false); setManagement(false); setLeft(false);
+  if (right.classList.contains('open') && !selected) setRight(false);
+  openDialog($('socialDlg'), opener);
+  syncNav();
+  try {
+    ugram ||= (await import('../sosial.js')).mountUlduzgram($('socialDlg'));
+    if ($('socialDlg').open) ugram.show(postId);
+  } catch { $('socialDlg').querySelector('[data-ug-view]').innerHTML = `<div class="empty">${l('Ulduzgram açılmadı.', 'Ulduzgram did not open.')}</div>`; }
+}
+$('socialDlg').addEventListener('dlgclose', () => { ugram?.stop(); syncNav(); });
+for (const id of ['outDlg', 'campDlg']) $(id).addEventListener('dlgclose', syncNav);
+$('btnSocial').onclick = e => openSocial('', e.currentTarget);
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="/sosial.html"]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  openSocial((a.hash || '').replace(/^#post-/, ''), a);
+});
 // Adlar əvvəlcədən görünür; düymə onları gizlədir (seçilmiş və yaxındakı işçinin adı yenə görünür).
 $('btnNames').onclick = e => {
   const hidden = document.body.classList.toggle('hide-names');
@@ -1715,7 +1894,7 @@ $('btnFit').onclick = () => {
   enterFloor(buildingView());
   focusScene();
 };
-$('dWalk').onclick = $('btnQuickWalk').onclick = toggleWalk;
+$('btnQuickWalk').onclick = toggleWalk;
 $('btnFull').onclick = $('btnQuickFull').onclick = toggleFullscreen;
 $('btnZoomIn').onclick = () => zoomScene(0.76);
 $('btnZoomOut').onclick = () => zoomScene(1 / 0.76);
@@ -1765,6 +1944,50 @@ addEventListener('keydown', e => {
 hooks.log = log; hooks.toast = toast;
 renderOffice();
 
+/* ---------------- yuxarı zolaq: şirkətin adı, loqo, canlı/demo vəziyyəti, yeniləmə nişanı ---------------- */
+$('barName').textContent = WORLD.company;
+$('officeBar').setAttribute('aria-label', WORLD.company);
+if (LOOK.logo) {
+  const img = new Image(); img.alt = ''; img.decoding = 'async';
+  img.onload = () => { $('barLogo').replaceChildren(img); $('barLogo').classList.add('has-logo'); };
+  img.src = '/api/setup/logo';
+}
+$('barLogo').textContent = (String(WORLD.company).trim()[0] || 'U').toLocaleUpperCase('az');
+const paintBarMode = () => {
+  const src = $('liveBadge'), dst = $('barMode'); if (!src) return;
+  dst.className = src.className; dst.title = src.title || '';
+  dst.querySelector('span').textContent = src.textContent.trim();
+};
+new MutationObserver(paintBarMode).observe($('liveBadge'), { attributes: true, childList: true, subtree: true });
+paintBarMode();
+
+/* ---------------- telefon: klaviatura və dönmə ----------------
+   iOS-da klaviatura açılanda layout dəyişmir, yalnız visualViewport kiçilir: --kb fərqi vərəqi klaviaturanın üstünə qaldırır.
+   Android-də viewport meta (interactive-widget=resizes-content) səhifəni özü kiçildir. Yazarkən alt zolaq gizlənir. */
+const vv = window.visualViewport;
+function syncKeyboard() {
+  const kb = vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+  document.documentElement.style.setProperty('--kb', kb + 'px');
+  queueSheetShift();
+}
+vv?.addEventListener('resize', syncKeyboard); vv?.addEventListener('scroll', syncKeyboard);
+const typingField = el => !!el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select') && !!el.closest('#left,#right,#officeManage,#sceneMenu');
+document.addEventListener('focusin', e => { if (mobile() && typingField(e.target)) { document.body.classList.add('typing'); syncKeyboard(); } });
+document.addEventListener('focusout', () => setTimeout(() => { if (!typingField(document.activeElement)) { document.body.classList.remove('typing'); syncKeyboard(); } }, 60));
+// Ekran dönəndə (və ya pəncərə ölçüsü kəskin dəyişəndə) ümumi görünüş yenidən kadrlanır ki, ofis eni doldursun.
+let lastShape = innerWidth > innerHeight, refitT = null;
+addEventListener('resize', () => {
+  clearTimeout(refitT);
+  refitT = setTimeout(() => {
+    const shape = innerWidth > innerHeight;
+    if (shape === lastShape) return;
+    lastShape = shape;
+    if (!mobile() || isWalking() || selected || follow) return;
+    const { p, t } = buildingCamera();
+    tweenCam(new THREE.Vector3(...p), new THREE.Vector3(...t), 0.6);
+  }, 180);
+});
+
 // Hər kadr: kamera keçidi və ya seçilmiş personajı izləmə.
 export function stepCamera(rdt) {
   if (isWalking()) { selRingFollow(); return; }
@@ -1795,9 +2018,9 @@ export function revealSceneControls(withHint = false) {
     ? (matchMedia('(pointer:coarse)').matches
       ? l('Ekrandakı oxlarla gəzin. Ətrafa baxmaq üçün boş sahəni sürüşdürün.', 'Move with the on-screen arrows. Drag an empty area to look around.')
       : l('Ox düymələri və ya WASD ilə gəzin. Ətrafa baxmaq üçün ekranı sürüşdürün.', 'Move with the arrows or WASD. Drag to look around.'))
-    : l('Sol kənardan binanı, sağ kənardan idarəetməni açın. Kamera alətləri aşağıdadır.', 'Open the building at the left edge, management at the right, and camera tools below.');
+    : l('Bölmələr aşağıdakı paneldədir. Mərtəbələr soldadır, idarəetmə sağda.', 'Sections are in the bar below. Floors are on the left, management on the right.');
   document.body.classList.add('reveal-scene-controls');
-  hint.hidden = !withHint;
+  hint.hidden = !withHint || (mobile() && !isWalking());
   clearTimeout(controlsHintTimeout);
   controlsHintTimeout = setTimeout(() => { document.body.classList.remove('reveal-scene-controls'); hint.hidden = true; }, withHint ? 3600 : 2300);
 }
@@ -1880,7 +2103,7 @@ $('right').addEventListener('click', e => {
    Siyahı serverdən gəlir (GET /api/ideas?status=new). Qəbul et iş verir (adi 'job' axını), Saxla indilik kənara qoyur. */
 function paintIdeaBadges() {
   const n = ideaList.length;
-  for (const [id, base] of [['btnCenter', centerLabel], ['dLog', l('Jurnal və iş izi', 'Journal and activity')]]) {
+  for (const [id, base] of [['btnCenter', centerLabel], ['dLog', l('Jurnal və iş izi', 'Journal and activity')], ['dMore', l('Daha çox', 'More')], ['mLog', l('Jurnal', 'Journal')]]) {
     const b = $(id); if (!b) continue;
     let nb = b.querySelector('.nbadge');
     if (!n) { nb?.remove(); b.removeAttribute('aria-label'); if (id === 'btnCenter') b.setAttribute('aria-label', base); continue; }

@@ -1,9 +1,11 @@
-// Ulduzgram səhifəsi: lent, chat, hesabat. Hər 5 saniyədən bir yenilənir. İnternetdən də (şifrə ilə) açıla bilər.
-const $ = s => document.querySelector(s);
+// Ulduzgram: lent, yazışma, hesabat. Həm ayrıca səhifədə (sosial.html), həm ofisin içindəki vərəqdə (js/ui.js) işləyir.
+// Bütün axtarışlar kök elementin içindədir (data-ug-*), siniflər ug- ilə başlayır: ofisin öz stilləri ilə toqquşmur.
+// Server iframe-i qadağan edir (x-frame-options) və internetdən yalnız sosial.html/sosial.js açılır, ona görə modul və onun
+// stili bu bir faylda qalır: sosial.html onu səhifə kimi işə salır, ofis isə mountUlduzgram ilə öz vərəqinə qoşur.
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const COLORS = ['#4a5a6a', '#6b4e3d', '#3f5a4a', '#7a5f3e', '#2f3640', '#7a3e33', '#7d6f52', '#55606e', '#5c4a5e', '#46606a'];
 const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
-const av = (id, name) => `<span class="av" style="background:${COLORS[hash(id) % COLORS.length]}">${esc(String(name).slice(0, 1))}</span>`;
+const av = (id, name) => `<span class="ug-av" style="background:${COLORS[hash(id) % COLORS.length]}">${esc(String(name).slice(0, 1))}</span>`;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'indicə' : m < 60 ? `${m} dəq əvvəl` : m < 1440 ? `${Math.round(m / 60)} saat əvvəl` : new Date(t).toLocaleDateString('az-AZ'); };
 
 // "Şəkil": mövzuya görə sadə illüstrasiya
@@ -23,10 +25,8 @@ function photo(kind, seed) {
   return `<svg viewBox="0 0 400 300" role="img" aria-label="${esc(kind)}"><rect width="400" height="300" fill="${bg}"/>${g}</svg>`;
 }
 
-const get = u => fetch(u, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(r.status)));
-let view = 'feed', curThread = null;
-let openPostId = /^#post-[\w-]{1,64}$/.test(location.hash) ? location.hash.slice(1) : '';
 
+const get = u => fetch(u, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(r.status)));
 function sourcesList(sources) {
   const links = (Array.isArray(sources) ? sources : []).slice(0, 6).flatMap(source => {
     try {
@@ -35,50 +35,137 @@ function sourcesList(sources) {
       return [`<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(source.title || url.hostname)}</a>`];
     } catch { return []; }
   });
-  return links.length ? `<div class="post-sources">${links.join('')}</div>` : '';
+  return links.length ? `<div class="ug-sources">${links.join('')}</div>` : '';
 }
 
-async function renderFeed() {
-  const posts = await get('/api/social/feed');
-  const focusedPost = document.activeElement?.closest('.post')?.id;
-  if (focusedPost) return;
-  $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article id="post-${esc(p.id)}" class="post panel">
-    <div class="hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}${p.inquiryId ? (p.mode === 'demo' ? ' · Demo araşdırması' : ' · Araşdırma qeydi') : ''}</small></div></div>
-    ${p.inquiryId ? '' : p.img ? `<img class="ph" src="/api/social/photo?id=${encodeURIComponent(p.id)}" width="960" height="720" loading="lazy" alt="${esc(p.name)} ofisdə çəkib">` : photo(p.photo, p.id)}
-    <div class="tx">${esc(p.text)}</div>
-    ${p.inquiryId ? sourcesList(p.sources) : ''}
-    <div class="meta">${p.likes.length ? `${p.likes.length} bəyənmə: ${esc(p.likeNames.slice(0, 4).join(', '))}${p.likes.length > 4 ? '…' : ''}` : 'Hələ bəyənən yoxdur'}</div>
-    ${p.comments.length ? `<div class="cm">${p.comments.slice(-4).map(c => `<div><b>${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')}</div>` : ''}
-  </article>`).join('') : '<div class="empty">Hələ post yoxdur. Komanda tezliklə nəsə paylaşacaq.</div>'}</div>`;
-  const requested = openPostId && document.getElementById(openPostId);
-  if (requested) { requested.scrollIntoView({ block: 'start' }); openPostId = ''; }
+// root içində: [data-ug-view] (məzmun), [data-ug-nav] button[data-v] (bölmələr), [data-ug-sim] (demo nişanı, istəyə görə).
+// Qaytarır: show(postId) — açır və lazımsa posta sürüşür; stop() — 5 saniyəlik yenilənməni dayandırır.
+export function mountUlduzgram(root) {
+  addStyle();
+  const viewEl = root.querySelector('[data-ug-view]'), navButtons = [...root.querySelectorAll('[data-ug-nav] button[data-v]')];
+  let view = 'feed', curThread = null, openPostId = '', timer = null;
+  const focusedIn = sel => root.contains(document.activeElement) ? document.activeElement.closest(sel) : null;
+
+  async function renderFeed() {
+    const posts = await get('/api/social/feed');
+    if (focusedIn('.ug-post') && !openPostId) return;
+    viewEl.innerHTML = `<div class="ug-feed">${posts.length ? posts.map(p => `<article id="post-${esc(p.id)}" class="ug-post ug-card">
+      <div class="ug-hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}${p.inquiryId ? (p.mode === 'demo' ? ' · Demo araşdırması' : ' · Araşdırma qeydi') : ''}</small></div></div>
+      ${p.inquiryId ? '' : p.img ? `<img class="ug-ph" src="/api/social/photo?id=${encodeURIComponent(p.id)}" width="960" height="720" loading="lazy" alt="${esc(p.name)} ofisdə çəkib">` : photo(p.photo, p.id)}
+      <div class="ug-tx">${esc(p.text)}</div>
+      ${p.inquiryId ? sourcesList(p.sources) : ''}
+      <div class="ug-meta">${p.likes.length ? `${p.likes.length} bəyənmə: ${esc(p.likeNames.slice(0, 4).join(', '))}${p.likes.length > 4 ? '…' : ''}` : 'Hələ bəyənən yoxdur'}</div>
+      ${p.comments.length ? `<div class="ug-cm">${p.comments.slice(-4).map(c => `<div><b>${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')}</div>` : ''}
+    </article>`).join('') : '<div class="ug-empty">Hələ post yoxdur. Komanda tezliklə nəsə paylaşacaq.</div>'}</div>`;
+    const requested = openPostId && viewEl.querySelector(`#${CSS.escape(openPostId)}`);
+    if (requested) { requested.classList.add('ug-target'); requested.scrollIntoView({ block: 'start' }); }
+    openPostId = '';
+  }
+  async function renderChat() {
+    const list = await get('/api/social/chats');
+    if (!curThread && list[0]) curThread = list[0].id;
+    const c = curThread ? await get('/api/social/chat?id=' + encodeURIComponent(curThread)) : { messages: [] };
+    const t = list.find(x => x.id === curThread);
+    viewEl.innerHTML = `<div class="ug-chat"><div class="ug-threads ug-card">${list.length ? list.map(x => `<button type="button" data-t="${esc(x.id)}" aria-pressed="${x.id === curThread}">${av(x.id, x.title)}<span class="ug-t"><b>${esc(x.title)}</b><small>${x.last ? `${esc(x.last.name)}: ${esc(x.last.text)}` : ''}</small></span></button>`).join('') : '<div class="ug-empty">Yazışma yoxdur.</div>'}</div>
+      <div class="ug-msgs ug-card"><div class="ug-top">${esc(t?.title || '')}<span> ${t ? '· ' + esc(t.members.join(', ')) : ''}</span></div>
+      <div class="ug-list" data-ug-ml>${c.messages.map(m => `<div class="ug-bub"><small>${esc(m.name)}</small>${esc(m.text)}<i>${new Date(m.at).toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })}</i></div>`).join('') || '<div class="ug-empty">Mesaj yoxdur.</div>'}</div></div></div>`;
+    viewEl.querySelectorAll('[data-t]').forEach(b => (b.onclick = () => { curThread = b.dataset.t; renderChat(); }));
+    const ml = viewEl.querySelector('[data-ug-ml]'); if (ml) ml.scrollTop = ml.scrollHeight;
+  }
+  async function renderReport() {
+    const { people, usage } = await get('/api/social/report');
+    const max = Math.max(1, ...people.map(p => p.total.minutes));
+    viewEl.innerHTML = `<div class="ug-card ug-tbl"><p class="ug-note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Abunəliyə sorğular son saatda: ${usage.llmLastHour}/${usage.max}.</p>
+      <table><thead><tr><th>Ad</th><th>Bu gün</th><th>Cəmi vaxt</th><th></th><th>Post</th><th>Şərh</th><th>Mesaj</th><th>Bəyənmə</th><th>Son aktivlik</th></tr></thead><tbody>
+      ${people.map(p => `<tr class="${p.hired ? '' : 'ug-off'}"><td>${esc(p.name)}<br><small>${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
+        <td class="ug-num">${Math.round(p.today.minutes)} dəq</td><td class="ug-num">${p.total.minutes} dəq</td><td><span class="ug-bar"><i style="width:${Math.round(p.total.minutes / max * 100)}%"></i></span></td>
+        <td class="ug-num">${p.total.posts}</td><td class="ug-num">${p.total.comments}</td><td class="ug-num">${p.total.messages}</td><td class="ug-num">${p.total.likes}</td><td>${p.last ? ago(p.last) : 'yoxdur'}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  const render = () => {
+    const t = focusedIn('[data-t]')?.dataset.t;
+    return (view === 'feed' ? renderFeed() : view === 'chat' ? renderChat() : renderReport())
+      .then(() => { if (t) viewEl.querySelector(`[data-t="${CSS.escape(t)}"]`)?.focus(); })
+      .catch(e => { viewEl.innerHTML = `<div class="ug-empty">Açılmadı (${esc(e)}). Server işləyirmi?</div>`; });
+  };
+  const setView = v => {
+    view = v;
+    for (const b of navButtons) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  };
+  for (const b of navButtons) b.onclick = () => { setView(b.dataset.v); render(); };
+  // Server demo və ya simulyasiya rejimindədirsə, yazılar və yazışmalar modelin yox, nümunədir: bunu bir dəfə göstər.
+  const sim = root.querySelector('[data-ug-sim]');
+  if (sim) fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => { if (h.mode !== 'live') sim.innerHTML = '<span class="ug-chip" title="Yazılar və yazışmalar nümunədir">demo, nümunə məzmun</span>'; }).catch(() => {});
+  const stop = () => { clearInterval(timer); timer = null; };
+  return {
+    show(postId = '') {
+      if (/^[\w-]{1,64}$/.test(postId)) { openPostId = 'post-' + postId; setView('feed'); }
+      render();
+      stop();
+      timer = setInterval(() => { if (!document.hidden && !(view === 'chat' && window.getSelection()?.toString())) render(); }, 5000);
+    },
+    stop,
+  };
 }
-async function renderChat() {
-  const list = await get('/api/social/chats');
-  if (!curThread && list[0]) curThread = list[0].id;
-  const c = curThread ? await get('/api/social/chat?id=' + encodeURIComponent(curThread)) : { messages: [] };
-  const t = list.find(x => x.id === curThread);
-  $('#view').innerHTML = `<div class="chat"><div class="threads panel">${list.length ? list.map(x => `<button data-t="${esc(x.id)}" class="${x.id === curThread ? 'on' : ''}">${av(x.id, x.title)}<span class="t"><b>${esc(x.title)}</b><small>${x.last ? `${esc(x.last.name)}: ${esc(x.last.text)}` : ''}</small></span></button>`).join('') : '<div class="empty">Yazışma yoxdur.</div>'}</div>
-    <div class="msgs panel"><div class="top">${esc(t?.title || '')}<span> ${t ? '· ' + esc(t.members.join(', ')) : ''}</span></div>
-    <div class="list" id="ml">${c.messages.map(m => `<div class="bub"><small>${esc(m.name)}</small>${esc(m.text)}<i>${new Date(m.at).toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })}</i></div>`).join('') || '<div class="empty">Mesaj yoxdur.</div>'}</div></div></div>`;
-  document.querySelectorAll('[data-t]').forEach(b => (b.onclick = () => { curThread = b.dataset.t; renderChat(); }));
-  const ml = $('#ml'); if (ml) ml.scrollTop = ml.scrollHeight;
+
+// Stil bir dəfə əlavə olunur (sosial.html və ofis eyni qaydaları işlədir). Tokenlər css/tokens.css-dəndir.
+const STYLE = `
+.ug-card{background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r)}
+.ug-av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:var(--fs-2);font-weight:600;flex:none}
+.ug-chip{display:inline-flex;align-items:center;height:24px;padding:0 var(--s2);border:1px solid var(--wait);border-radius:var(--r-pill);font-size:var(--fs-1);color:var(--wait);background:var(--wait-soft);white-space:nowrap}
+.ug-feed{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s4)}
+.ug-post{overflow:hidden;scroll-margin-top:var(--s4)}
+.ug-post.ug-target{outline:2px solid var(--acc);outline-offset:2px}
+.ug-hd{display:flex;gap:10px;align-items:center;padding:var(--s3) 14px}
+.ug-hd small{display:block;color:var(--ink-2);font-size:var(--fs-1)}
+.ug-post svg,.ug-post img.ug-ph{display:block;width:100%;height:auto;aspect-ratio:4/3;background:var(--bg-sunk)}
+.ug-tx{padding:10px 14px 4px;font-size:var(--fs-2);line-height:1.5}
+.ug-sources{display:flex;flex-wrap:wrap;gap:4px 10px;padding:5px 14px 10px;font-size:var(--fs-1)}
+.ug-sources a{color:var(--acc);overflow-wrap:anywhere;text-underline-offset:3px}
+.ug-meta{padding:0 14px 6px;color:var(--ink-2);font-size:var(--fs-1)}
+.ug-cm{padding:0 14px var(--s3);font-size:var(--fs-2)}
+.ug-cm div{padding:2px 0} .ug-cm b{font-weight:600}
+.ug-chat{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--s4);height:calc(100dvh - 100px)}
+.ug-threads{overflow:auto;padding:var(--s2)}
+.ug-threads button{display:flex;gap:10px;width:100%;min-height:var(--hit);text-align:left;padding:10px;border-radius:var(--r);align-items:center}
+.ug-threads button:hover{background:var(--bg-sunk)}
+.ug-threads button[aria-pressed=true]{background:var(--acc-soft)}
+.ug-t{min-width:0;flex:1} .ug-t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ug-t small{display:block;color:var(--ink-2);font-size:var(--fs-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ug-msgs{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.ug-top{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);font-weight:600}
+.ug-top span{font-weight:400;color:var(--ink-2);font-size:var(--fs-1)}
+.ug-list{flex:1;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+.ug-bub{max-width:75%;padding:var(--s2) var(--s3);border-radius:var(--r);background:var(--bg-sunk);align-self:flex-start;font-size:var(--fs-2)}
+.ug-bub small{display:block;font-size:var(--fs-1);color:var(--acc);font-weight:600}
+.ug-bub i{display:block;font-style:normal;font-size:var(--fs-1);color:var(--ink-3);text-align:right}
+.ug-tbl{overflow-x:auto;padding:var(--s4)}
+.ug-tbl table{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
+.ug-tbl th,.ug-tbl td{text-align:left;padding:10px var(--s3);border-bottom:1px solid var(--line)} .ug-tbl th{font-size:var(--fs-1);color:var(--ink-2);font-weight:600}
+.ug-tbl td small{color:var(--ink-2);font-size:var(--fs-1)}
+.ug-num{font-variant-numeric:tabular-nums}
+.ug-off{opacity:.7}
+.ug-bar{display:block;height:6px;border-radius:3px;background:var(--acc-soft);overflow:hidden;width:120px} .ug-bar i{display:block;height:100%;background:var(--acc)}
+.ug-empty{color:var(--ink-2);text-align:center;padding:var(--s6) var(--s4)}
+.ug-note{color:var(--ink-2);font-size:var(--fs-1);margin:0 0 var(--s3)}
+.ug-nav{display:flex;gap:var(--s1)}
+.ug-nav button{height:var(--hit);padding:0 var(--s3);border-radius:var(--r);color:var(--ink-2);font-weight:500}
+.ug-nav button:hover{background:var(--bg-sunk);color:var(--ink)}
+.ug-nav button[aria-pressed=true]{background:var(--acc-soft);color:var(--acc)}
+@media (max-width:760px){
+  .ug-chat{grid-template-columns:minmax(0,1fr);height:auto}
+  .ug-threads{max-height:240px}
+  .ug-msgs{height:60dvh}
 }
-async function renderReport() {
-  const { people, usage } = await get('/api/social/report');
-  const max = Math.max(1, ...people.map(p => p.total.minutes));
-  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Abunəliyə sorğular son saatda: ${usage.llmLastHour}/${usage.max}.</p>
-    <table><thead><tr><th>Ad</th><th>Bu gün</th><th>Cəmi vaxt</th><th></th><th>Post</th><th>Şərh</th><th>Mesaj</th><th>Bəyənmə</th><th>Son aktivlik</th></tr></thead><tbody>
-    ${people.map(p => `<tr class="${p.hired ? '' : 'off'}"><td>${esc(p.name)}<br><small>${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
-      <td class="num">${Math.round(p.today.minutes)} dəq</td><td class="num">${p.total.minutes} dəq</td><td><span class="bar"><i style="width:${Math.round(p.total.minutes / max * 100)}%"></i></span></td>
-      <td class="num">${p.total.posts}</td><td class="num">${p.total.comments}</td><td class="num">${p.total.messages}</td><td class="num">${p.total.likes}</td><td>${p.last ? ago(p.last) : 'yoxdur'}</td></tr>`).join('')}
-    </tbody></table></div>`;
+@media (max-width:480px){.ug-nav{width:100%} .ug-nav button{flex:1}}
+`;
+function addStyle() {
+  if (document.getElementById('ugStyle')) return;
+  const el = document.createElement('style'); el.id = 'ugStyle'; el.textContent = STYLE; document.head.append(el);
 }
-const render = () => { const t = document.activeElement?.dataset?.t; return (view === 'feed' ? renderFeed() : view === 'chat' ? renderChat() : renderReport()).then(() => { if (t) document.querySelector(`[data-t="${CSS.escape(t)}"]`)?.focus(); }).catch(e => { $('#view').innerHTML = `<div class="empty">Açılmadı (${esc(e)}). Server işləyirmi?</div>`; }); };
-document.querySelectorAll('nav button').forEach(b => (b.onclick = () => { view = b.dataset.v; document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
-// Server demo və ya simulyasiya rejimindədirsə, yazılar və yazışmalar modelin yox, nümunədir: bunu bir dəfə göstər.
-fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => { if (h.mode !== 'live') $('#simTag').innerHTML = '<span class="chip" title="Yazılar və yazışmalar nümunədir">demo, nümunə məzmun</span>'; }).catch(() => {});
-// «Telefondan giriş» yalnız ofisin kompüterində görünür: telefondan açılanda server 403 qaytarır və düymə gizli qalır.
-fetch('/api/setup/remote', { cache: 'no-store' }).then(r => { if (r.ok) $('#telLink').hidden = false; }).catch(() => {});
-render();
-setInterval(() => { if (!document.hidden && !(view === 'chat' && window.getSelection()?.toString())) render(); }, 5000);
+
+// Ayrıca səhifə (sosial.html): özü işə düşür. Telefondan giriş ayarı burada yoxdur: o yalnız ofisin İdarəetmə panelindədir.
+if (document.body?.dataset.page === 'ulduzgram') {
+  const post = /^#post-[\w-]{1,64}$/.test(location.hash) ? location.hash.slice(6) : '';
+  mountUlduzgram(document.body).show(post);
+}

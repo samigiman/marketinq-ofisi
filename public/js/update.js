@@ -43,7 +43,7 @@ function paintChip() {
   const holder = $('officeUpdate'); if (!holder) return;
   const show = phase !== 'idle' || (st?.behind > 0);
   let b = $('updChip');
-  if (!show) { if (b) { const had = b === document.activeElement; b.remove(); if (had) $('btnManage').focus({ preventScroll: true }); } return; }
+  if (!show) { if (b) { const had = b === document.activeElement; b.remove(); if (had) { const m = $('btnManage'); (m?.getClientRects().length ? m : $('barManage'))?.focus({ preventScroll: true }); } } return; }
   if (!b) {
     b = document.createElement('button'); b.type = 'button'; b.id = 'updChip'; b.className = 'upd-chip';
     b.onclick = () => openUpdate(b);

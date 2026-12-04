@@ -194,8 +194,8 @@ test('desktop office moves between floors, saves a lesson and shows independent 
     assert.ok(await manager.isHidden());
 
     const openSkills = async () => {
-      await page.keyboard.press('b');
-      await nav.getByRole('button', { name: 'Team', exact: true }).click();
+      // Komanda bölməsi aşağıdakı bölmə panelindədir (bir klik), Bina menyusunda yalnız mərtəbələr qalır.
+      await page.locator('#dock').getByRole('button', { name: 'Team', exact: true }).click();
       await page.locator('#teamList button.row').first().click();
       await page.locator('#tab-skl').click();
     };
@@ -250,7 +250,7 @@ test('desktop office moves between floors, saves a lesson and shows independent 
   } finally { await page.close(); }
 });
 
-test('mobile scene reaches the second floor and management with edge taps', async () => {
+test('mobile scene reaches the second floor and management from the top and bottom bars', async () => {
   const viewport = { width: 390, height: 844 };
   const page = await newOfficePage({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const errors = [];
@@ -261,21 +261,30 @@ test('mobile scene reaches the second floor and management with edge taps', asyn
     await stage.locator('canvas').waitFor({ timeout: 20_000 });
     await page.locator('#loading').waitFor({ state: 'hidden' });
     await page.locator('#sceneHint').waitFor({ state: 'hidden' });
+    // The scene fills the space between the top bar and the bottom navigation.
     const sceneSize = await stage.boundingBox();
+    const topBar = await page.locator('#officeBar').boundingBox();
+    const tabs = await page.locator('#dock').boundingBox();
     assert.equal(sceneSize.width, viewport.width);
-    assert.equal(sceneSize.height, viewport.height);
+    assert.equal(sceneSize.y, topBar.y + topBar.height);
+    assert.equal(sceneSize.y + sceneSize.height, tabs.y);
+    assert.equal(tabs.y + tabs.height, viewport.height);
+    assert.equal(await page.locator('#barName').textContent(), 'Browser QA');
+    for (const name of ['Office', 'Team', 'Chat', 'Results', 'More']) {
+      const box = await page.locator('#dock').getByRole('button', { name, exact: true }).boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44, name);
+    }
     await capture(page, 'office-mobile');
-    await page.touchscreen.tap(20, viewport.height / 2);
+    await page.locator('#dock').getByRole('button', { name: 'More', exact: true }).tap();
     await page.getByRole('button', { name: /Floor 2/ }).tap();
     assert.equal(await page.locator('body').getAttribute('data-floor'), 'rest');
     await capture(page, 'rest-floor-mobile');
-    await page.touchscreen.tap(viewport.width - 20, viewport.height / 2);
+    await page.getByRole('button', { name: 'Manage', exact: true }).tap();
     const manager = page.locator('#officeManage');
     await manager.getByRole('switch', { name: 'Overnight shift' }).waitFor();
     assert.deepEqual(await stage.boundingBox(), sceneSize);
     await capture(page, 'office-management-mobile');
     await manager.getByRole('button', { name: 'Close' }).tap();
-    await page.touchscreen.tap(20, viewport.height / 2);
     await page.getByRole('button', { name: 'Walk around' }).tap();
     const walkStart = await page.evaluate(async () => (await import('/js/kit.js')).camera.position.toArray());
     assert.ok(Math.abs(walkStart[1] - 6.07) < 0.001);
