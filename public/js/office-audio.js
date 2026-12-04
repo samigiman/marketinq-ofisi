@@ -1,7 +1,8 @@
-// Ofisin səsi: hamısı Web Audio ilə yerində yaradılır (pişik miyovu istisna), fayl yüklənmir.
+// Ofisin səsi: real yazılar (CC0 / ictimai mülkiyyət, mənbələr public/audio/office/CREDITS.md-də), heç biri yerində sintez edilmir.
 // Səs standart olaraq bağlıdır, «Ofis səsi» düyməsi ilə açılır; həcm sürgüsü ilə birlikdə localStorage-da qalır.
+// Fayllar yalnız səs ilk dəfə açılanda yüklənir (bağlı ikən şəbəkə sorğusu yoxdur), bir dəfə dekod olunub yaddaşda qalır.
 // Səhnə səsləri məkanlıdır: kameradan uzaqlıq həcmi, sağ/sol mövqe stereo panı verir, uzaqda susur.
-// Eyni anda ən çox MAX_VOICES qısa səs çalır; yer yoxdursa daha vacib səs (bildiriş, pişik, yuxu) ayaq səsini kəsir.
+// Eyni anda ən çox MAX_VOICES qısa səs çalır; yer yoxdursa daha vacib səs (bildiriş, pişik, danışıq) ayaq səsini kəsir.
 // Personajları yalnız oxuyur (agents.js-ə yazmır): yerimə (walkPhase), oturma (sit), replika (flashText, mouthT, bubbleText).
 import { officeText as l } from './locale.js';
 import { FEMALE } from './cute.js';
@@ -9,12 +10,11 @@ import { ENTRY } from './agents.js';
 
 const preference = 'marketinq-office-audio';
 const volumePreference = 'marketinq-office-audio-volume';
-const meowUrl = new URL('../audio/cat-meow.mp3', import.meta.url);
 const uiControl = 'button:not(:disabled), a[href], select, summary, [role=button]:not([aria-disabled=true]), input:is([type=checkbox],[type=radio])';
 const speakerIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path class="audio-on" d="M16 9a5 5 0 0 1 0 6m2.5-9a9 9 0 0 1 0 12"/><path class="audio-off" d="m16 10 4 4m0-4-4 4"/></svg>';
 const MASTER = 0.58;
-export const MAX_VOICES = 6;
-// Prioritet: ayaq səsi ən aşağı, bildiriş/pişik/yuxu/interfeys ən yuxarı.
+export const MAX_VOICES = 4;
+// Prioritet: ayaq səsi ən aşağı, bildiriş/pişik/interfeys ən yuxarı.
 const STEP = 0, SCENE = 1, TALK = 2, TOP = 3;
 const PRINTER = { x: -12, y: 0, z: -0.6 };
 const KITCHEN_UP = { x: -16.4, y: 4.45, z: 6.1 };
@@ -23,9 +23,32 @@ const COFFEE_POIS = new Set(['coffee', 'coffee3', 'tea']);
 const OFFICE_RUGS = [[-6.75, 0.75, 5.15, 5.1], [-16.5, -10.5, 7, 7], [16.5, -10.75, 7, 6.5], [16.5, 10.5, 5, 4]];
 const REST_RUGS = [[-12, 7.82, 1.38, 9.28], [-18.65, 13.1, 2.26, 1.46], [-8.05, 5.26, 5.58, 3.86], [-8.1, 10.7, 5.66, 4.78]];
 
+/* ---------------- səs faylları ---------------- */
+// loop: [başlanğıc, uzunluq] — fayl kənarlarında artıq hissə var, mp3 boşluğu dövrəyə düşmür.
+// sprite: bir faylda bir neçə ayrı yazı [başlanğıc, uzunluq]; hər çalınışda biri təsadüfi seçilir.
+const office = name => new URL(`../audio/office/${name}.mp3`, import.meta.url);
+const SOUNDS = {
+  room: { url: office('room'), loop: [0.25, 16] },
+  hvac: { url: office('hvac'), loop: [0.25, 10] },
+  murmur: { url: office('murmur') },
+  typing: { url: office('typing'), sprite: [[0.1, 1.55], [1.77, 2.23], [4.12, 2.55], [6.79, 1.75], [8.66, 1.86], [10.64, 1.3], [12.06, 2.43], [14.61, 2.58], [17.31, 2.4], [19.83, 1.84], [21.79, 2.44]] },
+  keys: { url: office('keys'), sprite: [[0.1, 0.24], [0.46, 0.24], [0.82, 0.24], [1.18, 0.24], [1.54, 0.24], [1.9, 0.24]] },
+  clicks: { url: office('clicks'), sprite: [[0.1, 0.16], [0.38, 0.113], [0.613, 0.165], [0.898, 0.17]] },
+  steps: { url: office('steps'), sprite: [[0.1, 0.3], [0.52, 0.3], [0.94, 0.3], [1.36, 0.3], [1.78, 0.3], [2.2, 0.3], [2.62, 0.242], [2.982, 0.3], [3.402, 0.242], [3.764, 0.242]] },
+  chair: { url: office('chair'), sprite: [[0.1, 1], [1.22, 1.1], [2.44, 1], [3.56, 0.978], [4.658, 0.9], [5.678, 1]] },
+  paper: { url: office('paper'), sprite: [[0.1, 0.619], [0.839, 0.43], [1.389, 0.231], [1.74, 0.8], [2.66, 0.9], [3.68, 0.798]] },
+  kitchen: { url: office('kitchen'), sprite: [[0.1, 1.2], [1.42, 1.5], [3.04, 0.8], [3.96, 1]] },
+  printer: { url: office('printer') },
+  coffee: { url: office('coffee') },
+  door: { url: office('door') },
+  notify: { url: office('notify') },
+  meow: { url: new URL('../audio/cat-meow.mp3', import.meta.url) },
+};
+const TOTAL = Object.keys(SOUNDS).length;
+
 let buttons = [], sliders = [], audio, enabled = false, remembered = false, volume = 0.8;
-let camera, listener = null, focus = 0, currentView = 'office', roomMix = '', scan = 0, elapsed = 0, nextBreath = 0, lastMeow = -Infinity;
-let resync = true, nextAmbient = 4, nextPrinter = 0, nextKitchen = 0, lastChime = -Infinity;
+let camera, listener = null, focus = 0, currentView = 'office', roomMix = '', scan = 0, lastMeow = -Infinity;
+let resync = true, nextAmbient = 4, nextPrinter = 0, nextKitchen = 0, nextAnyStep = 0, lastChime = -Infinity;
 const states = new WeakMap();
 const leaving = new Map();
 const stats = { started: {}, peak: 0, dropped: 0, stolen: 0 };
@@ -35,253 +58,22 @@ const fade = (param, value, time, speed = 0.15) => {
 };
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = list => list[Math.floor(Math.random() * list.length)];
 function hashOf(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return (h >>> 0) / 4294967295;
 }
 
-/* ---------------- səslərin hazırlanması (bir dəfə, səs açılanda) ---------------- */
-function sample(context, duration, render) {
-  const length = Math.ceil(context.sampleRate * duration);
-  const buffer = context.createBuffer(1, length, context.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) data[i] = render(i / context.sampleRate, i / length);
-  return buffer;
-}
-function normalize(buffer, peak) {
-  const data = buffer.getChannelData(0);
-  let max = 0;
-  for (let i = 0; i < data.length; i++) max = Math.max(max, Math.abs(data[i]));
-  if (max > 0) for (let i = 0; i < data.length; i++) data[i] *= peak / max;
-  return buffer;
-}
-// İkiqütblü rezonator (bandpass): formantlar, taxta və metal tonları üçün.
-function resonator(freq, q, rate) {
-  const r = { b0: 0, a1: 0, a2: 0, x1: 0, x2: 0, y1: 0, y2: 0 };
-  tune(r, freq, q, rate);
-  return r;
-}
-function tune(r, freq, q, rate) {
-  const w = 2 * Math.PI * freq / rate, alpha = Math.sin(w) / (2 * q), a0 = 1 + alpha;
-  r.b0 = alpha / a0; r.a1 = -2 * Math.cos(w) / a0; r.a2 = (1 - alpha) / a0;
-}
-function ring(r, x) {
-  const y = r.b0 * x - r.b0 * r.x2 - r.a1 * r.y1 - r.a2 * r.y2;
-  r.x2 = r.x1; r.x1 = x; r.y2 = r.y1; r.y1 = y;
-  return y;
-}
-
-function tap(context, key) {
-  const tone = key ? 620 : 1100;
-  const decay = key ? 140 : 255;
-  return sample(context, key ? 0.09 : 0.056, t => {
-    const first = Math.min(t * 1500, 1) * Math.exp(-t * decay);
-    const second = t > 0.018 ? Math.exp(-(t - 0.018) * 310) * 0.18 : 0;
-    return (Math.random() * 2 - 1) * (first * 0.48 + second * 0.46) + Math.sin(t * tone * 2 * Math.PI) * first * 0.27;
-  });
-}
-
-function roomTone(context) {
-  let low = 0, middle = 0;
-  return sample(context, 8, (t, phase) => {
-    const noise = Math.random() * 2 - 1;
-    low += (noise - low) * 0.035;
-    middle += (noise - middle) * 0.12;
-    const seam = Math.min(phase * 100, (1 - phase) * 100, 1);
-    const hum = Math.sin(t * 56 * 2 * Math.PI) * 0.024 + Math.sin(t * 112 * 2 * Math.PI) * 0.004;
-    return (low * 0.9 + (middle - low) * 0.08 + hum) * seam;
-  });
-}
-
-// Gecə: ventilyasiyanın alçaq uğultusu və hava axını.
-function hvacTone(context) {
-  let air = 0, slow = 0;
-  return sample(context, 6, (t, phase) => {
-    const noise = Math.random() * 2 - 1;
-    air += (noise - air) * 0.06;
-    slow += (noise - slow) * 0.004;
-    const seam = Math.min(phase * 80, (1 - phase) * 80, 1);
-    const hum = Math.sin(t * 50 * 2 * Math.PI) * 0.05 + Math.sin(t * 100 * 2 * Math.PI) * 0.018 + Math.sin(t * 150 * 2 * Math.PI) * 0.006;
-    return (air * 0.55 * (1 + slow * 6) + hum) * seam;
-  });
-}
-
-function sleepBreath(context) {
-  let low = 0, warm = 0;
-  return sample(context, 2.85, (t, phase) => {
-    const noise = Math.random() * 2 - 1;
-    low += (noise - low) * 0.031;
-    warm += (noise - warm) * 0.18;
-    // A shorter inhale and softer exhale, with a pause between both.
-    const inhale = phase < 0.37 ? Math.sin(Math.PI * phase / 0.37) ** 1.7 : 0;
-    const exhale = phase > 0.43 ? Math.sin(Math.PI * (phase - 0.43) / 0.57) ** 1.5 : 0;
-    return (low * 0.82 + (warm - low) * 0.4) * (inhale * 0.63 + exhale * 0.36) * (1 + Math.sin(t * 21) * 0.08);
-  });
-}
-
-// Ayaqqabı addımı: daban zərbəsi (alçaq tıqqıltı) və qısa sürtünmə. soft: xalça üstündə, daha boğuq.
-function footstep(context, soft) {
-  let low = 0, mid = 0;
-  const k = soft ? 0.05 : 0.16;
-  return normalize(sample(context, soft ? 0.15 : 0.13, t => {
-    const noise = Math.random() * 2 - 1;
-    low += (noise - low) * k;
-    mid += (noise - mid) * 0.4;
-    const heel = Math.min(t * 900, 1) * Math.exp(-t * (soft ? 55 : 75));
-    const toe = t > 0.045 ? Math.exp(-(t - 0.045) * 90) * 0.45 : 0;
-    const body = Math.sin(t * (soft ? 70 : 95) * 2 * Math.PI) * heel * 0.6;
-    return low * (heel + toe) * 1.4 + (soft ? 0 : (mid - low) * heel * 0.25) + body;
-  }), 0.8);
-}
-
-// Söz olmayan danışıq: hecaya bənzər səslər (qlottal impuls + iki formant), sözlər arası qısa fasilələr.
-// Bir yataq hazırlanır, hər replika ondan bir parça çalır; hündürlüyü personajın səsinə görə playbackRate verir.
-const VOWELS = [[780, 1250], [520, 1850], [330, 2250], [520, 950], [360, 820], [580, 1650]];
-function babbleBed(context) {
-  const rate = context.sampleRate, f1 = resonator(500, 4, rate), f2 = resonator(1500, 6, rate);
-  const syllables = [];
-  for (let t = 0.02; t < 2.95;) {
-    const count = 2 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < count && t < 2.95; i++) {
-      const dur = rand(0.085, 0.15);
-      syllables.push({ start: t, dur, vowel: VOWELS[Math.floor(Math.random() * VOWELS.length)], pitch: rand(0.9, 1.12), rise: rand(-0.12, 0.1) });
-      t += dur + rand(0.008, 0.03);
-    }
-    t += rand(0.07, 0.17);
-  }
-  let index = 0, phase = 0, smooth = 0, current = null;
-  return normalize(sample(context, 3, t => {
-    while (index < syllables.length && t >= syllables[index].start + syllables[index].dur) index++;
-    const syl = syllables[index];
-    if (!syl || t < syl.start) { smooth *= 0.995; return ring(f1, 0) * 0.6 + ring(f2, 0) * 0.3; }
-    if (current !== syl) { current = syl; tune(f1, syl.vowel[0], 4, rate); tune(f2, syl.vowel[1], 6, rate); }
-    const u = (t - syl.start) / syl.dur;
-    const f0 = 205 * syl.pitch * (1 + syl.rise * u);
-    phase = (phase + f0 / rate) % 1;
-    const pulse = phase < 0.35 ? Math.sin(Math.PI * phase / 0.35) : 0;
-    const env = Math.min(u * 7, 1) * Math.min((1 - u) * 4, 1);
-    const source = (pulse - 0.22 + (Math.random() * 2 - 1) * 0.06) * env;
-    smooth += (source - smooth) * 0.5;
-    return ring(f1, smooth) * 0.6 + ring(f2, smooth) * 0.3;
-  }), 0.75);
-}
-
-// Yumşaq bildiriş: iki zəng notu, yavaş sönür.
-function chimeTone(context) {
-  return normalize(sample(context, 1.4, t => {
-    const note = (freq, at) => t < at ? 0 : Math.min((t - at) * 300, 1) * Math.exp(-(t - at) * 3.4)
-      * (Math.sin((t - at) * freq * 2 * Math.PI) + Math.sin((t - at) * freq * 2.01 * 2 * Math.PI) * 0.12);
-    return note(880, 0) * 0.7 + note(1318.5, 0.13) * 0.55;
-  }), 0.7);
-}
-
-// Giriş qapısı / lift zəngi: «dinq-donq», qeyri-harmonik obertonla.
-function doorTone(context) {
-  return normalize(sample(context, 1.9, t => {
-    const bell = (freq, at) => t < at ? 0 : Math.min((t - at) * 400, 1) * Math.exp(-(t - at) * 2.4)
-      * (Math.sin((t - at) * freq * 2 * Math.PI) + Math.sin((t - at) * freq * 2.76 * 2 * Math.PI) * 0.18 * Math.exp(-(t - at) * 6));
-    return bell(659.3, 0) * 0.8 + bell(523.3, 0.42) * 0.8;
-  }), 0.7);
-}
-
-// Stul: qısa cırıltı və təkərlərin diyirlənməsi.
-function chairTone(context) {
-  const rate = context.sampleRate, wheel = resonator(180, 1.4, rate);
-  let squeak = 0;
-  return normalize(sample(context, 0.5, t => {
-    const s = t < 0.16 ? Math.sin(Math.PI * t / 0.16) : 0;
-    squeak += (980 + 520 * t / 0.16 + Math.sin(t * 90) * 60) / rate;
-    const roll = t > 0.08 ? Math.min((t - 0.08) * 12, 1) * Math.exp(-(t - 0.08) * 6) : 0;
-    const flutter = 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 23);
-    return Math.sin(squeak * 2 * Math.PI) * s * s * 0.25 + ring(wheel, Math.random() * 2 - 1) * roll * flutter * 1.6;
-  }), 0.7);
-}
-
-// Taxta cırıltısı: sürətlənib-yavaşlayan impulslar, ~420 Hz rezonansla.
-function creakTone(context) {
-  const rate = context.sampleRate, wood = resonator(420, 9, rate), body = resonator(160, 3, rate);
-  let phase = 0;
-  return normalize(sample(context, 0.55, (t, u) => {
-    phase += (26 + 40 * Math.sin(Math.PI * u)) / rate;
-    let click = 0;
-    if (phase >= 1) { phase -= 1; click = 1; }
-    const env = Math.sin(Math.PI * u) ** 0.7;
-    const x = click * env + (Math.random() * 2 - 1) * 0.02 * env;
-    return ring(wood, x) * 0.8 + ring(body, x) * 0.5;
-  }), 0.6);
-}
-
-// Kağız xışıltısı: yüksək tezlikli küy, qırıq-qırıq.
-function paperTone(context) {
-  let prev = 0, gate = 0, next = 0;
-  return normalize(sample(context, 0.7, (t, u) => {
-    const noise = Math.random() * 2 - 1, high = noise - prev;
-    prev = noise;
-    if (t >= next) { gate = rand(0.2, 1); next = t + rand(0.01, 0.05); }
-    return high * gate * Math.sin(Math.PI * u) ** 0.5;
-  }), 0.45);
-}
-
-// Printer: alçaq mühərrik uğultusu, ritmik mexaniki addımlar, kağızın çıxması.
-function printerTone(context) {
-  const rate = context.sampleRate, mech = resonator(900, 3, rate);
-  let low = 0;
-  return normalize(sample(context, 3.2, (t, u) => {
-    const noise = Math.random() * 2 - 1;
-    low += (noise - low) * 0.08;
-    const env = Math.min(t * 6, 1) * Math.min((1 - u) * 8, 1);
-    const hum = Math.sin(t * 120 * 2 * Math.PI) * 0.25 + Math.sin(t * 240 * 2 * Math.PI) * 0.06;
-    const beat = (t * 6.2) % 1, chunk = beat < 0.18 ? Math.sin(Math.PI * beat / 0.18) : 0;
-    const feed = u > 0.7 ? low * 0.8 * Math.sin(Math.PI * (u - 0.7) / 0.3) : 0;
-    return (hum + ring(mech, noise) * chunk * 1.2 + low * 0.3 + feed) * env;
-  }), 0.6);
-}
-
-// Qəhvə maşını: üyüdmə (modullaşan küy), sonra buxar və tökülmə.
-function coffeeTone(context) {
-  const rate = context.sampleRate, grind = resonator(1400, 2, rate);
-  let low = 0, hiss = 0;
-  return normalize(sample(context, 3.6, t => {
-    const noise = Math.random() * 2 - 1;
-    low += (noise - low) * 0.05;
-    hiss += (noise - hiss) * 0.5;
-    const grinding = t < 1.5 ? Math.min(t * 10, 1) * Math.min((1.5 - t) * 10, 1) : 0;
-    const pour = t > 1.7 ? Math.min((t - 1.7) * 3, 1) * Math.min((3.6 - t) * 2.5, 1) : 0;
-    return ring(grind, noise) * grinding * (0.7 + 0.3 * Math.sin(t * 2 * Math.PI * 48)) * 1.3
-      + (hiss - low) * pour * 0.25 + low * pour * 0.6;
-  }), 0.55);
-}
-
-// Mətbəx: fincan və boşqab cingiltisi.
-function clatterTone(context) {
-  const hits = Array.from({ length: 3 }, () => ({ at: rand(0, 0.22), f: rand(1900, 3600), g: rand(0.5, 1) }));
-  return normalize(sample(context, 0.48, t => {
-    let sum = 0;
-    for (const hit of hits) if (t >= hit.at) {
-      const d = t - hit.at;
-      sum += Math.exp(-d * 22) * hit.g * (Math.sin(d * hit.f * 2 * Math.PI) + Math.sin(d * hit.f * 1.53 * 2 * Math.PI) * 0.5)
-        + (d < 0.006 ? (Math.random() * 2 - 1) * 0.6 : 0);
-    }
-    return sum;
-  }), 0.5);
-}
-
-function loop(context, buffer, label, output) {
+function background(context, output, frequency) {
   const gain = context.createGain();
   gain.gain.value = 0;
   const filter = context.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.Q.value = 0.24;
-  filter.frequency.value = 550;
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.officeSound = label;
-  source.connect(filter);
+  filter.Q.value = 0.5;
+  filter.frequency.value = frequency;
   filter.connect(gain);
   gain.connect(output);
-  source.start();
   return { gain, filter };
 }
 
@@ -290,33 +82,49 @@ function createAudio(AudioContext) {
   const master = context.createGain();
   master.gain.value = 0;
   master.connect(context.destination);
-  const room = loop(context, roomTone(context), 'room', master);
-  const hvac = loop(context, hvacTone(context), 'hvac', master);
-  hvac.filter.frequency.value = 420;
+  const room = background(context, master, 5000);
+  const hvac = background(context, master, 2000);
   const panner = typeof context.createStereoPanner === 'function';
-  // Sabit səs yuvaları: hər yuvanın öz gain/pan düyünü var, hər səs üçün yalnız mənbə yaradılır.
+  // Sabit səs yuvaları: gain → filtr (xalça üstündə addım boğuq olsun) → pan. Hər səs üçün yalnız mənbə yaradılır.
   const slots = Array.from({ length: MAX_VOICES }, () => {
-    const gain = context.createGain(), pan = panner ? context.createStereoPanner() : null;
+    const gain = context.createGain(), filter = context.createBiquadFilter(), pan = panner ? context.createStereoPanner() : null;
     gain.gain.value = 0;
-    if (pan) { gain.connect(pan); pan.connect(master); } else gain.connect(master);
-    return { gain, pan, source: null, prio: 0, inScene: false, at: 0 };
+    filter.type = 'lowpass';
+    filter.frequency.value = 16000;
+    gain.connect(filter);
+    if (pan) { filter.connect(pan); pan.connect(master); } else filter.connect(master);
+    return { gain, filter, pan, source: null, prio: 0, inScene: false, at: 0 };
   });
-  return { context, master, roomGain: room.gain, roomFilter: room.filter, hvacGain: hvac.gain, slots, meow: null, meowLoaded: null,
-    click: tap(context, false), key: tap(context, true), breath: sleepBreath(context),
-    step: footstep(context, false), stepSoft: footstep(context, true), babble: babbleBed(context), chime: chimeTone(context),
-    door: doorTone(context), chair: chairTone(context), creak: creakTone(context), paper: paperTone(context),
-    printer: printerTone(context), coffee: coffeeTone(context), clatter: clatterTone(context) };
+  return { context, master, room, hvac, slots, buffers: {}, loading: null, loaded: 0 };
 }
 
-function loadMeow(channel) {
-  channel.meowLoaded ??= fetch(meowUrl).then(response => {
-    if (!response.ok) throw new Error('Cat audio unavailable');
+function startLoop(name, bed) {
+  const buffer = audio.buffers[name], [start, length] = SOUNDS[name].loop;
+  const source = audio.context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.loopStart = start;
+  source.loopEnd = Math.min(start + length, buffer.duration);
+  source.officeSound = name;
+  source.connect(bed.filter);
+  // hər dəfə dövrənin təsadüfi yerindən: səs açılanda eyni an təkrarlanmasın
+  source.start(0, start + Math.random() * length * 0.9);
+  stats.started[name] = (stats.started[name] || 0) + 1;
+}
+
+// Bütün fayllar bir dəfə: səs ilk açılanda. Hər biri gələn kimi istifadəyə hazırdır; gəlməyən səs sadəcə çalınmır.
+function loadSounds(channel) {
+  channel.loading ??= Promise.all(Object.entries(SOUNDS).map(([name, sound]) => fetch(sound.url).then(response => {
+    if (!response.ok) throw new Error('Office audio unavailable: ' + name);
     return response.arrayBuffer();
   }).then(bytes => channel.context.decodeAudioData(bytes)).then(buffer => {
-    channel.meow = buffer;
+    channel.buffers[name] = buffer;
+    channel.loaded++;
+    if (name === 'room') startLoop('room', channel.room);
+    if (name === 'hvac') startLoop('hvac', channel.hvac);
     return buffer;
-  }).catch(() => null);
-  return channel.meowLoaded;
+  }).catch(() => null)));
+  return channel.loading;
 }
 
 function playbackReady() {
@@ -347,25 +155,29 @@ function activeVoices() {
   return count;
 }
 
-// length > 0: buferin [offset, offset + length) hissəsi, kənarları yumşaldılır (danışıq parçası üçün).
-function play(buffer, level, pan = 0, speed = 1, inScene = false, prio = TOP, label = 'ui', when = 0, offset = 0, length = 0) {
-  if (!buffer || !playbackReady()) return false;
+// name: SOUNDS açarı. Sprite-dan təsadüfi biri, slice verilibsə [offset, uzunluq], yoxsa bütün fayl.
+// Kəsilən parçanın kənarları yumşaldılır. muffle > 0: o tezlikdən yuxarısı kəsilir (xalça).
+function play(name, level, { pan = 0, speed = 1, inScene = false, prio = TOP, label = name, when = 0, slice = null, muffle = 0 } = {}) {
+  const buffer = audio?.buffers[name];
+  if (!buffer || !playbackReady() || !(level > 0.0005)) return 0;
   const slot = pickSlot(prio);
-  if (!slot) { stats.dropped++; return false; }
+  if (!slot) { stats.dropped++; return 0; }
   release(slot);
+  const part = slice || (SOUNDS[name].sprite ? pick(SOUNDS[name].sprite) : null);
+  const offset = part ? Math.min(part[0], buffer.duration - 0.05) : 0;
+  const length = part ? Math.min(part[1], buffer.duration - offset) : buffer.duration;
   const { context } = audio, now = context.currentTime, at = Math.max(now, when);
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.playbackRate.value = speed;
   source.officeSound = label;
-  const gain = slot.gain.gain;
+  const gain = slot.gain.gain, out = length / speed;
   gain.cancelScheduledValues(now);
-  if (length) {
-    const out = length / speed;
-    gain.setValueAtTime(0, at);
-    gain.linearRampToValueAtTime(level, at + 0.025);
-    gain.setTargetAtTime(0, at + Math.max(0.05, out - 0.07), 0.025);
-  } else gain.setValueAtTime(level, at);
+  gain.setValueAtTime(0, at);
+  gain.linearRampToValueAtTime(level, at + 0.006);
+  gain.setTargetAtTime(0, at + Math.max(0.02, out - 0.05), 0.015);
+  slot.filter.frequency.cancelScheduledValues(now);
+  slot.filter.frequency.setValueAtTime(muffle || 16000, at);
   if (slot.pan) { slot.pan.pan.cancelScheduledValues(now); slot.pan.pan.setValueAtTime(pan, at); }
   source.connect(slot.gain);
   slot.source = source; slot.prio = prio; slot.inScene = inScene; slot.at = at;
@@ -373,11 +185,10 @@ function play(buffer, level, pan = 0, speed = 1, inScene = false, prio = TOP, la
     if (slot.source === source) slot.source = null;
     source.disconnect();
   };
-  if (length) source.start(at, offset, length);
-  else source.start(at);
+  source.start(at, offset, length);
   stats.started[label] = (stats.started[label] || 0) + 1;
   stats.peak = Math.max(stats.peak, activeVoices());
-  return true;
+  return out;
 }
 
 function pause() {
@@ -421,7 +232,7 @@ function setEnabled(on, AudioContext) {
   if (on) {
     resync = true;
     void resume();
-    void loadMeow(audio);
+    void loadSounds(audio);
   } else pause();
 }
 
@@ -488,13 +299,13 @@ export function mountOfficeAudio() {
     if (!event.target.closest(uiControl + ', #stage canvas')) return;
     // A saved preference takes effect at the first deliberate interaction of the new page.
     if (remembered && !enabled) setEnabled(true, AudioContext);
-    else if (playbackReady()) play(audio.click, 0.16, 0, 1, false, TOP, 'click');
+    else if (playbackReady()) play('clicks', 0.13, { speed: rand(0.96, 1.04), label: 'click' });
   }, { capture: true });
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || !playbackReady() || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!(event.target instanceof Element) || !event.target.closest('textarea, input[type=text], input[type=search], [contenteditable=true]')) return;
     if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter') {
-      play(audio.key, 0.15, 0, 0.83 + Math.random() * 0.26, false, TOP, 'input-key');
+      play('keys', rand(0.1, 0.13), { speed: rand(0.94, 1.06), label: 'input-key' });
     }
   }, { capture: true });
 }
@@ -530,13 +341,11 @@ export function playOfficeMeow(position) {
   const { volume: near, pan } = spatial(position, 39);
   if (near < 0.02) return;
   lastMeow = performance.now();
-  if (audio.meow) play(audio.meow, 0.37 * near, pan, 1, true, TOP, 'meow');
+  if (audio.buffers.meow) play('meow', 0.37 * near, { pan, inScene: true });
   else {
     const triggered = lastMeow;
-    void loadMeow(audio).then(buffer => {
-      if (currentView === 'office' && triggered === lastMeow && performance.now() - triggered < 650) {
-        play(buffer, 0.37 * near, pan, 1, true, TOP, 'meow');
-      }
+    void loadSounds(audio).then(() => {
+      if (currentView === 'office' && triggered === lastMeow && performance.now() - triggered < 650) play('meow', 0.37 * near, { pan, inScene: true });
     });
   }
 }
@@ -546,36 +355,36 @@ export function playOfficeChime(kind = 'done') {
   if (!playbackReady() || performance.now() - lastChime < 1200) return;
   lastChime = performance.now();
   const reply = kind === 'reply';
-  play(audio.chime, reply ? 0.045 : 0.05, 0, reply ? 1.12 : 1, false, TOP, reply ? 'chime-reply' : 'chime-done');
+  play('notify', reply ? 0.06 : 0.07, { speed: reply ? 1.12 : 1, label: reply ? 'chime-reply' : 'chime-done' });
 }
 
-// İşə götürmə: qapı zəngi dərhal. Çıxma: personaj girişdən çıxıb səhnədən gedəndə (updateOfficeAudio izləyir).
+// İşə götürmə: giriş qapısı dərhal yumşaq örtülür. Çıxma: personaj girişdən çıxıb səhnədən gedəndə (updateOfficeAudio izləyir).
 export function officeStaffSound(phase, agent) {
   if (phase === 'fire' && agent) { leaving.set(agent, performance.now() + 90000); return; }
-  if (phase === 'hire' && playbackReady() && currentView === 'office') doorChime();
+  if (phase === 'hire' && playbackReady() && currentView === 'office') door();
 }
-function doorChime() {
+function door() {
   const { volume: near, pan } = spatial({ x: ENTRY.x, y: 1.2, z: ENTRY.z }, 48);
-  if (near > 0.01) play(audio.door, 0.2 * near, pan, 1, true, TOP, 'door');
+  if (near > 0.01) play('door', 0.14 * near, { pan, inScene: true });
 }
 
-// Yoxlama və sazlama üçün: hazırkı fon, səs sayı, çalınan səslərin sayı.
+// Yoxlama və sazlama üçün: hazırkı fon, səs sayı, çalınan səslərin sayı, yüklənən faylların sayı.
 export function officeAudioDebug() {
   return { enabled, volume, view: currentView, mix: roomMix, maxVoices: MAX_VOICES, active: audio ? activeVoices() : 0,
     peak: stats.peak, dropped: stats.dropped, stolen: stats.stolen, started: { ...stats.started },
-    room: audio ? +audio.roomGain.gain.value.toFixed(3) : 0, hvac: audio ? +audio.hvacGain.gain.value.toFixed(3) : 0 };
+    loaded: audio ? audio.loaded : 0, total: TOTAL,
+    room: audio ? +audio.room.gain.gain.value.toFixed(3) : 0, hvac: audio ? +audio.hvac.gain.gain.value.toFixed(3) : 0 };
 }
 
 /* ---------------- hər kadr ---------------- */
-// Fon: [otaq səsi, filtr tezliyi, ventilyasiya uğultusu]
+// Fon: [otaq səsi, filtr tezliyi, ventilyasiya uğultusu]. Gecə ofis boşdur: yalnız ventilyasiya.
 const MIXES = {
-  outside: [0.025, 820, 0], 'office-day': [0.18, 640, 0], 'office-night': [0.075, 300, 0.055],
-  'rest-day': [0.11, 470, 0.012], 'rest-night': [0.055, 260, 0.045],
+  outside: [0.02, 900, 0], 'office-day': [0.05, 5000, 0], 'office-night': [0, 3000, 0.06],
+  'rest-day': [0.035, 1600, 0.02], 'rest-night': [0, 1200, 0.05],
 };
-// Ən yaxın üç yeriyən və iki yazan (yuvaları ayaq və klaviatura səsləri doldurmasın). Massivlər bir dəfə yaradılır.
-const walkers = Array.from({ length: 3 }, () => ({ volume: 0, pan: 0, steps: 0, rate: 1, soft: false }));
+// Ən yaxın iki yeriyən və iki yazan (yuvaları ayaq və klaviatura səsləri doldurmasın). Massivlər bir dəfə yaradılır.
+const walkers = Array.from({ length: 2 }, () => ({ volume: 0, pan: 0, rate: 1, soft: false, state: null }));
 const typists = Array.from({ length: 2 }, () => ({ volume: 0, pan: 0, state: null, reading: false }));
-const sleeper = { volume: 0, pan: 0 };
 function insert(list, volume) {
   let i = list.length - 1;
   if (volume <= list[i].volume) return null;
@@ -594,18 +403,21 @@ function stateOf(agent, position) {
     const h = hashOf(id || String(Math.random()));
     state = { phase: agent.walkPhase || 0, x: position.x, z: position.z, distance: 0, sit: agent.sit ?? 0,
       bubble: agent.bubbleText || '', flash: agent.flashT > 0 ? agent.flashText || '' : '', mouth: agent.mouthT || 0,
-      burst: 0, pause: 0, first: false, nextBabble: 0, coffee: null,
-      stepRate: 0.88 + h * 0.24, voice: female ? 1.16 + h * 0.18 : 0.8 + h * 0.14 };
+      typing: false, nextKey: 0, nextTalk: 0, nextStep: 0, coffee: null,
+      stepRate: 0.94 + h * 0.12, voice: female ? 1.03 + h * 0.05 : 0.95 + h * 0.05 };
     states.set(agent, state);
   }
   return state;
 }
 
-function babble(text, near, pan, state, now) {
-  const seconds = clamp(0.35 + String(text).length * 0.04, 0.45, 2);
-  const length = seconds * state.voice;
-  const offset = Math.random() * Math.max(0, audio.babble.duration - length - 0.01);
-  if (play(audio.babble, 0.24 * near, pan, state.voice, true, TALK, 'babble', 0, offset, length)) state.nextBabble = now + seconds * 0.8;
+// Danışıq: real, uzaqdan gələn ofis uğultusundan (söz seçilmir) replikanın uzunluğuna görə qısa parça.
+function talk(text, near, pan, state, now) {
+  const buffer = audio.buffers.murmur;
+  if (!buffer) return;
+  const length = clamp(0.6 + String(text).length * 0.025, 0.8, 2.4);
+  const offset = Math.random() * Math.max(0, buffer.duration - length - 0.3) + 0.15;
+  const out = play('murmur', 0.2 * near, { pan, speed: state.voice, inScene: true, prio: TALK, slice: [offset, length] });
+  if (out) state.nextTalk = now + out * 0.9;
 }
 
 export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agents, view, night }) {
@@ -614,18 +426,14 @@ export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agent
   focus = listener && camera?.position ? Math.hypot(camera.position.x - listener.x, camera.position.y - listener.y, camera.position.z - listener.z) : 0;
   if (view !== currentView) {
     currentView = view;
-    scan = nextBreath = 0;
+    scan = 0;
     resync = true;
     if (audio) for (const slot of audio.slots) if (slot.inScene) release(slot);
   }
   if (!playbackReady()) return;
-  nextBreath -= dt;
   nextAmbient -= dt;
-  elapsed += dt;
   if ((scan -= dt) > 0) return;
   scan = 0.085;
-  const step = Math.min(elapsed, 0.5);
-  elapsed = 0;
   const outside = view === 'building';
   const upstairs = view === 'rest';
   const { context } = audio, now = context.currentTime;
@@ -633,9 +441,9 @@ export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agent
   if (mix !== roomMix) {
     roomMix = mix;
     const [room, frequency, hvac] = MIXES[mix];
-    fade(audio.roomGain.gain, room, now, 0.38);
-    fade(audio.roomFilter.frequency, frequency, now, 0.38);
-    fade(audio.hvacGain.gain, hvac, now, 0.6);
+    fade(audio.room.gain.gain, room, now, 0.5);
+    fade(audio.room.filter.frequency, frequency, now, 0.5);
+    fade(audio.hvac.gain.gain, hvac, now, 0.8);
   }
   if (outside) return;
 
@@ -643,18 +451,17 @@ export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agent
   const react = !resync;
   resync = false;
   let printer = null, kitchen = false, ambientPick = null, ambientCount = 0;
-  sleeper.volume = 0;
   for (const w of walkers) w.volume = 0;
   for (const t of typists) t.volume = 0;
   for (const agent of agents) {
     const group = agent.group;
     if (!group) continue;
     const position = group.position, state = stateOf(agent, position);
-    // çıxan işçi: girişə çatıb səhnədən gedəndə qapı zəngi
+    // çıxan işçi: girişə çatıb səhnədən gedəndə qapı örtülür
     const until = leaving.get(agent);
     if (until !== undefined && (agent.inScene === false || performance.now() > until)) {
       leaving.delete(agent);
-      if (agent.inScene === false && react && !upstairs) doorChime();
+      if (agent.inScene === false && react && !upstairs) door();
     }
     const visible = group.visible && agent.inScene !== false;
 
@@ -686,43 +493,38 @@ export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agent
 
     const reading = agent.anim === 'read';
     const typing = !upstairs && sit >= 0.9 && !agent.path?.length && (agent.anim === 'type' || reading);
-    if (typing) {
-      // klaviatura: qısa seriyalar, aralarında fasilə (metronom kimi bərabər yox)
-      if (state.pause > 0) state.pause -= step;
-      else if (state.burst <= 0) { state.burst = reading ? 1 : 4 + Math.floor(Math.random() * 18); state.first = true; }
-    } else { state.burst = 0; state.pause = 0; }
+    // yazmağa yeni başlayan dərhal yox, bir azdan başlayır (hamı eyni anda yox)
+    if (typing && !state.typing) state.nextKey = now + rand(0.1, 1.4);
+    state.typing = typing;
     if (!visible) continue;
 
-    if (react && steps > 0 && steps < 5) {
-      const near = spatial(position, 38);
-      const slot = near.volume > 0.02 && insert(walkers, near.volume);
-      if (slot) { slot.pan = near.pan; slot.steps = steps; slot.rate = state.stepRate; slot.soft = onRug(position); }
+    // addım səsi ən çox ~0.3 saniyədə bir (tələsik yeriş tıqqıltı yağışına dönməsin); gecə yalnız ən yaxın biri
+    if (react && steps > 0 && steps < 5 && now >= state.nextStep) {
+      const near = spatial(position, 34);
+      const slot = near.volume > 0.03 && insert(walkers, near.volume);
+      if (slot) { slot.pan = near.pan; slot.rate = state.stepRate; slot.soft = onRug(position); slot.state = state; }
     }
     // oturma / qalxma (teleport kimi böyük sıçrayışlar sayılmır)
     if (react && Math.abs(sit - sat) < 0.45 && ((sat < 0.5 && sit >= 0.5) || (sat >= 0.5 && sit < 0.5))) {
       const near = spatial(position, 30), down = sit >= 0.5;
-      if (near.volume > 0.02) play(audio.chair, 0.2 * near.volume, near.pan, down ? rand(0.92, 1.02) : rand(1.06, 1.18), true, SCENE, down ? 'sit' : 'stand');
+      if (near.volume > 0.02) play('chair', 0.13 * near.volume, { pan: near.pan, speed: rand(0.94, 1.06), inScene: true, prio: SCENE, label: down ? 'sit' : 'stand' });
     }
-    if (react && line && now >= state.nextBabble) {
-      const near = spatial(position, 36);
-      if (near.volume > 0.02) babble(line, near.volume, near.pan, state, now);
+    if (react && line && now >= state.nextTalk) {
+      const near = spatial(position, 34);
+      if (near.volume > 0.02) talk(line, near.volume, near.pan, state, now);
     }
-    if (typing && state.pause <= 0 && state.burst > 0) {
-      const near = spatial(position, 40);
+    if (typing && now >= state.nextKey) {
+      const near = spatial(position, 38);
       const slot = near.volume > 0.02 && insert(typists, near.volume);
       if (slot) { slot.pan = near.pan; slot.state = state; slot.reading = reading; }
-    }
-    if (upstairs && nextBreath <= 0 && agent.status === 'sleeping') {
-      const near = spatial(position, 30);
-      if (near.volume > sleeper.volume) { sleeper.volume = near.volume; sleeper.pan = near.pan; }
     }
     const still = !agent.path?.length;
     if (!upstairs && still && sit < 0.3 && (agent.poi?.id === 'printer' || Math.hypot(position.x - PRINTER.x, position.z - PRINTER.z) < 1.4)) printer = position;
     // qəhvə maşını: fasilə yerinə çatanda bir dəfə
     const coffee = still && COFFEE_POIS.has(agent.poi?.id) ? agent.poi : null;
     if (coffee && coffee !== state.coffee && react) {
-      const near = spatial(position, 34);
-      if (near.volume > 0.02) play(audio.coffee, 0.17 * near.volume, near.pan, rand(0.95, 1.05), true, SCENE, 'coffee');
+      const near = spatial(position, 32);
+      if (near.volume > 0.02) play('coffee', 0.13 * near.volume, { pan: near.pan, speed: rand(0.97, 1.03), inScene: true, prio: SCENE });
     }
     state.coffee = coffee;
     if (upstairs && (position.y || 0) > 2 && Math.hypot(position.x - KITCHEN_UP.x, position.z - KITCHEN_UP.z) < 2.6) kitchen = true;
@@ -730,52 +532,49 @@ export function updateOfficeAudio(dt, { camera: viewCamera, target = null, agent
     if (sit > 0.9 && Math.random() * ++ambientCount < 1) ambientPick = agent;
   }
 
-  for (const walker of walkers) {
-    if (!walker.volume) continue;
-    for (let i = 0; i < Math.min(walker.steps, 2); i++) {
-      play(walker.soft ? audio.stepSoft : audio.step, (walker.soft ? 0.12 : 0.17) * walker.volume, walker.pan,
-        walker.rate * rand(0.94, 1.06), true, STEP, walker.soft ? 'footstep-rug' : 'footstep', now + 0.012 + i * 0.11 + Math.random() * 0.025);
-    }
+  for (let i = 0; i < (night ? 1 : walkers.length); i++) {
+    const walker = walkers[i];
+    // bütün ofis üçün də hədd: hamı birdən yeriyəndə (gecə yuxuya gedəndə) addımlar yağış kimi səslənməsin
+    if (!walker.volume || now < nextAnyStep) continue;
+    nextAnyStep = now + (night ? 0.45 : 0.15);
+    play('steps', (walker.soft ? 0.055 : 0.085) * (night ? 0.7 : 1) * walker.volume * rand(0.8, 1.1), { pan: walker.pan, speed: walker.rate * rand(0.95, 1.05),
+      inScene: true, prio: STEP, label: walker.soft ? 'footstep-rug' : 'footstep', when: now + 0.012 + Math.random() * 0.025,
+      muffle: walker.soft ? 750 : 0 });
+    walker.state.nextStep = now + 0.3;
   }
   for (const typist of typists) {
     if (!typist.volume) continue;
     const state = typist.state;
-    // seriyanın ilk düyməsi həmişə, qalanları arabir buraxılır: canlı yazı ritmi
-    if (state.first || Math.random() < 0.72) {
-      // vaxt yoxlama addımına bağlı qalmasın: düymə addım daxilində təsadüfi anda, bəzən ardınca ikincisi
-      const space = !typist.reading && Math.random() < 0.12, at = now + Math.random() * 0.06;
-      play(typist.reading ? audio.click : audio.key, (space ? 0.26 : 0.32) * typist.volume, typist.pan,
-        space ? 0.7 : 0.83 + Math.random() * 0.4, true, SCENE, typist.reading ? 'mouse' : 'keyboard', at);
-      if (!typist.reading && Math.random() < 0.2) {
-        play(audio.key, 0.28 * typist.volume, typist.pan, 0.85 + Math.random() * 0.35, true, SCENE, 'keyboard', at + rand(0.03, 0.06));
-      }
-      state.first = false;
-      if (--state.burst <= 0) state.pause = typist.reading ? rand(1.3, 3.3) : rand(0.6, 3);
+    if (typist.reading) {
+      // oxuyan: arabir siçan düyməsi (bəzən iki dəfə)
+      play('clicks', 0.13 * typist.volume * rand(0.8, 1.1), { pan: typist.pan, speed: rand(0.95, 1.05), inScene: true, prio: SCENE, label: 'mouse' });
+      if (Math.random() < 0.25) play('clicks', 0.12 * typist.volume, { pan: typist.pan, inScene: true, prio: SCENE, label: 'mouse', when: now + rand(0.12, 0.2) });
+      state.nextKey = now + rand(1.2, 4.5) * (night ? 2 : 1);
+    } else {
+      // yazan: real yazının 1.3–2.6 saniyəlik bir seriyası, sonra fasilə (fikirləşir, oxuyur)
+      const out = play('typing', 0.3 * typist.volume * rand(0.8, 1.1), { pan: typist.pan, speed: rand(0.95, 1.05), inScene: true, prio: SCENE, label: 'keyboard' });
+      state.nextKey = now + (out || 0.5) + rand(0.5, 3.2) * (night ? 2.5 : 1);
     }
   }
-  if (sleeper.volume > 0.02) {
-    play(audio.breath, 0.32 * sleeper.volume, sleeper.pan, 0.93 + Math.random() * 0.12, true, TOP, 'breath');
-    nextBreath = 2.9 + Math.random() * 1.1;
-  }
   if (printer && now >= nextPrinter) {
-    const near = spatial(printer, 34);
-    if (near.volume > 0.02) play(audio.printer, 0.16 * near.volume, near.pan, 1, true, SCENE, 'printer');
-    nextPrinter = now + 3.1;
+    const near = spatial(printer, 32);
+    if (near.volume > 0.02) play('printer', 0.13 * near.volume, { pan: near.pan, inScene: true, prio: SCENE });
+    nextPrinter = now + 6.5;
   }
   if (kitchen && react && now >= nextKitchen) {
-    const near = spatial(KITCHEN_UP, 32);
-    if (near.volume > 0.02) play(audio.clatter, 0.14 * near.volume, near.pan, rand(0.85, 1.2), true, SCENE, 'kitchen');
-    nextKitchen = now + rand(5, 14);
+    const near = spatial(KITCHEN_UP, 30);
+    if (near.volume > 0.02) play('kitchen', 0.09 * near.volume, { pan: near.pan, speed: rand(0.95, 1.05), inScene: true, prio: SCENE });
+    nextKitchen = now + rand(7, 16);
   }
   if (nextAmbient <= 0) {
-    nextAmbient = night ? rand(20, 40) : upstairs ? rand(9, 20) : rand(6, 15);
+    nextAmbient = night ? rand(25, 50) : upstairs ? rand(10, 22) : rand(7, 16);
     if (upstairs && !night && Math.random() < 0.5) {
-      const near = spatial(KITCHEN_UP, 34);
-      if (near.volume > 0.02) play(audio.clatter, 0.08 * near.volume, near.pan, rand(0.8, 1.15), true, SCENE, 'kitchen');
+      const near = spatial(KITCHEN_UP, 32);
+      if (near.volume > 0.02) play('kitchen', 0.06 * near.volume, { pan: near.pan, speed: rand(0.95, 1.05), inScene: true, prio: SCENE });
     } else if (ambientPick) {
       const paper = !upstairs && !night && (ambientPick.anim === 'read' || ambientPick.anim === 'type') && Math.random() < 0.55;
-      const near = spatial(ambientPick.group.position, 34);
-      if (near.volume > 0.02) play(paper ? audio.paper : audio.creak, (paper ? 0.1 : 0.12) * near.volume, near.pan, rand(0.85, 1.15), true, SCENE, paper ? 'paper' : 'creak');
+      const near = spatial(ambientPick.group.position, 32);
+      if (near.volume > 0.02) play(paper ? 'paper' : 'chair', (paper ? 0.09 : 0.07) * near.volume, { pan: near.pan, speed: rand(0.94, 1.06), inScene: true, prio: SCENE, label: paper ? 'paper' : 'creak' });
     }
   }
 }

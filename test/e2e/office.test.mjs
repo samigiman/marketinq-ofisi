@@ -497,17 +497,19 @@ test('the mobile job market posts a vacancy and completes a simulated talent dea
 test('office audio follows controls, nearby work and sleep, and a desk shows a real task', async () => {
   const page = await newOfficePage({ viewport: { width: 1120, height: 760 }, reducedMotion: 'reduce' });
   const errors = [];
+  const audioRequests = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (request.url().includes('/audio/')) audioRequests.push(request.url()); });
   await page.addInitScript(() => {
     globalThis.officeAudioStarts = [];
     const original = globalThis.AudioBufferSourceNode.prototype.start;
     globalThis.AudioBufferSourceNode.prototype.start = function (...args) {
-      globalThis.officeAudioStarts.push({ duration: this.buffer?.duration || 0, loop: this.loop });
+      globalThis.officeAudioStarts.push({ label: this.officeSound || '', duration: this.buffer?.duration || 0, loop: this.loop });
       return original.apply(this, args);
     };
   });
-  const emitted = (min, max, loop = false) => page.evaluate(({ min, max, loop }) => globalThis.officeAudioStarts.some(item =>
-    item.loop === loop && item.duration >= min && item.duration < max), { min, max, loop });
+  const emitted = (label, loop = false) => page.evaluate(({ label, loop }) => globalThis.officeAudioStarts.some(item =>
+    item.label === label && item.loop === loop), { label, loop });
   const screen = () => page.evaluate(async () => {
     const { SCREENS } = await import('/js/office.js');
     return { version: SCREENS.cmo.tex.version, pixels: SCREENS.cmo.ctx.canvas.toDataURL() };
@@ -523,32 +525,43 @@ test('office audio follows controls, nearby work and sleep, and a desk shows a r
     const toggle = management.getByRole('button', { name: 'Office audio' });
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => globalThis.officeAudioStarts.length), 0);
+    assert.deepEqual(audioRequests, [], 'Office audio files were requested while the sound was off.');
     const asset = page.waitForResponse(response => response.url().endsWith('/audio/cat-meow.mp3'));
+    const recording = page.waitForResponse(response => response.url().endsWith('/audio/office/typing.mp3'));
     await toggle.click();
     const sample = await asset;
     assert.ok(sample.ok());
     assert.match(sample.headers()['content-type'], /^audio\/mpeg/);
+    assert.match((await recording).headers()['content-type'], /^audio\/mpeg/);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
-    await waitForValue(() => emitted(7.9, 8.1, true), 'The office atmosphere did not start.');
+    const debug = () => page.evaluate(async () => (await import('/js/office-audio.js')).officeAudioDebug());
+    await waitForValue(async () => { const state = await debug(); return state.loaded === state.total; }, 'The office recordings did not load.');
+    await waitForValue(() => emitted('room', true), 'The office atmosphere did not start.');
     await management.getByRole('button', { name: 'Camera angle' }).click();
-    await waitForValue(() => emitted(0.05, 0.065), 'The control click did not play.');
+    await waitForValue(() => emitted('click'), 'The control click did not play.');
 
-    await page.evaluate(async () => {
-      const { updateOfficeAudio } = await import('/js/office-audio.js');
+    const nightMix = await page.evaluate(async () => {
+      const { updateOfficeAudio, officeAudioDebug } = await import('/js/office-audio.js');
       const { catHit, meow } = await import('/js/cat.js');
       const position = catHit.parent.position;
       const camera = { position: { x: position.x, y: position.y + 2, z: position.z } };
       const worker = { group: { visible: true, position }, hired: true, sit: 1, path: [], anim: 'type', status: 'work' };
       updateOfficeAudio(1, { camera, agents: [worker], view: 'office', night: false });
       meow();
+      // a worker who sits down starts typing a moment later, not on the same frame
+      for (let i = 0; i < 25 && !officeAudioDebug().started.keyboard; i++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        updateOfficeAudio(0.1, { camera, agents: [worker], view: 'office', night: false });
+      }
       worker.status = 'sleeping';
       updateOfficeAudio(1, { camera, agents: [worker], view: 'rest', night: true });
+      return officeAudioDebug().mix;
     });
-    await waitForValue(() => emitted(0.085, 0.105), 'The nearby agent keyboard did not play.');
-    const audioState = await page.evaluate(async () => (await import('/js/office-audio.js')).officeAudioDebug());
+    await waitForValue(() => emitted('keyboard'), 'The nearby agent keyboard did not play.');
+    assert.equal(nightMix, 'rest-night');
+    const audioState = await debug();
     assert.ok(audioState.peak <= audioState.maxVoices, `Too many office sounds at once: ${audioState.peak}`);
-    await waitForValue(() => emitted(1.05, 1.35), 'The office cat did not play its sound.');
-    await waitForValue(() => emitted(2.8, 2.9), 'The upstairs sleeping breath did not play.');
+    await waitForValue(() => emitted('meow'), 'The office cat did not play its sound.');
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 
