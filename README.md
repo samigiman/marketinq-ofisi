@@ -130,7 +130,7 @@ Bir dəfə bu əmri işlədin:
 npm run install-app
 ```
 
-Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovluğunda (Launchpad və Spotlight-da da görünür), **Windows**-da Başlat menyusunda və masaüstündə, **Linux**-da proqramlar menyusunda «Şirkətinizin adı ofisi» ikonu yaranır. İkona iki dəfə basanda ofis arxa planda başlayır və brauzerdə açılır; artıq işləyirsə sadəcə açılır.
+Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovluğunda (Launchpad və Spotlight-da da görünür), **Windows**-da Başlat menyusunda və masaüstündə, **Linux**-da proqramlar menyusunda «Şirkətinizin adı ofisi» ikonu yaranır. İkona iki dəfə basanda ofis arxa planda başlayır və ünvan sətri olmayan ayrıca proqram pəncərəsində açılır (Chrome, Edge və ya Brave varsa; yoxdursa adi brauzerdə); artıq işləyirsə sadəcə açılır.
 
 - **Kompüter açılanda özü başlasın:** `npm run install-app -- --login`.
 - **Söndürmək:** Ofis panelinin sonunda «Ofisi söndür» və ya `npm run stop`.
@@ -322,6 +322,16 @@ Canlı rejimdə avtonom növbə ilkin olaraq bağlıdır. Avtonom işlər yalnı
   2. **ChatGPT abunəliyi**: Codex CLI-nin daxili şəkil aləti, açar lazım deyil.
 
 Fayllar `outputs/sekiller/` qovluğundadır. **İşlər → Şəkillər**-də baxmaq, yükləmək və **Drive-a göndərmək** olur: şəkil «Şirkət ofisi / Şöbənin adı» qovluğuna yeni fayl kimi düşür (Claude abunəliyi ilə). Gündəlik foto limiti `IMAGE_DAILY`-dir (ilkin 20).
+
+### Telefonda proqram kimi: sabit ünvan (Tailscale)
+
+Ofisi telefona proqram kimi qoymaq üçün ünvan dəyişməməlidir. Müvəqqəti link (`trycloudflare.com`) ofis hər yenidən başlayanda dəyişir və telefondakı proqram işləməyi dayandırır. Ona görə tövsiyə olunan yol Tailscale-dir (pulsuz, domen lazım deyil):
+
+1. Bu kompüterə və telefona Tailscale qurun ([tailscale.com/download](https://tailscale.com/download)), hər ikisində **eyni hesabla** daxil olun.
+2. Ofis panelinin sonunda **Telefondan giriş**: əvvəl giriş şifrəsi yaradın, sonra **Sabit ünvanı aç**. İlk dəfə Tailscale HTTPS-i təsdiqləməyi istəyə bilər: pəncərədəki keçidi açıb bir dəfə təsdiqləyin.
+3. Telefonda göstərilən `https://<kompüter>.<şəbəkə>.ts.net` ünvanını açın, daxil olun və brauzerin menyusundan **Əsas ekrana əlavə et** seçin.
+
+Ünvan yalnız sizin Tailscale hesabınızdakı cihazlarda açılır və heç vaxt dəyişmir. Ofis proqram kimi quraşdırılır: öz ikonu, ayrıca pəncərə, server əlçatan olmayanda «Ofis əlçatan deyil» səhifəsi.
 
 ### Telefondan giriş (ofisin özündən)
 

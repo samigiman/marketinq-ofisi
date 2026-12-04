@@ -116,6 +116,41 @@ const links = () => {
   const u = view.tunnel?.url; if (!u) return [];
   return [view.office && ['office', 'Ofis', u], view.social && ['social', 'Ulduzgram', u.replace(/\/+$/, '') + '/sosial.html']].filter(Boolean);
 };
+// Sabit ünvan (Tailscale): telefona qoyulan proqram həmişə eyni ünvanı açır. Quraşdırma və hesaba giriş Rəhbərin özündədir.
+function tsHtml() {
+  const t = view.tailscale || {}, has = view.social || view.office || view.accounts?.length, dis = busy ? ' disabled' : '';
+  const err = errs.ts || '';
+  let body;
+  if (!t.installed) body = `<ol class="tel-steps small">
+      <li>Bu kompüterə və telefona Tailscale proqramını qurun: <a href="${esc(t.download || 'https://tailscale.com/download')}" target="_blank" rel="noopener">tailscale.com/download</a>.</li>
+      <li>Hər ikisində <b>eyni hesabla</b> daxil olun.</li>
+      <li>Buraya qayıdıb «Yoxla» basın.</li></ol>
+    <p class="tel-a"><button class="btn sm" type="button" id="tsCheck"${dis}>${busy === 'ts-check' ? 'Yoxlanır…' : 'Yoxla'}</button></p>`;
+  else if (!t.loggedIn) body = `<p class="small">Tailscale quraşdırılıb, amma hesaba daxil olunmayıb. Tailscale proqramını açıb daxil olun, sonra «Yoxla» basın.</p>
+    <p class="tel-a"><button class="btn sm" type="button" id="tsCheck"${dis}>${busy === 'ts-check' ? 'Yoxlanır…' : 'Yoxla'}</button></p>`;
+  else if (t.serving && t.url) body = `<ul class="tel-links">${[view.office || view.accounts?.length ? ['tsoffice', 'Ofis', t.url] : null, view.social ? ['tssocial', 'Ulduzgram', t.url.replace(/\/+$/, '') + '/sosial.html'] : null].filter(Boolean)
+      .map(([key, name, url]) => `<li><span class="small muted">${name}</span><span class="tel-url"><a class="mono" id="telUrl-${key}" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>${copyBtn('url-' + key, name + ' ünvanı: kopyala')}</span></li>`).join('')}</ul>
+    <p class="small">Telefonda bu ünvanı açın, sonra brauzerin menyusundan <b>«Əsas ekrana əlavə et»</b> seçin. Ünvan dəyişmir: proqram hər dəfə işləyəcək.</p>
+    <p class="tel-a"><button class="btn sm" type="button" id="tsStop"${dis}>${busy === 'ts-stop' ? 'Bağlanır…' : 'Bağla'}</button></p>`;
+  else body = `<p class="tel-a"><button class="btn sm primary" type="button" id="tsStart"${has && !busy ? '' : ' disabled'}${has ? '' : ' aria-describedby="tsNeed"'}>${busy === 'ts-start' ? 'Açılır…' : 'Sabit ünvanı aç'}</button>${has ? '' : '<span class="small muted" id="tsNeed">Əvvəl şifrə yaradın</span>'}</p>
+    ${t.enableUrl ? `<p class="small">Tailscale şəbəkənizdə HTTPS-i bir dəfə təsdiqləyin: <a href="${esc(t.enableUrl)}" target="_blank" rel="noopener">təsdiq səhifəsi</a>. Sonra yenidən basın.</p>` : ''}`;
+  return `<section class="tel-row" aria-labelledby="telH-ts">
+    <div class="tel-h"><h4 id="telH-ts">Sabit ünvan (Tailscale)</h4>${stChip(!!t.serving)}</div>
+    <p class="small muted">Tövsiyə olunur. Ofis yalnız sizin Tailscale hesabınızdakı cihazlarda açılır, ünvan heç vaxt dəyişmir.</p>
+    ${body}
+    ${err ? `<p class="mk-err" role="alert">${esc(err)}</p>` : ''}
+  </section>`;
+}
+async function tsAction(action) {
+  if (busy) return;
+  busy = action === 'tailscale-start' ? 'ts-start' : action === 'tailscale-stop' ? 'ts-stop' : 'ts-check'; delete errs.ts; paintDlg();
+  const r = await call(action);
+  busy = '';
+  if (!r.ok) errs.ts = r.error;
+  if (!dlg.open) return;
+  paintDlg(view.tailscale?.serving ? 'tsStop' : view.tailscale?.loggedIn ? 'tsStart' : 'tsCheck');
+  say(!r.ok ? r.error : action === 'tailscale-start' ? 'Sabit ünvan açıldı.' : action === 'tailscale-stop' ? 'Sabit ünvan bağlandı.' : 'Yoxlandı.');
+}
 function linkHtml() {
   const t = view.tunnel || {}, has = view.social || view.office, starting = busy === 'link-start', dis = busy ? ' disabled' : '';
   const err = errs.link || t.error || '';
@@ -125,18 +160,18 @@ function linkHtml() {
     : `<p class="tel-a"><button class="btn sm primary" type="button" id="telStart"${has && !busy ? '' : ' disabled'}${has ? '' : ' aria-describedby="telNeed"'}>${starting ? 'Link açılır…' : 'Linki aç'}</button>${has ? '' : '<span class="small muted" id="telNeed">Əvvəl şifrə yaradın</span>'}</p>
       ${starting ? '<p class="small muted">Bu, 40 saniyəyə qədər çəkə bilər.</p>' : ''}`;
   return `<section class="tel-row" aria-labelledby="telH-link">
-    <div class="tel-h"><h4 id="telH-link">Link</h4>${stChip(t.running && !!t.url)}</div>
+    <div class="tel-h"><h4 id="telH-link">Müvəqqəti link</h4>${stChip(t.running && !!t.url)}</div>
     ${body}
     ${err ? `<p class="mk-err" role="alert">${esc(err)}</p>` : ''}
-    <p class="small muted">Link yalnız bu kompüter və ofis açıq olanda işləyir; ofis yenidən başlayanda yeni link yaranır.</p>
+    <p class="small muted">Tailscale olmayanda tez yoxlamaq üçündür. Ofis yenidən başlayanda yeni link yaranır, ona görə telefona proqram kimi qoymaq üçün sabit ünvandan istifadə edin.</p>
   </section>`;
 }
 
 function paintDlg(focusId = '') {
   const bd = $('telB'); if (!bd || !view) return;
   const had = focusId || (bd.contains(document.activeElement) ? document.activeElement.id || document.activeElement.dataset.copy : '');
-  bd.innerHTML = `<p class="tel-lead">Əvvəl şifrə yaradın, sonra linki açıb telefona göndərin.</p>
-    ${accountsHtml()}${rowHtml('social')}${rowHtml('office')}${secretHtml('social')}${secretHtml('office')}${linkHtml()}${auditHtml()}
+  bd.innerHTML = `<p class="tel-lead">Əvvəl giriş şifrəsi yaradın, sonra sabit ünvanı açıb telefonda proqram kimi qoyun.</p>
+    ${accountsHtml()}${rowHtml('social')}${rowHtml('office')}${secretHtml('social')}${secretHtml('office')}${tsHtml()}${linkHtml()}${auditHtml()}
     <p class="sr" id="telS" role="status" tabindex="-1"></p>`;
   if (had) { const el = $(had) || bd.querySelector(`[data-copy="${CSS.escape(had)}"]`); (el && !el.disabled ? el : $('telS')).focus({ preventScroll: true }); }
 }
@@ -236,6 +271,9 @@ dlg.addEventListener('click', e => {
   if (b.id === 'telAuditLoad') return void loadAudit();
   const m = /^tel(Pw|Off)-(social|office)$/.exec(b.id);
   if (m) return void (m[1] === 'Pw' ? makePassword(m[2]) : switchOff(m[2]));
+  if (b.id === 'tsCheck') return void tsAction('tailscale-status');
+  if (b.id === 'tsStart') return void tsAction('tailscale-start');
+  if (b.id === 'tsStop') return void tsAction('tailscale-stop');
   if (b.id === 'telStart') tunnel(true);
   if (b.id === 'telStop') tunnel(false);
 });

@@ -118,7 +118,9 @@ test('ofisdən yaradılan şifrələr: bir dəfə göstərilir, diskdə yalnız 
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-tel-')); const s = await startServer(dir);
   const local = (u, data) => fetch(s.base + u, data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }).then(async r => ({ status: r.status, body: await r.json() }));
   try {
-    assert.deepEqual((await local('/api/setup/remote')).body, { social: false, office: false, legacyOffice: false, accounts: [], env: { social: false, office: false }, tunnel: { running: false, url: null, error: null } });
+    { const { tailscale: ts, ...rest } = (await local('/api/setup/remote')).body;
+      assert.deepEqual(rest, { social: false, office: false, legacyOffice: false, accounts: [], env: { social: false, office: false }, tunnel: { running: false, url: null, error: null } });
+      assert.equal(typeof ts.installed, 'boolean'); }
     assert.equal((await far(s.base, 'GET', '/sosial.html')).status, 403, 'şifrəsiz bağlıdır');
     assert.equal((await local('/api/setup/remote', { action: 'tunnel-start' })).status, 409, 'şifrəsiz link açılmır');
     // Ulduzgram şifrəsi

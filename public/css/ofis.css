@@ -675,3 +675,6 @@ dialog#ivDlg>form.composer{flex-direction:row;flex:none}
 .skl-form .btn{flex:none}
 .skl-now{display:flex;align-items:center;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-2);overflow-wrap:anywhere}
 .skl-now .sdot{background:var(--acc)}
+
+/* Telefondan giriş: Tailscale addımları */
+.tel-steps{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
