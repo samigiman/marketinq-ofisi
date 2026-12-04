@@ -42,30 +42,45 @@ const gripHtml = open => `<button type="button" class="grip" aria-expanded="${op
 // simulyasiya / demo işarəsi: yalnız model və ya server cavabı olmayan, özümüzün yaratdığı məlumat üçün
 const simTag = () => live.mode === 'live' ? '' : `<span class="chip sim" title="${live.mode === 'mock' ? 'Demo: model çağırılmır, cavablar nümunədir' : 'Server qoşulu deyil: yalnız animasiya'}">${live.mode === 'mock' ? 'demo' : 'simulyasiya'}</span>`;
 
-/* ---------------- yuxarı: üzən şüşə zolaqlar və aşağıda dok ---------------- */
-$('hud-l').innerHTML = `<div class="brand"><b>${esc(WORLD.company)}</b><span>${esc(WORLD.floor)}</span></div>
-  <span id="clock">09:00</span><span id="liveBadge" class="mode off"><i></i>Simulyasiya</span>`;
+/* ---------------- naviqasiya və görünüş alətləri ---------------- */
+$('hud-l').innerHTML = `<div class="brand" title="${esc(WORLD.company)}">
+  <span class="brand-mark">${icon('building', 21)}</span><b>${esc(WORLD.company)}</b></div>
+  <span id="liveBadge" class="mode off"><i></i>Simulyasiya</span>`;
 $('hud-r').innerHTML = `
-  <button class="iconbtn desk-only" id="btnCam" title="Kamera bucağı" aria-label="Kamera bucağı">${icon('video')}</button>
-  <button class="iconbtn on desk-only" id="btnNames" title="Adları göstər" aria-label="Adları göstər" aria-pressed="true">${icon('tag')}</button>
-  <button class="iconbtn" id="btnCenter" title="Komanda Mərkəzi: indi nə gedir, xərc, xətalar, hadisələr" aria-label="Komanda Mərkəzi">${icon('gauge')}</button>
-  <button class="iconbtn" id="btnBook" title="Ofisin kitabı (?)" aria-label="Ofisin kitabı">${icon('book')}</button>`;
+  <button class="btn primary" id="btnCamp" type="button" aria-haspopup="dialog" aria-label="Yeni iş">${icon('plus')}<span>Yeni iş</span></button>
+  <details id="appMenu">
+    <summary class="iconbtn" id="moreToggle" aria-label="Daha çox" title="Daha çox">${icon('menu')}</summary>
+    <div class="menu-sheet">
+      <button id="btnSocial" type="button">${icon('phone')}Ulduzgram ${icon('external', 14)}</button>
+      <a id="btnSetup" href="/setup.html">${icon('monitor')}Ayarlar</a>
+      <button id="btnBook" type="button" aria-haspopup="dialog">${icon('book')}Bələdçi</button>
+    </div>
+  </details>`;
 $('dock').innerHTML = `
-  <button id="dTeam" type="button" aria-pressed="false" title="Komanda">${icon('users')}<span class="dl">Komanda</span></button>
-  <button id="dLog" type="button" aria-pressed="false" title="Jurnal və iş izi">${icon('terminal')}<span class="dl">Jurnal</span></button>
-  <span class="sep" aria-hidden="true"></span>
-  <button id="btnCamp" type="button" title="Böyük iş başlat">${icon('rocket')}<span class="dl">Kampaniya</span></button>
-  <button id="btnMeet" type="button" title="Görüş çağır">${icon('calendar')}<span class="dl">Görüş</span></button>
-  <button id="btnOut" type="button" title="Nəticələr">${icon('folder')}<span class="dl">İşlər</span></button>
-  <button id="btnSocial" type="button" title="Ulduzgram (yeni pəncərə)">${icon('phone')}<span class="dl">Sosial</span></button>`;
+  <button id="btnHome" class="on" type="button" aria-pressed="true">${icon('building')}<span>Ofis</span></button>
+  <button id="dTeam" type="button" aria-controls="left" aria-expanded="false">${icon('users')}<span>Komanda</span></button>
+  <button id="btnCenter" type="button" aria-haspopup="dialog" aria-label="Komanda Mərkəzi">${icon('gauge')}<span>Mərkəz</span></button>
+  <button id="btnOut" type="button" aria-haspopup="dialog">${icon('folder')}<span>Nəticələr</span></button>
+  <button id="dLog" type="button" aria-controls="right" aria-expanded="false">${icon('file')}<span>Jurnal</span></button>`;
+$('sceneTools').innerHTML = `
+  <button id="btnCam" type="button" title="Kamera bucağı" aria-label="Kamera bucağı">${icon('video')}<span>Kamera</span></button>
+  <button id="btnNames" class="on" type="button" aria-pressed="true" aria-label="Adları göstər" title="Adları göstər">${icon('tag')}</button>
+  <button id="btnMeet" type="button" aria-label="Görüş çağır" title="Görüş çağır">${icon('users')}</button>`;
 
 /* ---------------- sol: komanda (üzən panel) ---------------- */
 const rowEls = {};
 $('left').innerHTML = `${gripHtml(true)}
   <div class="side-h"><h2>Komanda</h2><span class="small muted" id="teamCount"></span><button class="iconbtn" id="lX" aria-label="Bağla">${icon('x')}</button></div>
   <div id="team"><div id="teamList"></div><section id="mktSec" class="mk" aria-labelledby="mkH" hidden></section></div>`;
-const setLeft = open => { $('left').classList.toggle('open', open); if (open) setPeek($('left'), false); $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); if (open && mobile()) setRight(false); marketWatch(); };
-const setRight = open => { $('right').classList.toggle('open', open); if (open) setPeek($('right'), false); $('dLog').classList.toggle('on', open && !selected); $('dLog').setAttribute('aria-pressed', open && !selected); if (open && mobile()) setLeft(false); };
+function updateNav() {
+  const leftOpen = $('left').classList.contains('open'), rightOpen = $('right').classList.contains('open');
+  const inOffice = !leftOpen && !rightOpen;
+  $('btnHome').classList.toggle('on', inOffice); $('btnHome').setAttribute('aria-pressed', inOffice);
+  $('dTeam').classList.toggle('on', leftOpen); $('dTeam').setAttribute('aria-expanded', leftOpen);
+  $('dLog').classList.toggle('on', rightOpen && !selected); $('dLog').setAttribute('aria-expanded', rightOpen && !selected);
+}
+const setLeft = open => { $('left').classList.toggle('open', open); if (open) setPeek($('left'), false); if (open && mobile()) setRight(false); updateNav(); marketWatch(); };
+const setRight = open => { $('right').classList.toggle('open', open); if (open) setPeek($('right'), false); if (open && mobile()) setLeft(false); updateNav(); };
 // Telefonda panel alt vərəqdir: tutacaq düyməsi (klik, Enter, yuxarı/aşağı sürüşdürmə) onu "peek" vəziyyətinə salır, səhnə görünür.
 function setPeek(p, peek) { p.classList.toggle('peek', peek); const g = p.querySelector('.grip'); if (g) { g.setAttribute('aria-expanded', !peek); g.setAttribute('aria-label', peek ? 'Paneli böyüt' : 'Paneli kiçilt'); } }
 for (const p of [$('left'), $('right')]) {
@@ -74,9 +89,16 @@ for (const p of [$('left'), $('right')]) {
   p.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (Math.abs(dy) > 24) { swiped = true; setPeek(p, dy > 0); } });
   p.addEventListener('click', e => { if (!e.target.closest('.grip')) return; if (swiped) { swiped = false; return; } setPeek(p, !p.classList.contains('peek')); });
 }
-$('lX').onclick = () => setLeft(false);
+$('lX').onclick = () => { setLeft(false); $('dTeam').focus(); };
 $('dTeam').onclick = () => setLeft(!$('left').classList.contains('open'));
 $('dLog').onclick = () => { if (selected) { select(null); setRight(true); } else setRight(!$('right').classList.contains('open')); };
+$('btnHome').onclick = () => {
+  if (selected) select(null);
+  setLeft(false); setRight(false);
+  const view = stageView();
+  viewIdx = 0;
+  tweenCam(new THREE.Vector3(...view.p), new THREE.Vector3(...view.t));
+};
 // Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə), sonda İş birjası (Birjadan).
 // staffSeq: əl ilə verilən vəziyyətdən (məs. çıxarmanın cavabı) əvvəl başlamış /api/staff sorğusu onu köhnə ilə əvəz etməsin.
 let staffInfo = null, staffSeq = 0, staffSet = 0;
@@ -90,7 +112,8 @@ export async function renderTeam(st) {
   const market = staffInfo?.market || {};
   const gone = Object.keys(market).filter(id => market[id].claimed && !byId(id)?.hired).map(byId).filter(Boolean);
   for (const k of Object.keys(rowEls)) delete rowEls[k];
-  const box = $('teamList'); box.innerHTML = '';
+  const box = $('teamList'), candidatesOpen = box.querySelector('.candidates')?.open;
+  box.replaceChildren();
   for (const [k, dp] of Object.entries(DEPTS)) {
     const list = hired.filter(a => a.def.dept === k); if (!list.length) continue;
     const h = document.createElement('div'); h.className = 'dept'; h.textContent = dp.name; box.appendChild(h);
@@ -104,7 +127,11 @@ export async function renderTeam(st) {
     }
   }
   if (cands.length) {
-    const h = document.createElement('div'); h.className = 'dept'; h.textContent = 'İşə götürmək olar'; box.appendChild(h);
+    const candidates = document.createElement('details');
+    candidates.className = 'candidates';
+    candidates.open = Boolean(candidatesOpen);
+    candidates.innerHTML = `<summary>Namizədlər <span class="small muted">${cands.length}</span>${icon('chevron', 16)}</summary>`;
+    box.appendChild(candidates);
     for (const a of cands) {
       const p = PERSONAS[a.id] || {};
       const r = document.createElement('div'); r.className = 'cand';
@@ -115,7 +142,7 @@ export async function renderTeam(st) {
         <span class="cand-a"><button class="btn sm" type="button" data-hire aria-label="${past ? 'Geri götür' : 'İşə götür'}: ${esc(a.def.name)}">${past ? 'Geri götür' : 'İşə götür'}</button><button class="btn sm" type="button" data-iv="${esc(a.id)}" aria-label="Müsahibə: ${esc(a.def.name)}">Müsahibə</button></span></span>`;
       r.querySelector('[data-hire]').onclick = () => hire(a);
       r.querySelector('[data-iv]').onclick = e => openInterview({ a, past }, e.currentTarget);
-      box.appendChild(r);
+      candidates.appendChild(r);
     }
   }
   if (gone.length) {
@@ -453,7 +480,7 @@ export const followState = () => follow;
 export const stopFollow = () => { follow = false; };
 
 function renderOffice() {
-  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>Ofis</h2><button class="btn sm" id="rCenter" type="button" title="Komanda Mərkəzi">${icon('gauge', 16)}Mərkəz</button><a class="btn sm" id="rSetup" href="/setup.html" title="Abunəliklər, ofisin və işçilərin adları">Ayarlar</a><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="resSec" aria-labelledby="resH" hidden></section><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
+  right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}<div class="side-h"><h2>İş jurnalı</h2><button class="iconbtn" id="rX" aria-label="Bağla">${icon('x')}</button></div><div class="scroll"><section class="sec" id="resSec" aria-labelledby="resH" hidden></section><section class="sec" id="ideaSec" aria-labelledby="ideaH"></section><section class="sec" id="campSec"></section>
     <section class="sec" id="teamSec"></section>
     <section class="sec"><h3 class="lab">İş izi</h3><p class="hint" style="margin:0 0 var(--s2)">Son bitən işlər və sizin qiymətiniz. İşi açın, orada qəbul edin və ya yenidən etdirin.</p><div class="trail" id="trail"><div class="empty">Yüklənir…</div></div></section>
     <section class="sec"><div class="feed-h"><h3 class="lab">Ofis jurnalı</h3><button class="btn sm" id="rTalk" type="button" title="İki boş işçi qısa söhbət edir">Kimsə söhbət etsin</button></div><div class="feed" id="feed">${feed.join('') || '<div class="empty">Hələ heç nə olmayıb.</div>'}</div></section>
@@ -461,8 +488,7 @@ function renderOffice() {
     <section class="sec"><h3 class="lab">Təcrübə kitabı</h3><p class="hint" style="margin:0 0 8px">Bitən hər iş buraya yazılır. Hər kəs işə başlayanda öz sahəsinə aid olanı oxuyur.</p><div class="feed" id="bookList"><div class="empty">Yüklənir…</div></div></section><div class="foot-line">${versionLine()}${phoneLine()}</div></div>`;
   resSig = ''; renderResign();
   loadBook(); loadShared(); renderTeams(); loadTrail(); renderIdeas();
-  $('rX').onclick = () => setRight(false);
-  $('rCenter').onclick = e => openCenter(e.currentTarget);
+  $('rX').onclick = () => { setRight(false); $('dLog').focus(); };
   $('rTalk').onclick = e => startTalk(e.currentTarget);
   renderCampaign();
 }
@@ -479,7 +505,7 @@ export function renderCampaign() {
     chip.onclick = () => { select(null); setRight(true); };
   }
   const sec = $('campSec'); if (!sec) return;
-  if (!c) { sec.innerHTML = `<h3 class="lab">Kampaniya</h3><div class="empty">Gedən kampaniya yoxdur. Aşağıdakı <b>Kampaniya</b> düyməsi ilə başladın.</div>`; return; }
+  if (!c) { sec.innerHTML = '<h3 class="lab">Kampaniya</h3><div class="empty">Gedən kampaniya yoxdur.</div>'; return; }
   sec.innerHTML = `<h3 class="lab">Kampaniya: «${esc(c.name)}» ${simTag()}</h3>
     ${c.error ? `<p class="small" style="color:var(--err)">${esc(c.error)} ${c.id ? resumeLink(c.id, c.name) : ''}</p>` : ''}
     ${c.partial ? `<p class="small" style="color:var(--wait)">${states.filter(s => s?.skipped).length} mərhələ buraxılıb.</p>` : ''}
@@ -503,14 +529,14 @@ const activityOf = a => `${STATUS[a.status][0]}: ${a.task || a.bubbleText || 'ma
 export function select(a, focus = false) {
   if (selected) { selected.el.classList.remove('sel'); rowEls[selected.id]?.r.classList.remove('sel'); selected.faceBoss = false; }
   selected = a; setSelectedAgent(a);
-  if (!a) { selRing.visible = false; follow = false; renderOffice(); $('dLog').classList.toggle('on', right.classList.contains('open')); return; }
+  if (!a) { selRing.visible = false; follow = false; renderOffice(); updateNav(); return; }
   a.el.classList.add('sel'); rowEls[a.id]?.r.classList.add('sel');
   rowEls[a.id]?.r.scrollIntoView({ block: 'nearest' });
   selRing.visible = true;
   a.faceBoss = true; a.waveT = 1.2;
   announce(`${a.def.name}, ${a.def.role} seçildi`);
   renderPerson(a);
-  setRight(true); $('dLog').classList.remove('on');
+  setRight(true);
   if (focus) { follow = true; focusOn(a, 12); }
 }
 hooks.select = select;
@@ -958,18 +984,18 @@ export const selRingFollow = () => { if (selected) selRing.position.set(selected
 
 /* ---------------- dialoqlar ---------------- */
 document.body.insertAdjacentHTML('beforeend', `
-  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">Böyük iş</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">Yeni iş</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
     <form class="bd" id="campForm">
       <div class="switch" role="radiogroup" aria-label="İşin növü"><label><input type="radio" name="cmode" value="team" checked> Komanda işi</label><label><input type="radio" name="cmode" value="camp"> Kampaniya</label></div>
       <div id="teamEntry"><label class="sr" for="campName">İşin mətni</label><input type="text" id="campName" placeholder="məs: Yay endirimi üçün Instagram postu və slogan" autocomplete="off" maxlength="300" autofocus>
         <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div></div>
       <fieldset id="campBrief" class="camp-brief" hidden disabled>
-        <label>Kampaniyanın adı <input name="name" required maxlength="120"></label>
+        <label class="wide">Kampaniyanın adı <input name="name" required maxlength="120"></label>
         <label>Məqsəd <textarea name="objective" required maxlength="600" rows="2"></textarea></label>
         <label>Auditoriya <textarea name="audience" required maxlength="600" rows="2"></textarea></label>
         <label>Kanallar <input name="channels" required maxlength="240"></label>
         <label>Son tarix <input name="deadline" type="date" required></label>
-        <label>Materiallar <textarea name="materials" maxlength="1600" rows="2" placeholder="İstinad linkləri və ya qısa qeydlər"></textarea></label>
+        <label class="wide">Materiallar <textarea name="materials" maxlength="1600" rows="2" placeholder="İstinad linkləri və ya qısa qeydlər"></textarea></label>
       </fieldset>
       <section id="campReview" aria-labelledby="campReviewH" hidden></section>
       <p id="campError" class="cc-errtx small" role="status" hidden></p>
@@ -977,12 +1003,19 @@ document.body.insertAdjacentHTML('beforeend', `
   <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Nəticələr</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="Nəticələr"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">Sənədlər</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">Şəkillər</button></div>
     <div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1"></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
   <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">Komanda Mərkəzi</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="Yenilə" title="Yenilə">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
-    <div class="bd cc">
+    <div class="tabs cc-tabs" role="tablist" aria-label="Mərkəzin bölmələri">
+      <button type="button" role="tab" class="on" id="ccOverviewTab" aria-selected="true" aria-controls="ccOverview">İcmal</button>
+      <button type="button" role="tab" id="ccKpiTab" aria-selected="false" aria-controls="ccKpiPanel" tabindex="-1">KPI hesabatı</button>
+      <button type="button" role="tab" id="ccEventsTab" aria-selected="false" aria-controls="ccEvents" tabindex="-1">Hadisələr</button>
+    </div>
+    <div class="bd cc" id="ccOverview" role="tabpanel" aria-labelledby="ccOverviewTab" tabindex="0">
       <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">Hazırda</h3><div id="ccNow"><div class="empty">Yüklənir…</div></div></section>
       <section aria-labelledby="ccCostH"><h3 class="lab" id="ccCostH">Xərc</h3><div id="ccCost"><div class="empty">Yüklənir…</div></div></section>
-      ${kpiPanel}
       <section class="wide" aria-labelledby="ccErrH"><h3 class="lab" id="ccErrH">Problemlər</h3><div id="ccErr"><div class="empty">Yüklənir…</div></div></section>
-      <section class="wide" aria-labelledby="ccLogH"><h3 class="lab" id="ccLogH">Zaman xətti</h3>
+    </div>
+    <div class="bd cc" id="ccKpiPanel" role="tabpanel" aria-labelledby="ccKpiTab" tabindex="0" hidden>${kpiPanel}</div>
+    <div class="bd cc" id="ccEvents" role="tabpanel" aria-labelledby="ccEventsTab" tabindex="0" hidden>
+      <section class="wide" aria-label="Zaman xətti">
         <div class="cc-chips" role="group" aria-label="Hadisə növü">${CC_TYPES.map(([k, t]) => `<button type="button" data-cct="${k}" aria-pressed="${k === ''}">${t}</button>`).join('')}</div>
         <div id="ccLog"><div class="empty">Yüklənir…</div></div></section>
     </div></dialog>
@@ -1099,7 +1132,9 @@ $('campForm').onsubmit = async e => {
       $('campForm').reset();
       showCampaignDraft(null, false);
     }
-    i.value = ''; closeDlg(); select(null); setRight(true);
+    i.value = ''; closeDlg(); select(null);
+    if (mode === 'camp') setLeft(false);
+    setRight(mode === 'team');
   } catch (err) {
     if (mode === 'camp' && err.status === 409) {
       const draft = (await live.campaigns().catch(() => [])).find(c => c.status === 'draft');
@@ -1144,6 +1179,27 @@ const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Si
 const nameOf = id => byId(id)?.def.name || (id ? String(id) : '');
 let ccType = '', ccSeq = 0, ccSoonT = null, ccPoll = null, ccTick = null, ccPrev = null;
 const ccOpen = () => $('ccDlg').open;
+const centerTabs = [...$('ccDlg').querySelectorAll('[role=tab]')];
+function selectCenterTab(tab) {
+  for (const button of centerTabs) {
+    const active = button === tab;
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-selected', active);
+    button.tabIndex = active ? 0 : -1;
+    $(button.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+for (const tab of centerTabs) tab.addEventListener('click', () => selectCenterTab(tab));
+$('ccDlg').querySelector('[role=tablist]').addEventListener('keydown', e => {
+  const i = centerTabs.indexOf(e.target);
+  if (i < 0) return;
+  const n = centerTabs.length;
+  const next = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (next == null) return;
+  e.preventDefault();
+  selectCenterTab(centerTabs[next]);
+  centerTabs[next].focus();
+});
 const dayMs = d => { const [y, m, dd] = String(d).split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 
 function evPhrase(e) {
@@ -1242,8 +1298,13 @@ $('ccDlg').querySelectorAll('[data-cct]').forEach(b => (b.onclick = () => {
 }));
 $('btnCenter').onclick = e => openCenter(e.currentTarget);
 for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
-$('btnBook').onclick = e => openBook('xos', e.currentTarget);
-$('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
+$('btnBook').onclick = () => { $('appMenu').open = false; openBook('xos', $('moreToggle')); };
+$('btnSocial').onclick = () => {
+  $('appMenu').open = false;
+  $('moreToggle').focus();
+  window.open('/sosial.html', '_blank', 'noopener');
+};
+document.addEventListener('pointerdown', e => { if (e.target instanceof Element && !e.target.closest('#appMenu')) $('appMenu').open = false; });
 $('btnNames').onclick = e => { const off = document.body.classList.toggle('hide-names'); e.currentTarget.classList.toggle('on', !off); e.currentTarget.setAttribute('aria-pressed', !off); };
 $('btnCam').onclick = () => { viewIdx = (viewIdx + 1) % VIEWS.length; const v = VIEWS[viewIdx] || stageView(); follow = false; tweenCam(new THREE.Vector3(...v.p), new THREE.Vector3(...v.t)); };
 // Klaviatura: J/K və [ ] işçini dəyişir (3D səhnənin köməkçisi window.selectNextPerson varsa), Esc bağlayır, ? kitabı açır.
@@ -1252,12 +1313,13 @@ addEventListener('keydown', e => {
   const el = document.activeElement, typing = !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   if (e.key === 'Escape') {
     if (document.querySelector('dialog[open]')) return; // yerli dialoq özü bağlanır
+    if ($('appMenu').open) { $('appMenu').open = false; $('moreToggle').focus(); return; }
     if (typing) { el.blur(); return; }
     if (selected) { select(null); setRight(false); } else { setLeft(false); setRight(false); }
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey || typing || document.querySelector('dialog[open]')) return;
-  const onPage = el === document.body || el?.id === 'stage';
+  const onPage = el === document.body || el?.matches('#stage, #stage canvas');
   if (e.key === 'Enter' && onPage && nearAgent && !selected) { e.preventDefault(); select(nearAgent, true); }
   else if (e.key === 'j' || e.key === 'J' || e.key === ']') { if (selectStep(1)) e.preventDefault(); }
   else if (e.key === 'k' || e.key === 'K' || e.key === '[') { if (selectStep(-1)) e.preventDefault(); }
@@ -1281,7 +1343,7 @@ export function stepCamera(rdt) {
 }
 
 // Ofisdə boş yerə klik: seçimi götür və personaj panelini bağla.
-export function deselect() { if (!selected) return; select(null); $('right').classList.remove('open'); $('dLog').classList.remove('on'); }
+export function deselect() { if (selected) { select(null); setRight(false); } }
 
 renderTeam();
 

@@ -44,16 +44,19 @@ export function drawDash() {
 }
 
 export const kpiPanel = `<section class="wide" aria-labelledby="kpiH">
-  <h3 class="lab" id="kpiH">KPI hesabatı</h3>
+  <h3 class="sr" id="kpiH">KPI hesabatı</h3>
   <div id="kpiReadout"><p class="empty">Yüklənir…</p></div>
   <form id="kpiImport" class="kpi-import" hidden>
-    <div class="kpi-input">
-      <label for="kpiFile">KPI hesabatı (CSV)</label>
-      <input type="file" id="kpiFile" accept=".csv,text/csv" required>
+    <div class="kpi-actions">
+      <div class="kpi-input">
+        <input class="sr" type="file" id="kpiFile" accept=".csv,text/csv" required>
+        <label class="btn" for="kpiFile">CSV seç</label>
+      </div>
+      <button type="submit" class="btn primary" disabled>CSV-ni yüklə</button>
+      <a class="btn" href="/api/kpi/template" download>CSV şablonu</a>
     </div>
-    <button type="submit" class="btn sm">CSV-ni yüklə</button>
-    <a class="flink small" href="/api/kpi/template" download>CSV şablonu</a>
-    <p class="hint">Başlıqdan sonra hesabat dövrü üzrə bir yekun sətir əlavə edin. Yeni fayl paneldəki hesabatı əvəz edir.</p>
+    <p id="kpiSelection" class="small muted" hidden></p>
+    <p class="hint">Bir dövrün yekun göstəricilərini CSV-də bir sətirə yazın. Yüklənən fayl əvvəlki hesabatı əvəz edir.</p>
   </form>
   <p id="kpiMessage" class="small" role="status" hidden></p>
 </section>`;
@@ -70,11 +73,10 @@ function paintKpiPanel() {
   const box = document.getElementById('kpiReadout');
   if (!box) return;
   document.getElementById('kpiImport').hidden = !live.on || live.remote;
-  if (!report) { box.innerHTML = '<p class="empty">KPI hesabatı yüklənməyib.</p>'; return; }
-  box.innerHTML = `<p class="small kpi-meta"><strong>${esc(report.source)}</strong> · ${period(report)}<br>
-    <span class="muted">Yüklənib · ${time.format(report.importedAt)}</span></p>
-    <div class="cc-stats">${Object.entries(labels).map(([key, label]) =>
-      `<div class="cc-stat"><span class="small muted">${label}</span><b>${displayMetric(report, key)}</b></div>`).join('')}</div>`;
+  if (!report) { box.innerHTML = '<p class="kpi-empty">KPI hesabatı yüklənməyib.</p>'; return; }
+  box.innerHTML = `<div class="kpi-meta"><h4>${esc(report.source)}</h4><p class="small muted">${period(report)} · Yüklənib ${time.format(report.importedAt)}</p></div>
+    <dl class="kpi-values">${Object.entries(labels).map(([key, label]) =>
+      `<div><dt>${label}</dt><dd>${displayMetric(report, key)}</dd></div>`).join('')}</dl>`;
 }
 
 function showReport(value) {
@@ -97,12 +99,24 @@ export async function refreshKpi() {
 
 export function wireKpiPanel() {
   const form = document.getElementById('kpiImport');
+  const input = document.getElementById('kpiFile');
+  const selection = document.getElementById('kpiSelection');
+  const submit = form.querySelector('button');
+  let importing = false;
+  const paintSelection = () => {
+    const file = input.files[0];
+    selection.hidden = !file;
+    selection.textContent = file?.name || '';
+    submit.disabled = importing || !file;
+  };
+  input.addEventListener('change', () => { kpiMessage(''); paintSelection(); });
   form.onsubmit = async e => {
     e.preventDefault();
-    const input = document.getElementById('kpiFile'), submit = form.querySelector('button');
     const file = input.files[0];
-    if (!file || submit.disabled) return;
-    submit.disabled = true;
+    if (!file || importing) return;
+    importing = true;
+    input.disabled = true;
+    paintSelection();
     kpiMessage('');
     try {
       const uploaded = await live.importKpi(file);
@@ -113,7 +127,7 @@ export function wireKpiPanel() {
       }
       kpiMessage('Hesabat yükləndi.');
     } catch (error) { kpiMessage(error.message, true); }
-    finally { submit.disabled = false; }
+    finally { importing = false; input.disabled = false; paintSelection(); }
   };
 }
 

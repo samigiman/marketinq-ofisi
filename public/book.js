@@ -22,7 +22,7 @@ export const CHAPTERS = [
     Hərənin iş haqqında öz fikri var. Siz zəif ideya təklif etsəniz, bunu deyəcəklər. Kimin kimlə dost olduğunu, kimin kimlə mübahisə etdiyini söhbətlərdə görəcəksiniz.</p>
     <p>Kameranı istədiyiniz yerə aparın, kiminsə yanına gedin və danışın. Ona tapşırıq verin və ya bütün komandanı bir kampaniyaya qoşun.
     Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.</p>
-    <div class="bk-note">Bu kitabı yuxarı sağdakı kitab düyməsi ilə (və ya <kbd>?</kbd> ilə) yenidən aça bilərsiniz.</div>` },
+    <div class="bk-note">Bələdçini <b>Daha çox → Bələdçi</b> menyusundan və ya <kbd>?</kbd> düyməsi ilə açın.</div>` },
 
   { id: 'agentlik', get title() { return WORLD.profile?.kind ? 'Şirkət' : 'Agentlik'; }, html: () => `
     <p class="bk-lead">${esc(WORLD.place)}.</p>
@@ -44,7 +44,7 @@ export const CHAPTERS = [
 
   { id: 'rehber', title: 'Necə idarə etməli', html: () => `
     <h3>Kamera</h3>
-    <ul><li>Siçanla sürüşdürün: fırlanır. Sağ düymə: hərəkət. Təkər: yaxınlaşma.</li><li>Yuxarı sağdakı kamera düyməsi hazır bucaqlar arasında keçir.</li></ul>
+    <ul><li>Siçanla sürüşdürün: fırlanır. Sağ düymə: hərəkət. Təkər: yaxınlaşma.</li><li>Alt zolaqdakı kamera düyməsi hazır bucaqlar arasında keçir.</li></ul>
     <h3>Komanda</h3>
     <p>Aşağıdakı <b>Komanda</b> düyməsi ilə açılan siyahıda hər kəsin nə etdiyi yazılıb. Ada klikləyin: kamera ona keçir, sağda paneli açılır. Ofisdə personajın özünə və ya adına klikləmək də olar.
     Kameranı kiminsə yanına gətirsəniz, aşağıda <b>Danış</b> çıxır (<kbd>Enter</kbd>).</p>
@@ -90,7 +90,7 @@ export const CHAPTERS = [
     <p class="hint">Yazı sahəsində olanda <kbd>J</kbd>, <kbd>K</kbd> və <kbd>?</kbd> yazı kimi qəbul olunur, qısayol işləmir.</p>` },
 
   { id: 'kampaniya', title: 'Kampaniya', html: () => `
-    <p class="bk-lead"><b>Kampaniya</b> düyməsi ilə brifi yazın, heyəti yoxlayın və təsdiqləyin. Sonra komanda işi mərhələ-mərhələ təhvil verir.</p>
+    <p class="bk-lead"><b>Yeni iş → Kampaniya</b> bölməsində brifi yazın, heyəti yoxlayın və təsdiqləyin. Sonra komanda işi mərhələ-mərhələ təhvil verir.</p>
     <ol class="bk-pipe">${PIPE.map(s => { const t = TEAM.find(x => x.id === s.id); return `<li><b>${esc(t.name)}</b> (${esc(t.role)}): ${esc(s.task)}, nəticə: ${esc(s.out)}</li>`; }).join('')}</ol>
     <p>Gedişat sağ paneldə görünür. Buraxılan mərhələlər yekun sənəddə ayrıca göstərilir və kampaniya yarımçıq işarələnir.</p>` },
 
@@ -121,7 +121,7 @@ export const CHAPTERS = [
         Kimisə işdən çıxaranda hər dəfə soruşulur: birjaya göndərilsinmi, tövsiyəniz nədir, şirkətin adı görünsünmü. Birjaya xarakter yox, <b>bacarıq bazası</b> gedir: ad, vəzifə, bacarıqlar, peşəkar baxışı, gördüyü tapşırıqların sayı, tövsiyəniz və öyrəndiklərinin qısa xülasəsi (şirkət, müştəri və insan adları çıxarılır). Yaşı, həyat hekayəsi və xasiyyəti getmir; yaddaşı, tapşırıqları və söhbətləri ofisdə qalır.
         Başqa ofislərin çıxardığı işçilər Komanda siyahısının sonunda, «Birjadan» bölməsindədir: <b>İşə götür</b> basırsınız, boş masa varsa o ofisə gəlir (adı ofisdəki kiminsə adı ilə eynidirsə, yeni ad soruşulur). Xarakterini siz verirsiniz: seçməsəniz təsadüfi iki xasiyyət alır, sonra Ayarlarda dəyişə bilərsiniz. Sizin göndərdiyiniz işçini başqa ofis götürsə, siyahıda «Başqa şirkətə keçənlər» altında görünür və onu artıq geri götürmək olmur.</li>
       <li><b>Drive-a göndərmək:</b> hazır işi açanda pəncərənin altında <b>Drive-a göndər</b> var: Sənəd (Doc) və ya Cədvəl (Sheet). Cədvəl üçün nəticədə cədvəl olmalıdır. Ofis Google Drive-da yalnız «${esc(WORLD.company)} ofisi» qovluğunda <b>yeni</b> fayl yaradır, mövcud fayllarınızı dəyişmir və silmir. Bu, Claude abunəliyi ilə işləyir.</li>
-      <li><b>Şəkil hazırla:</b> işçinin panelində, «Tapşırıq» bölməsində. Nə lazım olduğunu yazırsınız, növü (<b>Vektor dizayn</b> və ya <b>Foto</b>) və formatı (Post 1:1, Story 9:16, Banner 16:9) seçirsiniz. Vektor dizaynı işçi özü çəkir: mətnli poster, banner, elan üçün uyğundur və SVG, PNG kimi yüklənir. Foto real görünüşlü şəkildir: ChatGPT abunəliyi və ya Ayarlardakı şəkil açarı (OpenAI, Gemini) ilə yaradılır, heç biri yoxdursa bu seçim bağlı olur. Hazır şəkillər aşağıdakı <b>İşlər</b> düyməsində, «Şəkillər» bölməsindədir, fayllar isə <code>outputs/sekiller/</code> qovluğunda. Şəkli açıb <b>Drive-a göndər</b> bassanız, o, Google Drive-da «${esc(WORLD.company)} ofisi / Şöbənin adı» qovluğuna düşür.</li>
+      <li><b>Şəkil hazırla:</b> işçinin panelində, «Tapşırıq» bölməsində. Nə lazım olduğunu yazırsınız, növü (<b>Vektor dizayn</b> və ya <b>Foto</b>) və formatı (Post 1:1, Story 9:16, Banner 16:9) seçirsiniz. Vektor dizaynı işçi özü çəkir: mətnli poster, banner, elan üçün uyğundur və SVG, PNG kimi yüklənir. Foto real görünüşlü şəkildir: ChatGPT abunəliyi və ya Ayarlardakı şəkil açarı (OpenAI, Gemini) ilə yaradılır, heç biri yoxdursa bu seçim bağlı olur. Hazır şəkillər alt zolaqdakı <b>Nəticələr</b> bölməsində, «Şəkillər» bölməsindədir, fayllar isə <code>outputs/sekiller/</code> qovluğunda. Şəkli açıb <b>Drive-a göndər</b> bassanız, o, Google Drive-da «${esc(WORLD.company)} ofisi / Şöbənin adı» qovluğuna düşür.</li>
       <li><b>Telefondan giriş:</b> ilkin halda bağlıdır. Sağdakı Ofis panelinin sonunda <b>Telefondan giriş</b> var (Ulduzgram səhifəsinin başlığında da). Orada iki ayrı şifrə yaradılır: <b>Ulduzgram şifrəsi</b> ilə yalnız komandanın lentinə baxmaq olur (giriş adı <code>rehber</code>), <b>ofis şifrəsi</b> ilə telefondan ofisə baxmaq, danışmaq, iş vermək və işə götürmək olur. Şifrə bir dəfə göstərilir, ona görə dərhal yadda saxlayın. Sonra <b>Linki aç</b> basın və çıxan ünvanı telefona göndərin: link yalnız bu kompüter və ofis açıq olanda işləyir, ofis yenidən başlayanda yeni link yaranır. Ayarlar, abunəliklər və Drive yalnız ofisin kompüterində qalır. Telefonda «Əsas ekrana əlavə et» seçsəniz, ofis proqram kimi açılır.</li>
       <li><b>Yeniləmə:</b> yeni versiya çıxanda yuxarıda <b>Yeniləmə var</b> görünür. Ona basın: nə dəyişdiyini görəcəksiniz. <b>Yenilə</b> kodu endirir və ofis özü yenidən başlayır (<code>npm start</code> və ya <code>npm run app</code> ilə işə salınıbsa). Ayarlar, yaddaş və fayllar yerində qalır. Əl ilə yeniləmək üçün: <code>git pull</code>, sonra <code>npm ci</code>, sonra serveri yenidən başladın. Avtomatik yoxlamanı <code>UPDATE_CHECK=0</code> söndürür; Ofis panelinin sonundakı <b>Yeniləməni yoxla</b> ilə özünüz də yoxlaya bilərsiniz.</li>
       <li><b>Sonra dəyişmək:</b> sağdakı Ofis panelində <b>Ayarlar</b> düyməsi və ya <code>/setup.html</code> səhifəsi. Seçimlər <code>outputs/ofis.json</code> faylında saxlanır.</li>
@@ -143,7 +143,7 @@ export const CHAPTERS = [
       <li>Dizaynerlər vektor dizayn və foto hazırlayır. Video və musiqi hələ yalnız ssenari və strukturdur: hazır fayl yaradılmır.</li>
       <li>Divardakı ekran Komanda Mərkəzinə yüklənmiş son KPI hesabatını göstərir.</li>
       <li>Personajlar rəqəm uydurmamağa çalışır, data yoxdursa bunu deyirlər. Yenə də nəticələri yoxlayın.</li>
-      <li><b>Komanda Mərkəzi:</b> yuxarı sağdakı sayğac düyməsi və ya Ofis panelindəki <b>Mərkəz</b> düyməsi. Orada indi kimin nə etdiyi, bu günkü xərc, son xətalar və son hadisələr görünür. Xərc yalnız canlı rejimdə qeyd olunur. Gündəlik limitlər server işə düşəndə təyin olunur: iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> (0 limiti söndürür). İş limiti dolanda yeni tapşırıq, komanda işi, kampaniya və söhbət qəbul olunmur, Mərkəz bunu açıq göstərir.</li>
+      <li><b>Mərkəz:</b> alt zolaqdan gedən işləri, bugünkü xərci, KPI hesabatını və hadisələri açın. Xərc canlı rejimdə qeyd olunur. Server işə düşəndə iş limiti <code>COST_DAILY_USD</code> ilə, Ulduzgram limiti <code>SOCIAL_BUDGET_USD</code> ilə təyin olunur (0 limiti söndürür). İş limiti dolanda Mərkəzdə bildiriş göstərilir.</li>
       <li><b>Ulduzgram şəkilləri:</b> işçi post paylaşanda ofisdən real kadr çəkir: selfi, masası, komanda və ya Mırmır. Kadr bu pəncərədəki 3D ofisdən götürülür, ona görə ofis səhifəsi açıq olanda işləyir; bağlıdırsa post sadə illüstrasiya ilə çıxır.</li>
       <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
       <li>Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.</li>
@@ -170,6 +170,5 @@ function show(id) {
 root.querySelectorAll('nav button').forEach(b => (b.onclick = () => show(b.dataset.ch)));
 initDialog(root);
 
-export function openBook(id = 'xos', opener = document.activeElement) { show(id); openDialog(root, opener); try { localStorage.setItem('ofis-book-seen', '1'); } catch {} }
+export function openBook(id = 'xos', opener = document.activeElement) { show(id); openDialog(root, opener); }
 export function closeBook() { root.close(); }
-export const bookSeen = () => { try { return localStorage.getItem('ofis-book-seen') === '1'; } catch { return true; } };

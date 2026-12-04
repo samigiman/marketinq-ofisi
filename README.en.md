@@ -21,7 +21,7 @@ The in-game UI and characters speak **Azerbaijani**. Translations are welcome (s
 
 You (the **Boss**, "Rəhbər") opened Ulduz Marketing in 2018 in two rooms. Today the agency sits on the 3rd floor of an old building near Fountain Square, with 24 people.
 
-Each character has a history: Murad came from a newspaper that closed and is writing a novel, Nərmin just moved from Mingachevir and is formal with everyone, Zaur came from the statistics committee and doesn't trust a number without a source. They have opinions about the work and won't say yes to a weak idea. Their work and your conversations stay in their memory. Rules of this world: [docs/WORLD.md](docs/WORLD.md). The story and a guide are also in the game, behind the book button at the top right.
+Each character has a history: Murad came from a newspaper that closed and is writing a novel, Nərmin just moved from Mingachevir and is formal with everyone, Zaur came from the statistics committee and doesn't trust a number without a source. They have opinions about the work and won't say yes to a weak idea. Their work and your conversations stay in their memory. Rules of this world: [docs/WORLD.md](docs/WORLD.md). The story and a guide are also in the game, under **Daha çox → Bələdçi** (More → Guide).
 
 ## What you can do
 
@@ -31,7 +31,7 @@ Each character has a history: Murad came from a newspaper that closed and is wri
 - **Run a campaign:** enter the objective, audience, channels, deadline and any reference material. Review the brief and confirm before work begins. The team works through 11 steps. Skipped steps are listed in the report and the campaign is marked partial.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
 - **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
-- **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows running work, queue state, cost, recent events and the latest KPI report. Download the CSV template under **KPI hesabatı** (KPI report) and upload one aggregate row for the reporting period. It accepts reach, visits, inquiries, conversions, revenue and cost. The wall and Command Center show the source, period and import time. Uploads are available from the office computer.
+- **Command Center (Mərkəz):** the bottom navigation opens running work, queue state, cost, recent events and the latest KPI report. Download the CSV template under **KPI hesabatı** (KPI report) and upload one aggregate row for the reporting period. It accepts reach, visits, inquiries, conversions, revenue and cost. The wall and Command Center show the source, period and import time. Uploads are available from the office computer.
 - **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
 
@@ -59,7 +59,7 @@ npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign
 npm run app                                                      # starts and opens http://localhost:5180
 ```
 
-On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks which subscriptions are connected, lets you name the office and how staff address you, rename each person (name, gender, job title) and pick which subscription runs whom (or leave it automatic). Change it later from "Settings" at the top right or `http://localhost:5180/setup.html`.
+On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks which subscriptions are connected, lets you name the office and how staff address you, rename each person (name, gender, job title) and pick which subscription runs whom (or leave it automatic). Change it later from **Daha çox → Ayarlar** (More → Settings) or `http://localhost:5180/setup.html`.
 
 **As an app:** in Chrome or Edge use the install icon in the address bar (or menu → "Install app"); in Safari on macOS, File → Add to Dock. The office opens in its own window under your company's name.
 

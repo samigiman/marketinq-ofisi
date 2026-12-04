@@ -45,7 +45,7 @@ Hər personajın öz tarixi var: Murad bağlanan qəzetdən gəlib və roman yaz
 
 Qaydalar: [docs/WORLD.md](docs/WORLD.md).
 
-Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofisin kitabı** düyməsi (`?`).
+Bütün hekayə və bələdçi **Daha çox → Bələdçi** menyusundadır (`?`).
 
 ## Nə edə bilərsiniz
 
@@ -67,8 +67,8 @@ Bütün hekayə və bələdçi oyunun içində də var: yuxarı sağdakı **Ofis
 
 ## Kampaniya brifi və KPI hesabatı
 
-- **Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və varsa materiallara istinadları yazın. Qaralama diskdə saxlanılır. Brifi və çatışmayan rolları yoxlayandan sonra **Təsdiqlə və başlat** düyməsini basın. Mərhələ buraxılan kampaniya **Yarımçıq** kimi görünür və yekun sənəddə səbəb qeyd olunur.
-- **Komanda Mərkəzi → KPI hesabatı → CSV şablonu.** Sayt analitikası, CRM və ya satış hesabatından bir dövrün yekun göstəricilərini şablonda bir sətirə yazıb yükləyin. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən göstəricinin xanasını boş saxlayın. Xərc və gəlir üçün eyni valyuta kodundan istifadə edin.
+- **Yeni iş → Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və varsa materiallara istinadları yazın. Qaralama diskdə saxlanılır. Brifi və çatışmayan rolları yoxlayandan sonra **Təsdiqlə və başlat** düyməsini basın. Mərhələ buraxılan kampaniya **Yarımçıq** kimi görünür və yekun sənəddə səbəb qeyd olunur.
+- **Mərkəz → KPI hesabatı → CSV şablonu.** Sayt analitikası, CRM və ya satış hesabatından bir dövrün yekun göstəricilərini şablonda bir sətirə yazıb yükləyin. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən göstəricinin xanasını boş saxlayın. Xərc və gəlir üçün eyni valyuta kodundan istifadə edin.
 - Əhatə, ziyarət, müraciət, konversiya, gəlir və xərc yüklənmiş fayldan oxunur. Divar ekranında və Komanda Mərkəzində son hesabatın mənbəyi, dövrü və yüklənmə vaxtı göstərilir.
 
 ## Ekran görüntüləri
@@ -109,7 +109,7 @@ npm run app
 
 **Proqram kimi:** Chrome və ya Edge-də ünvan sətrindəki "Quraşdır" ikonu (və ya menyu → "Install app"), Safari-də (macOS) File → Add to Dock. Ofis şirkətinizin adı ilə ayrıca pəncərədə açılır.
 
-İlk açılışda **quraşdırma sehrbazı** açılır (Azərbaycan və ingilis dilində): qoşulan abunəlikləri yoxlayır, ofisə və sizə ad verirsiniz, işçilərin adını, cinsini və vəzifəsini dəyişirsiniz, kimin hansı abunəlikdə işləyəcəyini seçirsiniz (və ya avtomatik). Sonra ayarlar yuxarı sağdakı "Ayarlar"dan və ya `http://localhost:5180/setup.html` ünvanından dəyişdirilir. Ətraflı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
+İlk açılışda **quraşdırma sehrbazı** açılır (Azərbaycan və ingilis dilində): qoşulan abunəlikləri yoxlayır, ofisə və sizə ad verirsiniz, işçilərin adını, cinsini və vəzifəsini dəyişirsiniz, kimin hansı abunəlikdə işləyəcəyini seçirsiniz (və ya avtomatik). Sonra ayarları **Daha çox → Ayarlar** menyusundan və ya `http://localhost:5180/setup.html` ünvanından dəyişə bilərsiniz. Ətraflı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 Claude olmadan sınamaq üçün demo rejim:
 

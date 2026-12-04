@@ -15,7 +15,6 @@ import { select, deselect, selected, log, toast, refreshPanels, updateNear, step
 import { rand, pick, esc, clock } from './util.js';
 import { WORLD, START_STAFF } from '../team.js';
 import { live } from '../live.js';
-import { openBook, bookSeen } from '../book.js';
 
 /* ---------------- klik: personaj və ya monitor ---------------- */
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
@@ -78,7 +77,6 @@ live.init().then(async () => {
   if (last && ['interrupted', 'error'].includes(last.status))
     log(null, `<b>«${esc(last.name)}»</b> ${last.steps.length}/${last.total} addımda yarımçıq qalıb. ${resumeLink(last.id, last.name)}`);
 });
-if (!bookSeen()) setTimeout(() => openBook('xos'), 900);
 // sosial şəbəkədə aktivlik: boş olan personaj bir az telefona baxır
 live.sub('social', ({ kind, agentId, post }) => {
   if (kind === 'post' && post) { setTimeout(() => snapAndSend(post), 1800); heard('post', agentId, post.text); } // telefonu çıxarıb çəkir; balonlar üçün yadda qalır

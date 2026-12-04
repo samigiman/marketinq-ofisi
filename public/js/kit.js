@@ -38,8 +38,8 @@ labelRenderer.domElement.className = 'labels';
 stage.appendChild(labelRenderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color('#e6dfd2');
-scene.fog = new THREE.Fog('#e6dfd2', 90, 180);
+scene.background = new THREE.Color('#302d32');
+scene.fog = new THREE.Fog('#302d32', 90, 180);
 
 export const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 400);
 camera.position.set(-1, 14, 18); // başlanğıcda komandaya yaxın: ofis böyüdükcə uzaqlaşmaq olar
@@ -102,16 +102,16 @@ const col = s => new THREE.Color(s);
 const key = (t, sunC, sunI, hs, hg, hI, bg, fI, lamps, night, top, hor) =>
   ({ t: t * 60, sunC: col(sunC), sunI, hs: col(hs), hg: col(hg), hI, bg: col(bg), fI, lamps, night, top: col(top), hor: col(hor) });
 const KEYS = [
-  key(0, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
-  key(5.5, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
-  key(6.5, '#ffb48a', 1.2, '#e8bfae', '#74626a', 1.1, '#d6b7a6', 0.35, 0.5, 0.35, '#6d86b8', '#f3b88e'),
-  key(8, '#ffe6bf', 1.8, '#fbf1df', '#c2b19b', 1.05, '#e8e1d4', 0.3, 0, 0, '#8db9e0', '#f1eadb'),
-  key(12.5, '#fff6e6', 2.1, '#f6f6f2', '#c7bcab', 1.1, '#e9e6de', 0.3, 0, 0, '#74b0e6', '#e6eef0'),
-  key(17, '#ffe2b0', 1.9, '#fbefdc', '#c4b199', 1.05, '#eadfcd', 0.3, 0, 0, '#86aedc', '#f4dfbf'),
-  key(19, '#ffab62', 1.6, '#ffdcb4', '#8f7560', 0.95, '#e4bb94', 0.25, 0.3, 0.1, '#6f8fc6', '#ffb878'),
-  key(20, '#9a8bd6', 1.0, '#8f94c8', '#4d4a5e', 1.0, '#5f5a7c', 0.25, 0.85, 0.55, '#2c3563', '#d9779a'),
-  key(21.3, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
-  key(24, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
+  key(0, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1f1e29', 0.25, 1, 1, '#0b1226', '#27335a'),
+  key(5.5, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1f1e29', 0.25, 1, 1, '#0b1226', '#27335a'),
+  key(6.5, '#ffb48a', 1.2, '#e8bfae', '#74626a', 1.1, '#29262f', 0.35, 0.5, 0.35, '#6d86b8', '#f3b88e'),
+  key(8, '#ffe6bf', 1.8, '#fbf1df', '#c2b19b', 1.05, '#302d32', 0.3, 0, 0, '#8db9e0', '#f1eadb'),
+  key(12.5, '#fff6e6', 2.1, '#f6f6f2', '#c7bcab', 1.1, '#343238', 0.3, 0, 0, '#74b0e6', '#e6eef0'),
+  key(17, '#ffe2b0', 1.9, '#fbefdc', '#c4b199', 1.05, '#343035', 0.3, 0, 0, '#86aedc', '#f4dfbf'),
+  key(19, '#ffab62', 1.6, '#ffdcb4', '#8f7560', 0.95, '#352932', 0.25, 0.3, 0.1, '#6f8fc6', '#ffb878'),
+  key(20, '#9a8bd6', 1.0, '#8f94c8', '#4d4a5e', 1.0, '#292330', 0.25, 0.85, 0.55, '#2c3563', '#d9779a'),
+  key(21.3, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1f1e29', 0.25, 1, 1, '#0b1226', '#27335a'),
+  key(24, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1f1e29', 0.25, 1, 1, '#0b1226', '#27335a'),
 ];
 const S = { sunC: new THREE.Color(), sunI: 0, hs: new THREE.Color(), hg: new THREE.Color(), hI: 0, bg: new THREE.Color(), fI: 0, lamps: 0, night: 0, top: new THREE.Color(), hor: new THREE.Color() };
 const smooth = x => x * x * (3 - 2 * x);

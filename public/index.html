@@ -6,7 +6,7 @@
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-180.png">
-<meta name="theme-color" content="#1f5f4a">
+<meta name="theme-color" content="#1b1a18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Ulduz Marketinq: ofis</title>
@@ -19,15 +19,23 @@
 } }
 </script>
 </head>
-<body>
+<body class="office-app">
 <div id="loading" role="status" aria-live="polite">Ofis açılır…</div>
-<main id="stage" aria-label="Ofisin 3D görünüşü: işçilər masalarında işləyir. İşçilərin siyahısı aşağıdakı Komanda düyməsindədir."></main>
-<header id="hud-l" class="panel"></header>
-<div id="hud-r" class="panel"></div>
-<button id="campChip" class="panel" type="button"></button>
+<header id="appbar">
+  <div id="hud-l"></div>
+  <div id="hud-r"></div>
+</header>
+<main id="stage" aria-label="Ofisin 3D görünüşü. İşçilərin siyahısını Komanda bölməsindən açın."></main>
+<div id="sceneStatus">
+  <time id="clock" title="Ofisin saatı">09:00</time>
+  <button id="campChip" type="button"></button>
+</div>
+<div id="commandBar">
+  <nav id="dock" aria-label="Əsas bölmələr"></nav>
+  <div id="sceneTools" role="group" aria-label="Ofis görünüşü"></div>
+</div>
 <aside id="left" class="panel" aria-label="Komanda"></aside>
 <aside id="right" class="panel" aria-label="Panel"></aside>
-<nav id="dock" class="panel" aria-label="Bölmələr"></nav>
 <div id="near" class="panel" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/boot.js"></script>
