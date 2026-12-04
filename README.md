@@ -226,6 +226,9 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 | `STUDY` | açıq | `0` özbaşına öyrənməni söndürür |
 | `STUDY_MIN` | `45` | Özbaşına öyrənmə aralığı, dəqiqə |
 | `STUDY_DAILY` | `4` | Gündə ən çox neçə öyrənmə (`0` limiti söndürür) |
+| `WORLD_DAILY` | `2` | Gündə ən çox neçə yeni məkan tikilir (`0` və ya `off` limiti söndürür) |
+| `WORLD_BUILD_MS` | `6000` | Tikinti animasiyasının və «tikilir» mərhələsinin uzunluğu (ms) |
+| `WORLD_IDEAS` | açıq | `0`: işçilər özləri tikinti təklif etmir (Təşəbbüs açıq olsa da) |
 | `CLOUDFLARED` | `cloudflared` | Müvəqqəti link üçün proqramın yolu |
 | `UPDATE_CHECK` | açıq | `0` yeni versiyanın avtomatik yoxlanmasını söndürür |
 | `UPDATE_CHECK_H` | `6` | Yoxlama aralığı, saat |
@@ -285,6 +288,17 @@ Açılan linkdə istifadəçi adı `rehber`, şifrə `SOCIAL_PASSWORD`-dur. Şif
 - **Bilik öyrət.** İşçiyə yazılı dərs və mənbə əlavə edin. O, mövzuya uyğun sonrakı tapşırıqlarda dərsi xatırlayır. Simulyasiya maaşı vəzifə bazasına, təsdiqlənmiş bacarıq səviyyələrinə və son 30 gündə qəbul edilən canlı işlərə əsaslanır.
 - **Nə vaxt.** Avtonom növbə açıq olanda boş işçilər araşdırma da seçə bilir. İlkin aralıq 45 dəqiqə, gündəlik canlı öyrənmə həddi 4-dür. `STUDY_MIN`, `STUDY_DAILY` və `STUDY=0` bu davranışı idarə edir. Canlı araşdırma Claude-a qoşulmuş işçilərdə işləyir.
 - **Qoruma:** öyrənərkən işçi əmr işlədə bilmir (yalnız axtarış, oxumaq və öz qovluğuna yazmaq); səhifələrdəki mətn məlumat kimi qəbul olunur, göstəriş kimi yox.
+
+### Öz dünyası: yeni məkanlar
+
+İşçilər ofisin ətrafında öz dünyalarını qururlar: yeni bina, ofis və məkanlar. **Bina → Tikinti · yeni məkanlar** (telefonda **Daha çox** vərəqində) paneli açır: boş sahələr, təkliflər, tikilən və hazır məkanlar, **Yeni məkan təklif et** forması.
+
+- **Kim təklif edir.** Siz paneldən və ya söhbətdə («Leyla, ofisin yanında podkast studiyası tikək»). Söhbətdəki tikinti əmri dərhal araşdırmaya gedir. İşçilər də hərdən özləri təklif yazır: bu, **Təkliflər** siyahısında kart kimi görünür və təşəbbüsün limitləri ilə gəlir (gündə ən çox 3, iş kvotasının yarısından çox deyil).
+- **Araşdırma.** Qəbul edəndən sonra məsul işçi öz kompüterində (öyrənmə ilə eyni məhdud alətlər: axtarış, sayt oxumaq, öz qovluğuna yazmaq, terminal yoxdur) belə məkanların real nümunələrinə baxır, `tikinti/<ad>.md` qısa layihəsini yazır və kataloqdan layihə seçir. Canlı araşdırma Claude ilə işləyən işçidə olur, xərci iş kvotasına yazılır.
+- **Yalnız kataloq.** Tikinti internetdən model və ya kod götürmür: növ (studiya, kafe, podkast studiyası, bağ evi, qalereya, təlim otağı, anbar, park, kiçik ofis, kitabxana, idman zalı), ölçü, 1–3 mərtəbə, fasad, dam, rəng palitrası və hazır mebel dəstləri `public/world-catalog.js`-dədir. Server hər layihəni yoxlayır; kataloqdan kənar cavab gəlsə həmin növün standart layihəsi tikilir və bu, kartda qeyd olunur.
+- **Tikinti.** Bina binanın çölündəki sahəsində iskələ → divarlar → dam ardıcıllığı ilə bir neçə saniyəyə ucalır (hərəkət azaldılıbsa dərhal görünür). Ad lövhəsinə basanda kart açılır: məqsəd, hekayə, kim və nə vaxt tikib, layihə qeydi; adı dəyişmək və sökmək (təsdiqlə) olur.
+- **Limitlər.** Eyni anda bir tikinti, gündə `WORLD_DAILY` (ilkin 2), sahə sayı qədər bina (10). Telefondan baxmaq olur, dəyişmək yalnız redaktor (Rəhbər) sessiyası ilə; baxış hesabı və Ulduzgram şifrəsi heç nə dəyişə bilmir.
+- **Dünyada.** İşçilər bu məkanları bilir: «Ofisin ətrafındakı məkanlar: …» sətri onların söhbətinə və Ulduzgram paylaşımlarına düşür. Vəziyyət `outputs/dunya.json`-dadır. Demo rejimdə (MOCK=1) hamısı nümunə araşdırma ilə işləyir, model çağırılmır.
 
 ### İşçi kompüteri və mesaj kanalları
 
