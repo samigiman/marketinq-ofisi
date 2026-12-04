@@ -1,13 +1,18 @@
-// Ofis: köhnə sənaye binasında açıq loft. Cilalanmış beton, çuqun sütunlar, şimal divarı boyu fabrik pəncərələri.
+// Ofis: aşağı yaradıcılıq studiyası. Honlanmış beton, palıd zonaları və bütöv şüşə fasad.
 // Mərkəzdə dörd uzun ortaq masa (şöbələr), qərbdə Elvinin otağı, telefon kabinələri və dəyirmi görüş otağı,
 // şərqdə səs studiyası, mətbəx adası və launj, cənub divarında lövhə, ekran və kitab rəfi.
 // Koordinatlar naviqasiya ilə bağlıdır: oturacaq və fasilə yerləri buradan gəlir. Otaq: x -20..20, z -14..14.
-import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMat, lampMat, skyMat, SKY_X0, SKY_X1, setLampAnchors, REDUCED, toonGrad, glowMats, setLightTone } from './kit.js';
+import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMat, lampMat, setLampAnchors, REDUCED, toonGrad, glowMats, setLightTone } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, unblock, addCost } from './nav.js';
 import { PI, pick, seeded, hash } from './util.js';
 import { TEAM, WORLD } from '../team.js';
 import { az, decorFor } from '../naming.js';
+import {
+  ashSurface, cafeChair, concreteSurface, CONCRETE_REPEAT_METRES, espressoMachine, haloPendant, kitchenette,
+  linenSurface, loungeChair, loungeTable, oakFloorSurface, pedestalTable, planter, refrigerator,
+  roundedFootprint, standingLight, studioBench, studioSofa, studioStorage, studioWindowWall, taskChair,
+} from './studio-interior.js';
 const cmoName = () => TEAM.find(t => t.id === 'cmo')?.name || 'Elvin'; // ad ayarlardan gələ bilər
 import { K, kenneyReady, footprint } from './kenney.js';
 await kenneyReady; // mebel modelləri (Kenney Furniture Kit) hazır olmalıdır
@@ -19,6 +24,7 @@ const FIX = { chairDesk: 0, chairCushion: 0, loungeSofa: PI, loungeChair: 0, des
 function KB(name, x, z, rot = 0, o = {}) { const m = K(P, name, x, z, rot + (FIX[name] || 0), o); if (o.block !== false) B(...footprint(name, x, z, rot, o.s || 1), o.pad ?? 0.08); return m; }
 
 export const ROOM = { x0: -20, x1: 20, z0: -14, z1: 14 };
+export const STAIR_ENTRY_X = -14;
 // Oturma hündürlüyü (agents.js: ombanın y-i = 0.6 + drop + 0.22, bud radiusu 0.085): drop = oturacağın üstü - 0.735, bud oturacağa dəyir.
 // Oturan nöqtə (omba) Kenney stulunun/divanının mərkəzidir: söykənəcəyin daxili üzü mərkəzdən ~0.2 m arxadadır, dizlər ön kənara çıxır.
 const SIT = { chair: 0.46 - 0.735, lounge: 0.45 - 0.735, cushion: 0.47 - 0.735, booth: 0.42 - 0.735 };
@@ -41,9 +47,9 @@ export const C = {
 // Tək üslub: isti neytral + tünd yaşıl vurğu. Hər şey paylaşılan toon materialdır (kit.js: M).
 
 /* ---------------- ayarlardan görünüş (WORLD.look, naming.js applySetup) ----------------
-   accent: tünd yaşıl vurğunu (#1f5f4a) əvəz edir; wall: isti | ag | kerpic | beton | yasil | goy | tund; floor: palid | qoz | beton | kafel | ag-taxta | tund-taxta; logo: true.
+   accent: tünd yaşıl vurğunu (#1f5f4a) əvəz edir; wall: isti | ag | kerpic | beton | yasil | goy | tund; floor: travertin | palid | qoz | beton | kafel | ag-taxta | tund-taxta; logo: true.
    furniture: masa çaları; chairs: iş stullarının rəngi; plants: az | orta | cox; art: afisa | sade | yox; light: isti | neytral | soyuq; decor: bayram bəzəyi (decorFor).
-   look null olanda hər şey əvvəlki kimidir (eyni rənglər, eyni teksturlar). Modul yüklənəndə bir dəfə oxunur (boot.js əvvəlcədən tətbiq edir). */
+   Modul yüklənəndə bir dəfə oxunur (boot.js əvvəlcədən tətbiq edir). */
 export const LOOK = WORLD.look || {};
 const tint = (c, t, to) => '#' + new THREE.Color(c).lerp(new THREE.Color(to), t).getHexString();
 const lum = c => { const k = new THREE.Color(c); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b; }; // xətti parlaqlıq
@@ -55,7 +61,6 @@ export const accentBright = c => { let d = c, t = 0; while (lum(d) < 0.16 && t <
 if (ACCENT) Object.assign(C, { green: ACCENT, greenSoft: tint(ACCENT, 0.18, '#d8d2c4'), chair: tint(ACCENT, 0.4, '#3a3d40') });
 const POSTER_ACCENT = ACCENT ? accentDeep(ACCENT) : C.green;
 const WALL = ['ag', 'kerpic', 'beton', 'yasil', 'goy', 'tund'].includes(LOOK.wall) ? LOOK.wall : null; // isti = standart suvaq
-const FLOOR = ['qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta'].includes(LOOK.floor) ? LOOK.floor : null; // palid = standart palıd
 const PAINT = { yasil: '#a3b8a3', goy: '#a2b3c3', tund: '#474a4f' }; // boyalı divarlar: adaçayı yaşılı, tozlu mavi, tünd kömür
 if (WALL) C.plaster = { ag: '#f7f6f2', kerpic: '#a35f46', beton: '#b6b4af', ...PAINT }[WALL];
 const WALL_DARK = WALL === 'kerpic' || WALL === 'tund'; // tünd divarda yazı açıq rəngdə olur
@@ -198,21 +203,10 @@ const planks = (seed, bg, hue, sat, l0, l1, grain) => () => canvasTex(1024, 1024
 });
 FLOOR_TEX['ag-taxta'] = planks(43, '#b9ae9c', 36, 14, 76, 85, 'rgba(120,105,85,.08)');
 FLOOR_TEX['tund-taxta'] = planks(47, '#211912', 24, 22, 19, 28, 'rgba(0,0,0,.16)');
-const floorTex = FLOOR ? FLOOR_TEX[FLOOR]() : woodTex;
-floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+FLOOR_TEX.palid = () => woodTex;
+const floorTex = Object.hasOwn(FLOOR_TEX, LOOK.floor) ? FLOOR_TEX[LOOK.floor]() : null;
+if (floorTex) floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
 
-const parquetTex = canvasTex(512, 512, (g, w, h) => {
-  const R = seeded(4), s = 64;
-  for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
-    const vert = ((x + y) / s) % 2 === 0;
-    for (let k = 0; k < 4; k++) {
-      g.fillStyle = `hsl(${29 + R() * 5},${30 + R() * 8}%,${50 + R() * 8}%)`;
-      if (vert) g.fillRect(x + k * 16 + 1, y + 1, 14, s - 2); else g.fillRect(x + 1, y + k * 16 + 1, s - 2, 14);
-    }
-  }
-});
-parquetTex.wrapS = parquetTex.wrapT = THREE.RepeatWrapping;
-// mətbəx plitəsi: krem və adaçayı rəngi şaxmat
 const tileTex = canvasTex(256, 256, (g, w, h) => {
   const s = 64; for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) { g.fillStyle = ((x + y) / s) % 2 ? '#e7dfcf' : '#a9b8ad'; g.fillRect(x, y, s, s); }
   g.strokeStyle = 'rgba(80,70,55,.25)'; g.lineWidth = 2; for (let i = 0; i <= w; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
@@ -227,7 +221,7 @@ carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
 const MAP = (t, c = '#ffffff') => M(c, { map: t });
 
 /* ---------------- statik mebelin birləşdirilməsi ---------------- */
-// Kökün altındakı bütün toon mesh-ləri (material + kölgə bayraqlarına görə) bir mesh-ə yığır: çəkiliş çağırışları azalır.
+// Eyni material və kölgə bayraqları olan statik səthləri birləşdirir.
 // userData.dyn olan qruplar (görünürlüyü dəyişən: masa, boş yer, şəxsi əşyalar) və şəffaf/əsas (Basic) mesh-lər toxunulmaz qalır.
 function mergeStatic(root) {
   root.updateMatrixWorld(true);
@@ -236,11 +230,12 @@ function mergeStatic(root) {
   const walk = o => {
     for (const c of o.children) {
       if (c.userData.dyn) continue;
-      if (c.isMesh && c.material?.isMeshToonMaterial && !c.material.transparent && !c.userData.noMerge) {
+      const mt = c.material;
+      if (c.isMesh && (mt?.isMeshToonMaterial || mt?.userData?.studioSurface) && !mt.transparent && !c.userData.noMerge) {
         const a = c.geometry.attributes;
         if (a.position && a.normal && a.uv) {
           // dümdüz rəngli materiallar tək vertex-rəngli mesh-ə bişirilir; tekstura və parlayan (lampa) materiallar öz mesh-ində qalır
-          const mt = c.material, vc = !mt.map && !mt.userData.glow && mt.emissive.getHex() === 0;
+          const vc = mt.isMeshToonMaterial && !mt.map && !mt.userData.glow && mt.emissive.getHex() === 0;
           const k = (vc ? 'vc' : mt.uuid) + (c.castShadow ? 1 : 0) + (c.receiveShadow ? 1 : 0);
           let b = buckets.get(k); if (!b) buckets.set(k, b = { mat: vc ? vcMat : mt, cast: c.castShadow, recv: c.receiveShadow, gs: [], src: [] });
           let g = c.geometry.clone().applyMatrix4(m4.multiplyMatrices(inv, c.matrixWorld));
@@ -260,14 +255,8 @@ function mergeStatic(root) {
     for (const c of b.src) c.parent.remove(c);
   }
 }
-// tavandan asılan şar lampa: gecə parlayır (kit.js lampMat)
-function pendant(x, z, y = 2.5, r = 0.17) {
-  cyl(P, 0.004, 0.004, 1.3, C.iron, x, y + r + 0.65, z, 4, false);
-  const m = new THREE.Mesh(SG(r, 16, 12), lampMat); m.position.set(x, y, z); P.add(m);
-}
-
 /* ---------------- monitorlar ---------------- */
-// Hər personajın monitoru öz kanvasıdır: monitors.js oraya onun kompüter jurnalını çəkir.
+// Hər personajın monitoru öz kanvasıdır: monitors.js oraya iş vəziyyətini çəkir.
 export const SCREENS = {};
 export const screenMeshes = [];
 function appScreen(type, R) {
@@ -297,9 +286,9 @@ function monitor(p, x, y, z, rotY, w, screen) {
   const s = basicPlane(w - 0.04, 0.48, screen.tex); s.position.set(0, 0.56, -0.014); s.rotation.y = PI; g.add(s);
   return s;
 }
-function chair(x, z, rot, color = C.chair) { const c = K(P, 'chairDesk', x, z, rot + FIX.chairDesk, { color, only: /carpet/ }); mergeStatic(c); return c; }
+function chair(x, z, rot, color = C.chair) { const c = taskChair(P, x, z, rot, color); mergeStatic(c); return c; }
 export function plant(x, z, s = 1, tall = false) {
-  const m = K(P, tall ? 'pottedPlant' : pick(['plantSmall1', 'plantSmall2', 'plantSmall3']), x, z, (x * 7 + z * 3) % 6, { s: tall ? 1.5 * s : 2.2 * s });
+  const m = planter(P, x, z, s, tall);
   B(x - 0.3 * s, z - 0.3 * s, x + 0.3 * s, z + 0.3 * s, 0.1);
   return m;
 }
@@ -313,8 +302,16 @@ function rug(x, z, w, d, color) {
   m.position.set(x, 0.008, z); m.receiveShadow = true; P.add(m); return m;
 }
 let patchY = 0.006;
-function floorPatch(x, z, w, d, tex, rep, parent = P, tint = '#ffffff') {
-  const m = new THREE.Mesh(tiled(new THREE.PlaneGeometry(w, d), w / rep, d / rep), MAP(tex, tint));
+function floorPatch(x, z, w, d, surface, rep, parent = P, tint = '#ffffff', radius = 0) {
+  let geometry;
+  if (radius) {
+    geometry = new THREE.ShapeGeometry(roundedFootprint(w, d, radius), 14);
+    const uv = geometry.attributes.uv, pos = geometry.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + w / 2) / rep, (pos.getY(i) + d / 2) / rep);
+  } else {
+    geometry = tiled(new THREE.PlaneGeometry(w, d), w / rep, d / rep);
+  }
+  const m = new THREE.Mesh(geometry, surface.isMaterial ? surface : MAP(surface, tint));
   m.rotation.x = -PI / 2; m.position.set(x, patchY, z); m.receiveShadow = true; parent.add(m);
   patchY = patchY >= 0.02 ? 0.006 : patchY + 0.0015; // üst-üstə düşən sahələr üçün z-mübarizəsini önləyir
 }
@@ -366,7 +363,13 @@ function station(x, dz, facing, def) {
   const dual = def.prop === 'dual';
   const work = new THREE.Group(); g.add(work); // monitor, klaviatura: yalnız işçi olanda
   const m1 = monitor(work, dual ? -0.38 : 0, 0.77, 0.22, dual ? 0.12 : 0, 0.82, scr); m1.userData.agentId = def.id; screenMeshes.push(m1);
-  if (dual) { const m2 = monitor(work, 0.44, 0.77, 0.18, -0.26, 0.74, { tex: canvasTex(384, 240, appScreen(def.screen === 'dash' ? 'text' : 'dash', R)) }); m2.userData.agentId = def.id; screenMeshes.push(m2); }
+  if (dual) {
+    const type = def.screen === 'dash' ? 'text' : 'dash';
+    const extraTex = canvasTex(384, 240, appScreen(type, R));
+    scr.secondary = { tex: extraTex, ctx: extraTex.userData.ctx, type, w: 384, h: 240 };
+    const m2 = monitor(work, 0.44, 0.77, 0.18, -0.26, 0.74, scr.secondary);
+    m2.userData.agentId = def.id; screenMeshes.push(m2);
+  }
   box(work, 0.46, 0.018, 0.15, '#2b2d2f', 0, 0.778, -0.3, 0.004); // klaviatura və siçan masanın ön kənarında: əl çatan yerdə
   box(work, 0.06, 0.02, 0.1, '#2b2d2f', 0.34, 0.778, -0.3, 0.008);
   cyl(g, 0.042, 0.038, 0.1, pick([C.terracotta, '#f1ede6', C.sage, C.blue]), -0.68, 0.82, -0.08, 12);
@@ -385,14 +388,26 @@ function station(x, dz, facing, def) {
 }
 
 function registerDesk(def, items, scr, R) {
-  const on = () => { appScreen(def.screen, seeded(hash(def.id)))(scr.ctx, scr.w, scr.h); scr.tex.needsUpdate = true; };
-  const off = () => { scr.ctx.fillStyle = '#0f1110'; scr.ctx.fillRect(0, 0, scr.w, scr.h); scr.tex.needsUpdate = true; };
+  const screens = [scr, scr.secondary].filter(Boolean);
+  const on = () => {
+    for (const screen of screens) {
+      appScreen(screen.type, seeded(hash(def.id)))(screen.ctx, screen.w, screen.h);
+      screen.tex.needsUpdate = true;
+    }
+  };
+  const off = () => {
+    for (const screen of screens) {
+      screen.ctx.fillStyle = '#0f1110'; screen.ctx.fillRect(0, 0, screen.w, screen.h);
+      screen.tex.needsUpdate = true;
+    }
+  };
   DESKS[def.id] = { items, on, off, scr };
 }
 // masanı aktiv/boş et: əşyalar və monitor
 export function setDesk(id, active) {
   const d = DESKS[id]; if (!d) return;
   d.items.visible = active; active ? d.on() : d.off(); d.scr.active = active;
+  d.scr.revision = (d.scr.revision || 0) + 1;
   if (d.work) { d.g.visible = active; d.chair.visible = active; }
 }
 
@@ -411,6 +426,18 @@ const STAGE_G = { 1: S1, 2: S2, 3: S3 };
 const at = (g, n) => { P = g; BUILD_STAGE = n; };
 const glass = M('#dfe8ea', { o: 0.16 });
 const wallH = 4.2;
+const cutawayWalls = [];
+function cutawayWall(axis, outside) {
+  const wall = new THREE.Group();
+  wall.name = axis === 'x' ? 'west-wall' : 'north-wall';
+  wall.userData.dyn = true;
+  P.add(wall);
+  cutawayWalls.push({ wall, axis, outside });
+  return wall;
+}
+export function updateWallCutaway(position) {
+  for (const { wall, axis, outside } of cutawayWalls) wall.visible = position[axis] >= outside;
+}
 function wall(x, z, w, d, h = wallH) {
   const m = new THREE.Mesh(tiled(new THREE.BoxGeometry(w, h, d), Math.max(w, d) / 4, h / 4), MAP(wallTex));
   m.position.set(x, h / 2, z); m.receiveShadow = true; P.add(m);
@@ -418,18 +445,17 @@ function wall(x, z, w, d, h = wallH) {
 }
 function floorRect(x0, z0, x1, z1) {
   const w = x1 - x0, d = z1 - z0;
-  const m = new THREE.Mesh(tiled(new THREE.PlaneGeometry(w, d), w / 8, d / 8), MAP(floorTex));
+  const repeat = floorTex ? 8 : CONCRETE_REPEAT_METRES;
+  const geometry = tiled(new THREE.PlaneGeometry(w, d), w / repeat, d / repeat);
+  const uv = geometry.attributes.uv;
+  // Keep the concrete's joints aligned when adjacent floor sections open.
+  if (!floorTex) {
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + (x0 + 20) / repeat, uv.getY(i) - (z1 + 14) / repeat);
+  }
+  const m = new THREE.Mesh(geometry, floorTex ? MAP(floorTex) : concreteSurface);
   m.rotation.x = -PI / 2; m.position.set((x0 + x1) / 2, 0.001, (z0 + z1) / 2); m.receiveShadow = true; P.add(m);
   box(P, w + 0.2, 0.4, d + 0.2, '#cfc6b8', (x0 + x1) / 2, -0.21, (z0 + z1) / 2, 0.02, false).receiveShadow = true;
 }
-// pəncərələr arası sütun, üst tir, altlıq: standartda düz suvaq rəngi, başqa örtükdə divarın teksturası
-function pier(p, w, h, d, x, y, z) {
-  if (!WALL) return box(p, w, h, d, C.plaster, x, y, z, 0, false);
-  const m = new THREE.Mesh(tiled(new THREE.BoxGeometry(w, h, d), Math.max(w, d) / 4, h / 4), MAP(wallTex)); m.position.set(x, y, z); m.receiveShadow = true; p.add(m); return m;
-}
-// şimal divarı: pəncərələrlə sütunlar arasındakı boşluqlar standartda fonun rəngindədir (suvaqla eyni ton).
-// Başqa örtükdə həmin boşluqlar görünməsin deyə pəncərələrin arxasında bütöv divar (2 mesh)
-function northBacking(x0, x1) { if (WALL) pier(P, x1 - x0, wallH, 0.1, (x0 + x1) / 2, wallH / 2, -14.32); }
 function steelGlass(x0, z0, x1, z1, h = 3.0, mat = glass) {
   const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(z1 - z0, x1 - x0);
   const g = new THREE.Group(); g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); g.rotation.y = -ang; P.add(g);
@@ -437,19 +463,6 @@ function steelGlass(x0, z0, x1, z1, h = 3.0, mat = glass) {
   box(g, len, 0.05, 0.07, C.iron, 0, h, 0, 0); box(g, len, 0.05, 0.07, C.iron, 0, 0.025, 0, 0); box(g, len, 0.03, 0.07, C.iron, 0, h * 0.7, 0, 0);
   for (let i = 0; i <= Math.ceil(len / 1.0); i++) box(g, 0.03, h, 0.07, C.iron, -len / 2 + Math.min(len, i * 1.0), h / 2, 0, 0);
   B(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), 0.22);
-}
-// Pəncərələr paylaşılan səma materialını (şəhər siluetli tekstura) göstərir; uv dünya x-inə görə seçilir, şəhər pəncərələr arasında fasiləsiz davam edir.
-function factoryWindow(x, w, z = -14.1) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); P.add(g);
-  const H = 3.4, y0 = 0.6;
-  const pg = new THREE.PlaneGeometry(w, H), uv = pg.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setX(i, (x + (uv.getX(i) - 0.5) * w - SKY_X0) / (SKY_X1 - SKY_X0));
-  const pane = new THREE.Mesh(pg, skyMat); pane.position.y = y0 + H / 2; g.add(pane);
-  const f = (bw, bh, fx, fy) => box(g, bw, bh, 0.05, C.iron, fx, fy, 0.03, 0, false);
-  f(w, 0.08, 0, y0); f(w, 0.08, 0, y0 + H);
-  for (let i = 0; i <= 4; i++) f(0.04, H, -w / 2 + i * w / 4, y0 + H / 2);
-  for (let j = 1; j < 5; j++) f(w, 0.03, 0, y0 + j * H / 5);
-  pier(g, w, y0, 0.3, 0, y0 / 2, 0);
 }
 // sakit çərçivəli şəkil (art: sade): yazısız, palitradan yumşaq formalar, ağ haşiyə
 const CALM = [['#e6dfd1', '#8fa39a', '#c9a98a'], ['#dfe3dc', '#b4643f', '#d8c9b2'], ['#ece6da', '#36546b', '#a9b8ad'], ['#e2ddd0', '#6f7c74', '#d9b48a']];
@@ -481,16 +494,14 @@ function poster(x, y, z, rotY, w, h, bg, title, sub, accent) {
   const m = basicPlane(w, h, tex); m.position.set(x + (rotY ? 0.02 : 0), y, z + (rotY ? 0 : 0.02)); m.rotation.y = rotY; P.add(m);
 }
 function sofa(x, z, rot, w = 4.0, color = C.sand) {
-  const n = Math.max(1, Math.round(w / 1.9)), ux = Math.cos(rot), uz = -Math.sin(rot);
-  for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 1.9; K(P, 'loungeSofa', x + ux * o, z + uz * o, rot + FIX.loungeSofa, { color, only: /carpet/ }); }
-  const pe = n * 0.95 - 0.3; // yastıq divanın kənarında: oturan yerlərə düşmür
-  K(P, 'pillowBlue', x - ux * pe, z - uz * pe, rot, { y: 0.45 });
+  studioSofa(P, x, z, rot, w, color);
 }
-function armchair(x, z, rot, color = C.greenSoft) { KB('loungeChair', x, z, rot, { color, only: /carpet/ }); }
+function armchair(x, z, rot, color = C.greenSoft) {
+  loungeChair(P, x, z, rot, color);
+  B(x - 0.46, z - 0.46, x + 0.46, z + 0.46, 0.07);
+}
 function shelf(x, z, rotY, w, seed, h = 2.0) {
-  const n = Math.max(1, Math.round(w / 0.78)), ux = Math.cos(rotY), uz = -Math.sin(rotY);
-  for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 0.78; K(P, h < 1.5 ? 'bookcaseOpenLow' : 'bookcaseOpen', x + ux * o, z + uz * o, rotY + FIX.bookcaseOpen); }
-  if (seeded(seed)() < 0.7) K(P, 'plantSmall2', x + ux * (w / 2 - 0.3), z + uz * (w / 2 - 0.3), 0, { y: h < 1.5 ? 0.95 : 1.72, s: 1.6 });
+  studioStorage(P, x, z, rotY, w, h, seed);
 }
 
 /* ---------------- bayram bəzəyi (ayarlar: look.decor → decorFor) ----------------
@@ -616,21 +627,16 @@ function decorate() {
 export const SEATS = {};
 const defOf = id => TEAM.find(t => t.id === id);
 const TABLES = [], SLOTS = [];
-// Masa çaları: ayarlarda mebel seçilibsə (təbii, tünd, ağ) hamısı o tonlarda, yoxsa qarışıq 4 variant.
-const DESK_TINT = { tebii: [null, '#a07a55', '#8f6c4c'], tund: ['#4a3426', '#3b2b20', '#5a4030'], ag: ['#ece6da', '#e4dccb', '#f3efe6'], qara: ['#27282a', '#1f2021', '#2f3032'] }[WORLD.look?.furniture] || [null, '#8f6c4c', '#e4dccb', '#b7c8bd'];
+const DESK_TINT = { tebii: '#eadbc7', tund: '#876451', ag: '#f4efe7', qara: '#4a4845' }[LOOK.furniture] || '#ebdac2';
 function table(cx, z, n, stage) {
   const L = n * 1.5 + 0.1;
   const tg = new THREE.Group(); tg.visible = false; tg.userData.dyn = true; P.add(tg);
-  floorPatch(cx, z, L + 2.6, 4.8, parquetTex, 1.6, tg);
-  box(tg, L - 0.6, 0.06, 0.14, C.iron, cx, 3.3, z, 0.01, false);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.7, 0.08), lampMat); strip.rotation.x = PI / 2; strip.position.set(cx, 3.265, z); tg.add(strip);
-  for (const sx of [-1, 1]) cyl(tg, 0.005, 0.005, 0.9, C.iron, cx + sx * (L / 2 - 0.6), 3.75, z, 4, false);
+  floorPatch(cx, z, L + 2.36, 4.44, linenSurface('#b2b8ad'), 0.82, tg);
+  studioBench(tg, cx, z, L, DESK_TINT);
   const T = { tg, stage, rect: [cx - L / 2, z - 1.08, cx + L / 2, z + 1.08], slots: [] };
   BLOCKS.push({ r: [...T.rect, 0.12], stage, vis: () => T.tg.visible });
   for (let i = 0; i < n * 2; i++) {
     const side = i % 2 ? -1 : 1, k = i >> 1, x = cx + (k - (n - 1) / 2) * 1.5;
-    const dv = DESK_TINT[(TABLES.length * 3 + i) % DESK_TINT.length]; // 4 masa variantı: rəng və üst
-    K(tg, 'desk', x, z - side * 0.54, (side > 0 ? 0 : PI) + FIX.desk, dv ? { color: dv, only: /wood/ } : {}); // hər yerin öz masası (Kenney)
     const spare = new THREE.Group(); spare.position.set(x, 0, z - side * 0.48); spare.rotation.y = side > 0 ? 0 : PI; spare.userData.dyn = true; tg.add(spare);
     const RS = seeded(TABLES.length * 17 + i + 3), kind = RS() * 6 | 0;
     const sp = (geo, col, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geo, M(col)); m.position.set(px, py, pz); m.rotation.y = ry; m.castShadow = true; spare.add(m); return m; };
@@ -656,12 +662,27 @@ export const poiOpen = p => p.stage <= STAGE.cur;
 /* =============== 1-ci mərhələ: kiçik otaq =============== */
 at(S1, 1);
 floorRect(-20, -2, -4, 14);
+floorPatch(-16.73, 9.77, 6.55, 5.12, oakFloorSurface, 2.42, P, undefined, 0.52);
+floorPatch(-7.98, 11.68, 6.0, 4.62, oakFloorSurface, 2.42, P, undefined, 0.84);
 // qərb divarı (cənub hissəsi) və cənubda alçaq kəsik divar
+wall(-17.55, 14.15, 5.2, 0.3, 0.25);
+wall(-8.45, 14.15, 9.2, 0.3, 0.25);
+const west1 = cutawayWall('x', -20.3);
+P = west1;
 wall(-20.15, 6, 0.3, 16.3);
-wall(-12, 14.15, 16.3, 0.3, 0.25);
+{
+  const rail = ashSurface('#d6b894');
+  box(P, 0.056, 0.11, 6.68, rail, -19.953, 3.18, 1.25, 0.022, false);
+  box(P, 0.077, 0.046, 5.92, lampMat, -19.916, 3.101, 1.25, 0.007, false);
+  for (const z of [-1.55, 4.03]) box(P, 0.084, 2.87, 0.38, '#a27562', -19.954, 1.618, z, 0.018, false);
+}
 // qərb divarında: lövhə, ad, ekran, təqvim, saat, afişa
 export const kanbanTex = canvasTex(1024, 446, () => {});
-{ const k = basicPlane(4.4, 1.92, kanbanTex); k.position.set(-19.97, 1.85, 0.9); k.rotation.y = PI / 2; P.add(k); box(P, 0.05, 2.1, 4.6, C.oak, -20.0, 1.85, 0.9, 0.01, false); }
+{
+  const k = basicPlane(4.4, 1.92, kanbanTex); k.position.set(-19.823, 1.85, 0.94); k.rotation.y = PI / 2; P.add(k);
+  box(P, 0.064, 2.13, 4.62, ashSurface('#dabfa2'), -19.861, 1.85, 0.94, 0.019, false);
+  box(P, 0.245, 0.079, 4.68, ashSurface(), -19.841, 0.735, 0.94, 0.026, false);
+}
 const SIGN = { z: 3.2, w: 4.6, size: 72, mesh: wallText(WORLD.company.toUpperCase(), -19.97, 3.55, 3.2, PI / 2, 4.6, 72, WALL_DARK ? '#f4ede2' : undefined) }; // kərpicdə və tünd divarda açıq yazı
 export const dashTex = canvasTex(1024, 444, () => {});
 { const d = basicPlane(3.4, 1.48, dashTex); d.position.set(-19.95, 1.95, 12.2); d.rotation.y = PI / 2; P.add(d); box(P, 0.08, 1.6, 3.55, '#141514', -20.0, 1.95, 12.2, 0.01, false); }
@@ -698,28 +719,40 @@ poster(-19.97, 2.0, 5.2, PI / 2, 0.8, 1.12, POSTER_ACCENT, 'Çatdırılma', 'res
     g.strokeStyle = '#b42318'; g.lineWidth = 3; g.beginPath(); g.arc(228, 258, 20, 0, 7); g.stroke(); });
   const cm = basicPlane(0.5, 0.66, cal); cm.position.set(-19.96, 1.9, 6.4); cm.rotation.y = PI / 2; P.add(cm);
 }
-// mətbəx küncü: qərb divarı boyu (plitə döşəmə)
-floorPatch(-17.4, 9.3, 5.4, 5.4, tileTex, 2.2);
-pendant(-16.6, 9.0, 2.5);
-for (let i = 0; i < 4; i++) KB(i === 3 ? 'kitchenSink' : 'kitchenCabinet', -19.55, 7.55 + i * 0.84, -PI / 2, { block: false });
-K(P, 'kitchenCoffeeMachine', -19.55, 7.6, -PI / 2 + FIX.kitchenCoffeeMachine, { y: 0.88 });
-K(P, 'kitchenMicrowave', -19.55, 9.3, -PI / 2, { y: 0.88 });
-KB('kitchenFridge', -19.55, 11.1, -PI / 2, { block: false });
-K(P, 'kitchenCabinetUpper', -19.75, 8.4, -PI / 2, { y: 1.75 }); K(P, 'kitchenCabinetUpper', -19.75, 9.25, -PI / 2, { y: 1.75 });
+P = S1;
+// Qəhvə barı və oturacaqlar eyni keçidlərə xidmət edir.
+haloPendant(P, -16.6, 9.0, 2.73, 0.70);
+kitchenette(P, west1, -19.56, 8.80);
+espressoMachine(P, -19.55, 7.6);
+refrigerator(P, -19.55, 11.1);
 B(-20, 7.1, -19.05, 11.6, 0.05);
-KB('tableRound', -16.6, 9.0, 0, { pad: 0.05 });
-// masanın hündürlüyü 0.72-dir: bar kürsüsü (0.85) əvəzinə adi stul; kiçik stulda omba stulun mərkəzindən 0.09 m irəlidədir
-K(P, 'chairCushion', -17.59, 9.0, PI / 2, { color: C.greenSoft, only: /carpet/ }); K(P, 'chairCushion', -15.61, 9.0, -PI / 2, { color: C.greenSoft, only: /carpet/ });
+pedestalTable(P, -16.6, 9.0, 0.69);
+B(-17.28, 8.40, -15.92, 9.60, 0.05);
+cafeChair(P, -17.50, 9.0, PI / 2, '#77887d');
+cafeChair(P, -15.70, 9.0, -PI / 2, '#77887d');
 poi({ id: 'coffee', x: -18.9, z: 7.8, rot: -PI / 2, text: 'Qəhvə hazırlayır', anim: 'drink', status: 'break' });
 poi({ id: 'tea', x: -18.9, z: 9.5, rot: -PI / 2, text: 'Çay dəmləyir', anim: 'drink', status: 'break' });
 poi({ id: 'kt1', x: -17.5, z: 9.0, rot: PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Çay üstündə söhbət', anim: 'talk', status: 'break' });
 poi({ id: 'kt2', x: -15.7, z: 9.0, rot: -PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Qısa fasilə', anim: 'drink', status: 'break' });
 // Elvinin şüşə otağı (1-ci mərhələnin şimal-şərq küncü)
-floorPatch(-6.75, 0.75, 5.5, 5.5, parquetTex, 1.6);
-steelGlass(-9.5, -2, -9.5, 2.0); steelGlass(-9.5, 3.5, -5.6, 3.5);
+floorPatch(-6.75, 0.75, 5.15, 5.1, carpetTex, 1.6, P, '#a6a797');
+steelGlass(-9.5, -2, -9.5, 2.0, 3.36); steelGlass(-9.5, 3.5, -5.6, 3.5, 3.36);
+{
+  const doorway = new THREE.Group(); doorway.position.set(-9.5, 0, 3.5); P.add(doorway);
+  box(doorway, 1.38, 0.064, 0.069, C.iron, 0, 3.36, -0.72, 0.012, false).rotation.y = PI / 2;
+  box(doorway, 1.14, 3.03, 0.038, glass, 0.58, 1.535, 0, 0, false);
+  for (const x of [0.014, 1.16]) box(doorway, 0.048, 3.13, 0.058, C.iron, x, 1.58, 0, 0.005, false);
+  for (const y of [0.045, 3.11]) box(doorway, 1.18, 0.054, 0.058, C.iron, 0.58, y, 0, 0.005, false);
+  box(doorway, 0.065, 0.235, 0.043, '#aa8c5d', 1.02, 1.16, 0.052, 0.01, false);
+}
 {
   const g = new THREE.Group(); g.position.set(-6.75, 0, 0.6); P.add(g);
-  box(g, 2.2, 0.05, 1.0, C.walnut, 0, 0.75, 0, 0.01); for (const sx of [-1, 1]) box(g, 0.06, 0.73, 0.9, C.iron, sx * 1.0, 0.365, 0, 0);
+  box(g, 2.2, 0.086, 1.0, ashSurface(DESK_TINT), 0, 0.732, 0, 0.042);
+  const finish = ashSurface('#b88c67');
+  box(g, 0.37, 0.69, 0.76, finish, -0.86, 0.352, 0.026, 0.052);
+  for (const y of [0.217, 0.426, 0.602]) box(g, 0.307, 0.019, 0.024, C.iron, -0.86, y, -0.356, 0.006);
+  box(g, 0.13, 0.69, 0.79, finish, 0.93, 0.349, 0.0, 0.062).rotation.z = 0.10;
+  box(g, 1.66, 0.21, 0.081, linenSurface('#879285'), 0.03, 0.569, 0.376, 0.028);
   const tex = canvasTex(384, 240, appScreen('dash', seeded(1)));
   const scr = SCREENS.cmo = { tex, ctx: tex.userData.ctx, type: 'dash', w: 384, h: 240 };
   const m = monitor(g, 0, 0.775, 0.25, 0, 0.9, scr); m.userData.agentId = 'cmo'; screenMeshes.push(m);
@@ -749,18 +782,17 @@ table(-14.5, 3.2, 3, 1);
   B(-12, 7.2, -10, 8.0, 0.1);
   poi({ id: 'wb', x: -11.3, z: 8.6, rot: PI - 0.3, text: 'Ağ lövhəyə ideya yazır', anim: 'present', status: 'think' });
 }
-// divan küncü (cənub-şərq)
-floorPatch(-7.5, 11.6, 6.4, 4.4, parquetTex, 1.6);
-rug(-7.8, 11.4, 4.6, 3.2, '#d8c9b2');
-sofa(-8.2, 13.1, 0, 3.6); B(-10.1, 12.6, -6.3, 13.7, 0.05);
-KB('tableCoffee', -8.2, 11.5, 0); pendant(-8.2, 11.5, 2.4);
-armchair(-5.2, 11.2, -PI / 2);
+// Launjun mebeli görüş oturacaqlarının əvvəlki koordinatlarını saxlayır.
+floorPatch(-7.8, 11.58, 4.77, 3.71, linenSurface('#d3c3ad'), 0.82);
+sofa(-8.2, 13.1, 0, 3.6, '#b87759'); B(-10.1, 12.6, -6.3, 13.7, 0.05);
+loungeTable(P, -8.2, 11.5); B(-9.01, 10.98, -7.39, 12.02, 0.07);
+haloPendant(P, -8.2, 11.5, 2.65, 0.91);
+armchair(-5.2, 11.2, -PI / 2, '#d8c5ae');
 const SOFA1 = [[-9.25, 13.1], [-8.2, 13.1], [-7.15, 13.1]], ARM1 = [-5.2, 11.2];
 SOFA1.forEach(([x, z], i) => poi({ id: 'sofa' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Divanda fikirləşir', 'Telefonda trendlərə baxır', 'Podkast dinləyir'][i], anim: 'phone', status: 'break' }));
 poi({ id: 'arm1', x: ARM1[0], z: ARM1[1], rot: -PI / 2, drop: SIT.lounge, text: 'Jurnal vərəqləyir', anim: 'phone', status: 'break' });
 // döşəmə lampası
-KB('lampRoundFloor', -4.8, 13.3, 0);
-K(P, 'radio', -8.6, 11.5, 0.3, { y: 0.46 });
+standingLight(P, -4.8, 13.3); B(-5.02, 13.08, -4.58, 13.52, 0.05);
 // pişik yatağı
 export const CAT_BED = { x: -11.6, z: 12.9 };
 {
@@ -768,10 +800,10 @@ export const CAT_BED = { x: -11.6, z: 12.9 };
   const pad = new THREE.Mesh(CG(0.26, 0.26, 0.04, 20), M('#e9dcc6', { r: 1 })); pad.position.set(CAT_BED.x, 0.03, CAT_BED.z); P.add(pad);
   cyl(P, 0.09, 0.08, 0.05, '#36546b', CAT_BED.x + 0.6, 0.025, CAT_BED.z - 0.1, 14);
 }
-// giriş: beton zolaq, döşəkçə, asılqan, çətir
-floorPatch(-14, 13, 8.4, 2.8, concreteTex, 4);
+// Girişin döşəkçəsi və qozdan hazırlanmış aşağı kandar.
 {
   const mat = new THREE.Mesh(BG(2.2, 0.03, 1.1), M('#6b5a48')); mat.position.set(-14, 0.015, 13.3); mat.receiveShadow = true; P.add(mat);
+  box(P, 2.26, 0.031, 0.19, '#887048', -14, 0.013, 13.95, 0.012, false);
   KB('coatRackStanding', -16.4, 13.4, 0); K(P, 'trashcan', -17.3, 13.5, 0, { s: 0.7 });
   B(-17.5, 13.1, -16.1, 13.8, 0.05);
 }
@@ -787,22 +819,35 @@ decorate();
 
 /* 1-ci mərhələnin müvəqqəti arakəsmələri: şimal divarı (z=-2) və şərqdə alçaq divar (x=-4) */
 at(PART1, 1);
-wall(-12, -2.15, 16.3, 0.3);
 wall(-4.0, 6, 0.3, 16.3, 0.25);
-poster(-14, 2.0, -1.98, 0, 0.8, 1.12, '#7a3e33', 'Yay endirimi', 'mebel mağazası · 2024', '#f2c9a0');
-poster(-16.6, 2.0, -1.98, 0, 0.8, 1.12, '#36546b', 'Sağlam bahar', 'klinika · 2025', '#e8a3a0');
+P = cutawayWall('z', -2.3);
+studioWindowWall(P, -20.15, -3.85, -2.15, 8, MAP(wallTex));
+{
+  // Low storage meets the glazing without interrupting the walk through the CMO room.
+  const casework = box(P, 4.52, 0.43, 0.44, ashSurface(), -15.65, 0.266, -1.73, 0.033);
+  casework.name = 'studio-window-console';
+  box(P, 4.48, 0.055, 0.48, ashSurface('#dcc3a5'), -15.65, 0.50, -1.73, 0.019);
+  for (let i = 0; i < 5; i++) {
+    const x = -17.45 + i * 0.9;
+    box(P, 0.85, 0.375, 0.037, i % 2 ? '#819082' : '#a27a61', x, 0.266, -1.498, 0.010);
+    box(P, 0.18, 0.018, 0.025, '#685444', x, 0.361, -1.471, 0.005, false);
+  }
+  B(-17.92, -1.95, -13.38, -1.47, 0.035, () => PART1.visible);
+}
 { const clk = canvasTex(256, 256, (g) => { g.fillStyle = '#f7f4ee'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill(); g.strokeStyle = '#2b2d2f'; g.lineWidth = 10; g.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.fillStyle = '#2b2d2f'; g.fillRect(128 + Math.sin(a) * 96 - 3, 128 - Math.cos(a) * 96 - 3, 6, 6); } });
-  const c = basicPlane(0.6, 0.6, clk, true); c.position.set(-18.5, 3.1, -1.97); P.add(c); }
+  const c = basicPlane(0.57, 0.57, clk, true); c.position.set(-19.37, 3.15, -1.90); P.add(c); }
 
 /* =============== 2-ci mərhələ: divar sökülür, yan otaqlar =============== */
 at(S2, 2);
 floorRect(-20, -14, 8, -2); floorRect(-4, -2, 8, 14);
-wall(-20.15, -8, 0.3, 12.3);
 wall(2, 14.15, 12.3, 0.3, 0.25);
-for (const [x, w] of [[-16.5, 5.0], [-10, 5.0], [-3.5, 5.0], [3, 5.0]]) factoryWindow(x, w);
-for (const x of [-19.7, -13.25, -6.75, -0.25, 5.75, 7.85]) pier(P, 0.6, wallH, 0.4, x, wallH / 2, -14.1);
-pier(P, 28.4, 0.6, 0.4, -6, wallH - 0.3, -14.1);
-northBacking(-20, 8);
+const west2 = cutawayWall('x', -20.3);
+P = west2;
+wall(-20.15, -8, 0.3, 12.3);
+P = S2;
+P = cutawayWall('z', -14.35);
+studioWindowWall(P, -20.15, 8.0, -14.15, 15, MAP(wallTex));
+P = S2;
 // sökülən divarın yerində çuqun sütunlar
 for (const [x, z] of [[-4, -2], [-4, 6], [-12, -2]]) { cyl(P, 0.16, 0.18, wallH, C.iron, x, wallH / 2, z, 16); cyl(P, 0.26, 0.26, 0.12, C.iron, x, wallH - 0.06, z, 16); B(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0.1); }
 // Elvinin otağına şimal və şərq şüşəsi
@@ -816,17 +861,17 @@ export const slideTex = canvasTex(640, 360, (g, w, h) => {
 const MEET2 = [];
 {
   floorPatch(-16.5, -10.5, 7, 7, carpetTex, 2, P, '#4f7d6c');
-  pendant(-16.5, -10.5, 2.3, 0.2);
+  haloPendant(P, -16.5, -10.5, 2.58, 1.02);
   steelGlass(-20, -7, -15, -7); steelGlass(-13, -14, -13, -9);
   rug(-16.5, -10.5, 4.4, 4.4, '#c9bfae');
-  cyl(P, 1.2, 1.2, 0.05, C.oak, -16.5, 0.75, -10.5, 40); cyl(P, 0.12, 0.3, 0.73, C.iron, -16.5, 0.365, -10.5, 16); B(-17.7, -11.7, -15.3, -9.3, 0.1);
+  pedestalTable(P, -16.5, -10.5, 1.20, 0.78); B(-17.7, -11.7, -15.3, -9.3, 0.1);
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * PI * 2 + 0.2, x = -16.5 + Math.sin(a) * 1.8, z = -10.5 + Math.cos(a) * 1.8;
     const rot = Math.atan2(-16.5 - x, -10.5 - z);
     MEET2.push({ x, z, rot, drop: SIT.chair }); chair(x, z, rot, '#6b5a48'); addCost(x, z, 0.45, 5);
   }
-  const tv = basicPlane(3.0, 1.7, slideTex); tv.position.set(-19.97, 1.8, -10.5); tv.rotation.y = PI / 2; P.add(tv);
-  box(P, 0.06, 1.8, 3.1, '#141514', -19.99, 1.8, -10.5, 0.01, false);
+  const tv = basicPlane(3.0, 1.7, slideTex); tv.position.set(-19.97, 1.8, -10.5); tv.rotation.y = PI / 2; west2.add(tv);
+  box(west2, 0.06, 1.8, 3.1, '#141514', -19.99, 1.8, -10.5, 0.01, false);
 }
 // telefon kabinələri (x=7 boyunca, qapısı qərbə baxır)
 for (const [i, z] of [[0, -12.4], [1, -9.6]]) {
@@ -845,9 +890,12 @@ shelf(-1.5, -13.6, 0, 3.6, 43); B(-3.3, -13.85, 0.3, -13.35, 0.05);
 poi({ id: 'books', x: -8.5, z: -12.7, rot: PI, text: 'Rəfdən kitab götürür', anim: 'idle', status: 'break' });
 poi({ id: 'win1', x: -3.5, z: -12.6, rot: PI, text: 'Pəncərədən baxır', anim: 'drink', status: 'break' });
 // ikinci divan küncü
+floorPatch(2.0, 11.95, 5.97, 4.1, oakFloorSurface, 2.42, P, undefined, 0.74);
 sofa(2.0, 13.1, 0, 3.6, C.greenSoft); B(0.1, 12.6, 3.9, 13.7, 0.05);
 [[0.95, 13.1], [2.0, 13.1], [3.05, 13.1]].forEach(([x, z], i) => poi({ id: 'sofb' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Kofe ilə dincəlir', 'Qeydlərinə baxır', 'Telefonda danışır'][i], anim: i === 2 ? 'phone' : 'drink', status: 'break' }));
+P = west2;
 poster(-19.97, 2.0, -4.4, PI / 2, 0.8, 1.12, '#33423e', 'Tətbiq 2.0', 'mobil tətbiq · 2025', '#8fc7a6');
+P = S2;
 plants([[-11.2, -13.3, 1, true], [7.2, 6.5, 1, true], [-5, -6, 0.9], [-1.5, -6.5, 0.8], [6.8, -3.8, 0.8]],
   [[-19.3, -6.2, 1, true], [7.3, 0.6, 0.9, true], [7.3, 11, 0.8], [2.6, -13.3, 0.9, true]]);
 
@@ -859,10 +907,9 @@ wall(8.0, 0, 0.3, 28.3, 0.25);
 at(S3, 3);
 floorRect(8, -14, 20, 14);
 wall(14, 14.15, 12.3, 0.3, 0.25); wall(20.15, 0, 0.3, 28.6, 0.25);
-for (const x of [11, 17]) factoryWindow(x, 5.0);
-for (const x of [8.15, 13.95, 19.7]) pier(P, 0.6, wallH, 0.4, x, wallH / 2, -14.1);
-pier(P, 12.4, 0.6, 0.4, 14, wallH - 0.3, -14.1);
-northBacking(8, 20.3);
+P = cutawayWall('z', -14.35);
+studioWindowWall(P, 8.0, 20.30, -14.15, 6, MAP(wallTex));
+P = S3;
 for (const [x, z] of [[8, -6], [8, 6]]) { cyl(P, 0.16, 0.18, wallH, C.iron, x, wallH / 2, z, 16); B(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0.1); }
 // səs studiyası (şimal-şərq)
 {
@@ -887,20 +934,23 @@ for (const [x, z] of [[8, -6], [8, 6]]) { cyl(P, 0.16, 0.18, wallH, C.iron, x, w
 table(12.5, -3.0, 3, 3);
 table(12.5, 3.4, 3, 3);
 // mətbəx: şərq kənarında
-for (let i = 0; i < 6; i++) K(P, i === 2 ? 'kitchenSink' : 'kitchenCabinet', 19.55, -5.2 + i * 0.84, PI / 2);
-K(P, 'kitchenCoffeeMachine', 19.55, -4.6, PI / 2 + FIX.kitchenCoffeeMachine, { y: 0.88 }); K(P, 'toaster', 19.55, -2.8, PI / 2, { y: 0.88 });
-K(P, 'kitchenFridgeLarge', 19.5, 0.2, PI / 2);
+kitchenette(P, P, 19.56, -3.45, PI, -1.19);
+espressoMachine(P, 19.55, -4.6, PI);
+refrigerator(P, 19.5, 0.2, PI);
 B(19.2, -5.7, 20, 0.7, 0.1);
 poi({ id: 'coffee3', x: 18.8, z: -4.6, rot: PI / 2, text: 'Qəhvə hazırlayır', anim: 'drink', status: 'break' });
 poi({ id: 'fridge', x: 18.7, z: 0.2, rot: PI / 2, text: 'Soyuducuya baxır', anim: 'idle', status: 'break' });
 floorPatch(18.6, -2.4, 2.8, 7.4, tileTex, 2.2);
 // böyük launj (cənub-şərq) və stolüstü tennis
 {
-  pendant(16.5, 10.8, 2.4);
-  floorPatch(16.5, 10.5, 7, 7, parquetTex, 1.6);
+  haloPendant(P, 16.5, 10.8, 2.65, 0.91);
+  floorPatch(16.5, 10.5, 7, 7, oakFloorSurface, 2.42, P, undefined, 0.81);
   rug(16.5, 10.5, 5, 4, '#6d8f80');
   sofa(16.5, 13.1, 0, 4.4, '#d3b896'); B(14.2, 12.6, 18.8, 13.7, 0.05);
-  KB('tableCoffeeGlass', 16.5, 10.8, 0); KB('lampSquareFloor', 19.2, 12.8, 0); K(P, 'televisionModern', 16.5, 8.1, PI, { y: 0 }); KB('cabinetTelevision', 16.5, 8.1, PI);
+  loungeTable(P, 16.5, 10.8); B(15.69, 10.28, 17.31, 11.32, 0.07);
+  standingLight(P, 19.2, 12.8); B(19.0, 12.6, 19.4, 13.0, 0.05);
+  K(P, 'televisionModern', 16.5, 8.1, PI, { y: 0 });
+  studioStorage(P, 16.5, 8.1, PI, 2.36, 0.63, 52); B(15.32, 7.84, 17.68, 8.36, 0.07);
   armchair(13.6, 10.4, PI / 2); armchair(19.3, 10.4, -PI / 2);
   [[15.35, 13.1], [16.5, 13.1], [17.65, 13.1]].forEach(([x, z], i) => poi({ id: 'sofc' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Divanda yarı uzanıb', 'Telefonda trendlərə baxır', 'Kitab oxuyur'][i], anim: 'phone', status: 'break' }));
   poi({ id: 'arm3', x: 13.6, z: 10.4, rot: PI / 2, drop: SIT.lounge, text: 'Eskiz dəftərinə çəkir', anim: 'think', status: 'break' });
@@ -918,6 +968,7 @@ plants([[8.8, -13.3, 1, true], [8.8, 13.2, 1, true], [19.2, 5.2, 0.9], [10, -6.5
   [[13.3, 13.4, 0.8], [8.6, -5.2, 0.9, true], [19.3, 2.2, 0.9, true]]);
 
 /* ---------------- mərhələ qruplarını birləşdir (masa/boş yer/şəxsi əşya qrupları dyn olduğu üçün toxunulmaz) ---------------- */
+for (const { wall } of cutawayWalls) mergeStatic(wall);
 for (const g of [S1, S2, S3, PART1, PART2]) mergeStatic(g);
 
 /* ---------------- hər personajın iş yeri: bir dəfə qurulur, oturanda yerinə köçür ---------------- */
@@ -937,7 +988,12 @@ function grow(g, on) {
   g.visible = true; anims.push({ g, t: 0, from: on ? 0.02 : 1, to: on ? 1 : 0.02, hide: !on });
 }
 // Mərhələyə görə lampa nöqtələri: həmişə ≤4 PointLight (kit.js), intensivlik gecə artır
-const LAMPS = { 1: [[-14.5, 3.2, 1.2], [-8.2, 11.4, 1]], 2: [[-14.5, 3.2, 1], [2, 3.2, 1], [-16.5, -10.5, 1], [-8.2, 11.4, 0.8]], 3: [[-14.5, 3.2, 1], [2, 3.2, 1], [12.5, 0.2, 1.3], [16.5, 10.6, 1]] };
+const LAMPS = {
+  1: [[-14.5, 3.2, 0.65], [-8.2, 11.4, 0.6], [-17.6, 9.0, 0.55], [-6.75, 0.9, 0.47]],
+  2: [[-14.5, 3.2, 0.76], [2, 3.2, 0.85], [-16.5, -10.5, 0.8], [-8.2, 11.4, 0.7]],
+  3: [[-14.5, 3.2, 0.76], [2, 3.2, 0.85], [12.5, 0.2, 0.92], [16.5, 10.6, 0.85]],
+};
+setLampAnchors(LAMPS[1]);
 export function updateOffice(dt) {
   for (let i = anims.length - 1; i >= 0; i--) {
     const a = anims[i]; a.t = Math.min(1, a.t + dt / 1.4);

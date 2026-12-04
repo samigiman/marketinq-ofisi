@@ -2,7 +2,7 @@
 //
 // UI qatı üçün qısa xülasə:
 //   REDUCED            – prefers-reduced-motion aktivdir (canlı obyekt: REDUCED.on)
-//   applyTime(min)     – simulyasiya saatına görə günəş, səma, işıq və lampalar (main.js hər kadr çağırır)
+//   applyTime(min)     – Bakı vaxtına görə günəş, səma, işıq və lampalar
 //   daylight           – { night: 0..1, lamps: 0..1, min } cari vəziyyət (yalnız oxumaq üçün)
 //   M(color, opts)     – paylaşılan MeshToonMaterial keşi (opts: o opacity, e emissive, ei, map, side)
 //   toonify(material)  – istənilən Standard materialı paylaşılan toon-a çevirir (Kenney modelləri üçün)
@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { officeText as l } from './locale.js';
 
 export { THREE };
 const stage = document.getElementById('stage');
@@ -29,7 +30,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.domElement.setAttribute('role', 'application');
-renderer.domElement.setAttribute('aria-label', 'Ofisin 3D görünüşü. Oxlarla kameranı sürüşdürün, personajı ad lövhəsindən seçin');
+renderer.domElement.setAttribute('aria-label', l(
+  'Ofisin 3D görünüşü. Oxlarla kameranı sürüşdürün. Gəzinti üçün V düyməsini basın.',
+  '3D office view. Use the arrow keys to pan. Press V to walk around.',
+));
 renderer.domElement.tabIndex = 0;
 stage.appendChild(renderer.domElement);
 
@@ -38,18 +42,22 @@ labelRenderer.domElement.className = 'labels';
 stage.appendChild(labelRenderer.domElement);
 
 export const scene = new THREE.Scene();
+export const office = new THREE.Group();
+scene.add(office);
 scene.background = new THREE.Color('#e6dfd2');
 scene.fog = new THREE.Fog('#e6dfd2', 90, 180);
 
-export const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 400);
+export const camera = new THREE.PerspectiveCamera(36, 1, 0.14, 400);
 camera.position.set(-1, 14, 18); // başlanğıcda komandaya yaxın: ofis böyüdükcə uzaqlaşmaq olar
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(-12, 0, 5);
 controls.enableDamping = !REDUCED.on;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = 1.36;
-controls.minDistance = 6;
+controls.minDistance = 2.1;
 controls.maxDistance = 95;
+controls.zoomToCursor = true;
+controls.screenSpacePanning = false;
 controls.keyPanSpeed = 18;
 controls.listenToKeyEvents(renderer.domElement); // kanvas fokusdadırsa ox düymələri kameranı sürüşdürür
 
@@ -79,7 +87,10 @@ export function resize() {
   const [w, h] = size();
   renderer.setPixelRatio(Math.min(devicePixelRatio, isNarrow() ? 1.5 : 2));
   renderer.setSize(w, h); labelRenderer.setSize(w, h);
-  camera.aspect = w / h; camera.fov = w / h < 0.8 ? 52 : 36; camera.updateProjectionMatrix(); // dar ekranda ofis bütöv görünsün
+  camera.aspect = w / h;
+  const verticalFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(19)) / camera.aspect));
+  camera.fov = THREE.MathUtils.clamp(verticalFov, 36, 74);
+  camera.updateProjectionMatrix();
   setShadowRes();
 }
 new ResizeObserver(resize).observe(stage);
@@ -143,7 +154,7 @@ export function applyTime(minRaw) {
   scene.background.copy(S.bg); scene.fog.color.copy(S.bg);
   // lampalar: nəzarət olunan sayda işıq, yalnız intensivlik
   const L = S.lamps;
-  lampLights.forEach((l, i) => { const a = anchors[i]; if (a) { l.position.set(a[0], 3.0, a[1]); l.intensity = L * (a[2] ?? 1) * 36; } else l.intensity = 0; });
+  lampLights.forEach((l, i) => { const a = anchors[i]; if (office.visible && a) { l.position.set(a[0], 3.0, a[1]); l.intensity = L * (a[2] ?? 1) * 36; } else l.intensity = 0; });
   lampMat.color.copy(_lampOff).lerp(_lampOn, L);
   for (const g of glowMats) { g.mat.emissive.copy(g.base); g.mat.emissiveIntensity = L * 1.1; }
   const q = Math.round(min / 3);
@@ -286,6 +297,3 @@ export function basicPlane(w, h, tex, transparent = false) {
 // Kanvasda istifadə olunan şriftlər (CSS ilə eyni).
 export const FONT = '"IBM Plex Sans", system-ui, sans-serif';
 export const MONO = '"IBM Plex Mono", ui-monospace, Menlo, monospace';
-
-export const office = new THREE.Group();
-scene.add(office);

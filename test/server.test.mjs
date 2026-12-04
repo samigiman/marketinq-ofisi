@@ -21,7 +21,7 @@ function startServer(outDir, delay = 0, extra = {}) {
     const t = setTimeout(() => { p.kill(); reject(new Error('server başlamadı: ' + out)); }, 15000);
     p.stdout.on('data', d => {
       out += d; const m = out.match(/localhost:(\d+)/);
-      if (m) { clearTimeout(t); resolve({ p, base: `http://127.0.0.1:${m[1]}`, stop: () => new Promise(r => { p.once('close', r); p.kill('SIGKILL'); }) }); }
+      if (m) { clearTimeout(t); resolve({ p, base: `http://127.0.0.1:${m[1]}`, stop: (signal = 'SIGKILL') => new Promise(r => { p.once('close', r); p.kill(signal); }) }); }
     });
     p.stderr.on('data', d => (out += d));
     p.on('error', reject);
@@ -178,14 +178,15 @@ test('əvvəldən saxlanmış buraxılmış mərhələlər də yarımçıq statu
 
 test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam edir', async () => {
   const dir = await tmp();
-  let s = await startServer(dir, 15);
+  let s = await startServer(dir, 15, { MAX_ACTIVE_CAMPAIGNS: '1' });
   let campaignId;
   try {
     const draft = await createDraft(s.base, 'Novruz 2027');
     const twoDone = waitEvent(s.base, ev => ev.type === 'campaign' && ev.phase === 'step-done' && ev.step === 1);
     await approveDraft(s.base, draft);
     campaignId = draft.id;
-    assert.equal((await post(s.base, '/api/campaign', { brief: brief('İkinci') })).status, 409, 'eyni anda ikinci kampaniya olmaz');
+    const second = await createDraft(s.base, 'İkinci');
+    assert.equal((await approveDraft(s.base, second)).status, 409, 'iki qaralama mümkündür, eyni anda iki aktiv kampaniya işləyə bilməz');
     await twoDone;
     // yenidən qoşulan brauzer gedən kampaniyanı görür
     const hello = await waitEvent(s.base, ev => ev.type === 'hello');
@@ -195,7 +196,7 @@ test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam
 
   s = await startServer(dir, 0);
   try {
-    const [c] = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    const c = await fetch(s.base + '/api/campaigns').then(r => r.json()).then(list => list.find(item => item.id === campaignId));
     assert.equal(c.id, campaignId);
     assert.equal(c.status, 'interrupted');
     const from = c.steps.length;
@@ -209,10 +210,11 @@ test('server dayansa kampaniya yarımçıq qalır və qaldığı addımdan davam
     assert.equal(st.from, from);
     assert.equal(st.done.length, from);
     await done;
-    const [after] = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    const after = await fetch(s.base + '/api/campaigns').then(r => r.json()).then(list => list.find(item => item.id === campaignId));
     assert.equal(after.status, 'partial');
     assert.equal(after.steps.length, PIPE.length);
-    const state = JSON.parse(await readFile(path.join(dir, 'kampaniyalar', (await readdir(path.join(dir, 'kampaniyalar')))[0], 'state.json'), 'utf8'));
+    const folder = (await readdir(path.join(dir, 'kampaniyalar'))).find(name => name.endsWith('_' + campaignId));
+    const state = JSON.parse(await readFile(path.join(dir, 'kampaniyalar', folder, 'state.json'), 'utf8'));
     assert.equal(state.status, 'partial');
     assert.equal((await post(s.base, '/api/campaign/resume', { campaignId })).status, 409, 'bitmiş kampaniya davam etdirilmir');
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
@@ -251,6 +253,127 @@ test('KPI: hesabat yoxdursa boşdur, CSV qalıcıdır, səhv fayl əvvəlki hesa
     assert.equal(metrics.conversions, null);
     assert.equal(metrics.reach, null);
   } finally { if (s) await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('KPI tarixçəsi çoxsətirlidir, kampaniyaya bağlanır və naməlum valyutanı qəbul etmir', async () => {
+  const dir = await tmp();
+  const s = await startServer(dir);
+  try {
+    const campaign = await createDraft(s.base);
+    const send = csv => fetch(s.base + '/api/kpi?campaignId=' + campaign.id, {
+      method: 'POST', headers: { 'content-type': 'text/csv' }, body: csv,
+    });
+    const header = 'source,period_start,period_end,revenue,currency\n';
+    const row = 'CRM,2027-02-01,2027-02-07,120.50,AZN\n';
+    const first = await send(header + row + 'CRM,2027-02-08,2027-02-14,-10.25,AZN\n');
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).imported, 2);
+    assert.equal((await send(header + row.replace('AZN', 'ZZZ'))).status, 400);
+    const data = await fetch(s.base + '/api/kpi?campaignId=' + campaign.id).then(r => r.json());
+    assert.equal(data.total, 2);
+    assert.deepEqual(data.reports.map(r => r.metrics.revenue), [-10.25, 120.5]);
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('fərdi kampaniya planı əvəzedici işçi ilə icra olunur və mərhələ təsdiqini gözləyir', async () => {
+  const dir = await tmp();
+  const s = await startServer(dir);
+  try {
+    const plan = [{ key: 'motion', agentId: 'designer' }, { key: 'composer', agentId: 'copy' }];
+    const draft = await post(s.base, '/api/campaign', { brief: brief(), plan, pauseForReview: true }).then(r => r.json());
+    assert.equal(draft.total, 2);
+    assert.equal(draft.missing.length, 0);
+    const review = waitEvent(s.base, e => e.type === 'campaign' && e.phase === 'review');
+    assert.equal((await approveDraft(s.base, draft)).status, 200);
+    const motion = (await review).summary;
+    assert.equal(motion.steps[0].agentId, 'designer');
+    assert.equal(motion.steps[0].asset.kind, 'motion');
+    const assetUrl = s.base + '/api/campaign/asset?id=' + draft.id;
+    const sequence = await fetch(assetUrl + '&step=0').then(r => r.json());
+    assert.equal(sequence.frames.length, 2);
+    const control = (action, step) => post(s.base, '/api/campaign/control', { campaignId: draft.id, action, step });
+    const next = waitEvent(s.base, e => e.type === 'campaign' && e.phase === 'review' && e.summary.step === 1);
+    assert.equal((await control('accept', 0)).status, 200);
+    const audio = (await next).summary;
+    assert.equal(audio.steps[0].review, 'accepted');
+    assert.equal(audio.steps[1].asset.kind, 'audio');
+    const wave = Buffer.from(await fetch(assetUrl + '&step=1').then(r => r.arrayBuffer()));
+    assert.equal(wave.subarray(0, 4).toString(), 'RIFF');
+    const done = waitEvent(s.base, e => e.type === 'campaign' && e.phase === 'done');
+    assert.equal((await control('accept', 1)).status, 200);
+    await done;
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('söndürülmüş Ulduzgram tarixçəni saxlayır və işə qəbul üçün mesaj yazmır', async () => {
+  const dir = await tmp();
+  const file = path.join(dir, 'sosial.json');
+  const saved = { posts: [{ id: 'history', author: 'cmo', text: 'Saxlanılan paylaşım', comments: [], likes: [] }], chats: {}, stats: {} };
+  await writeFile(file, JSON.stringify(saved));
+  const s = await startServer(dir, 0, { SOCIAL: '0' });
+  try {
+    const feed = await fetch(s.base + '/api/social/feed').then(r => r.json());
+    assert.equal(feed[0].id, 'history');
+    assert.equal((await post(s.base, '/api/staff/hire', { id: 'junior' })).status, 200);
+    assert.deepEqual(await fetch(s.base + '/api/social/chats').then(r => r.json()), []);
+  } finally { await s.stop('SIGTERM'); }
+  try { assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved); }
+  finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('silinmiş əlavə işçinin id-si və yaddaşı restartdan sonra təkrar istifadə edilmir', async () => {
+  const dir = await tmp();
+  const member = name => ({ name, role: 'Kontent strateqi', dept: 'lead', gender: 'f' });
+  const setup = (s, extra) => post(s.base, '/api/setup', { version: 1, done: true, extra }).then(r => r.json());
+  let s = await startServer(dir, 0, { SOCIAL: '0' });
+  try {
+    const first = (await setup(s, [member('Ayla')])).config.extra[0].id;
+    assert.equal((await post(s.base, '/api/staff/hire', { id: first })).status, 200);
+    await setup(s, []);
+    await s.stop('SIGTERM');
+    s = null;
+    s = await startServer(dir, 0, { SOCIAL: '0' });
+    const second = (await setup(s, [{ ...member('Aysu'), id: first }])).config.extra[0].id;
+    assert.notEqual(second, first);
+    assert.equal((await fetch(s.base + '/api/agent?id=' + first)).status, 404);
+    const memory = await fetch(s.base + '/api/agent?id=' + second).then(r => r.json());
+    assert.equal(memory.count, 0);
+  } finally { if (s) await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('yarımçıq fərdi tapşırıq restartdan sonra təkrar başlana bilir', async () => {
+  const dir = await tmp();
+  let s = await startServer(dir, 200);
+  try {
+    const created = await post(s.base, '/api/task', { agentId: 'copy', text: 'Saxlanılan sınaq işi' }).then(r => r.json());
+    await s.stop();
+    s = null;
+    s = await startServer(dir);
+    const saved = await fetch(s.base + '/api/tasks').then(r => r.json());
+    assert.equal(saved.find(task => task.id === created.jobId)?.status, 'interrupted');
+    const done = waitEvent(s.base, event => event.type === 'job' && event.phase === 'done');
+    const retried = await post(s.base, '/api/task/retry', { id: created.jobId }).then(r => r.json());
+    assert.notEqual(retried.jobId, created.jobId);
+    assert.equal((await done).jobId, retried.jobId);
+    const repeated = await post(s.base, '/api/task/retry', { id: created.jobId }).then(r => r.json());
+    assert.equal(repeated.jobId, retried.jobId);
+  } finally { if (s) await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('iki kampaniya paralel işləyir və fasilə yalnız seçilmiş işi dayandırır', async () => {
+  const dir = await tmp();
+  const s = await startServer(dir, 150);
+  try {
+    const a = await createDraft(s.base, 'Birinci sınaq'), b = await createDraft(s.base, 'İkinci sınaq');
+    assert.equal((await approveDraft(s.base, a)).status, 200);
+    assert.equal((await approveDraft(s.base, b)).status, 200);
+    const hello = await waitEvent(s.base, event => event.type === 'hello');
+    assert.deepEqual(hello.campaigns.map(campaign => campaign.id).sort(), [a.id, b.id].sort());
+    const state = await post(s.base, '/api/campaign/control', { campaignId: a.id, action: 'pause' }).then(r => r.json());
+    assert.equal(state.status, 'paused');
+    const list = await fetch(s.base + '/api/campaigns').then(r => r.json());
+    assert.equal(list.find(campaign => campaign.id === b.id)?.status, 'running');
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('kompüter: tapşırıq personajın qovluğunda fayl yaradır, monitor jurnalı yazılır, qovluqdan çıxmaq olmur', async () => {
@@ -715,4 +838,25 @@ test('proqram: manifest serverdən ofisin adı ilə gəlir', async () => {
     assert.equal(m.name, 'Microsoft: ofis'); assert.equal(m.display, 'standalone');
     for (const i of m.icons) assert.equal((await fetch(s.base + i.src)).status, 200, i.src);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('kompüterə əlavə edilmiş mətn yalnız həmin işçinin tapşırığına bağlanır', async () => {
+  const dir = await tmp(), server = await startServer(dir), { base } = server;
+  try {
+    const response = await post(base, '/api/pc/file', { agentId: 'cmo', title: 'Sınaq brifi', text: 'Cümə gününün iş materialı.' });
+    assert.equal(response.status, 201, await response.clone().text());
+    const { file } = await response.json();
+    const read = id => fetch(base + '/api/pc/file?' + new URLSearchParams({ id, f: file }));
+    const listing = await fetch(base + '/api/pc?id=cmo').then(r => r.json());
+    assert.equal(listing.mode, 'mock');
+    assert.equal(listing.dir, undefined);
+    assert.ok(listing.files.some(row => row.f === file));
+    assert.match((await (await read('cmo')).json()).text, /Cümə gününün iş materialı/);
+    assert.equal((await read('copy')).status, 404);
+    assert.equal((await post(base, '/api/task', { agentId: 'copy', text: 'Brifi təhlil et', inputFile: file })).status, 404);
+    const done = waitEvent(base, ev => ev.type === 'job' && ev.phase === 'done');
+    assert.equal((await post(base, '/api/task', { agentId: 'cmo', text: 'Brifi təhlil et', inputFile: file })).status, 200);
+    await done;
+    assert.equal((await post(base, '/api/pc/file', { agentId: 'cmo', title: 'Böyük sənəd', text: 'a'.repeat(32_001) })).status, 400);
+  } finally { await server.stop(); await rm(dir, { recursive: true, force: true }); }
 });

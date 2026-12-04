@@ -25,16 +25,33 @@ function photo(kind, seed) {
 
 const get = u => fetch(u, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(r.status)));
 let view = 'feed', curThread = null;
+let openPostId = /^#post-[\w-]{1,64}$/.test(location.hash) ? location.hash.slice(1) : '';
+
+function sourcesList(sources) {
+  const links = (Array.isArray(sources) ? sources : []).slice(0, 6).flatMap(source => {
+    try {
+      const url = new URL(source?.url);
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return [];
+      return [`<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(source.title || url.hostname)}</a>`];
+    } catch { return []; }
+  });
+  return links.length ? `<div class="post-sources">${links.join('')}</div>` : '';
+}
 
 async function renderFeed() {
   const posts = await get('/api/social/feed');
-  $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article class="post panel">
-    <div class="hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}</small></div></div>
-    ${p.img ? `<img class="ph" src="/api/social/photo?id=${encodeURIComponent(p.id)}" width="960" height="720" loading="lazy" alt="${esc(p.name)} ofisdə çəkib">` : photo(p.photo, p.id)}
+  const focusedPost = document.activeElement?.closest('.post')?.id;
+  if (focusedPost) return;
+  $('#view').innerHTML = `<div class="feed">${posts.length ? posts.map(p => `<article id="post-${esc(p.id)}" class="post panel">
+    <div class="hd">${av(p.author, p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.role || '')} · ${ago(p.at)}${p.inquiryId ? (p.mode === 'demo' ? ' · Demo araşdırması' : ' · Araşdırma qeydi') : ''}</small></div></div>
+    ${p.inquiryId ? '' : p.img ? `<img class="ph" src="/api/social/photo?id=${encodeURIComponent(p.id)}" width="960" height="720" loading="lazy" alt="${esc(p.name)} ofisdə çəkib">` : photo(p.photo, p.id)}
     <div class="tx">${esc(p.text)}</div>
+    ${p.inquiryId ? sourcesList(p.sources) : ''}
     <div class="meta">${p.likes.length ? `${p.likes.length} bəyənmə: ${esc(p.likeNames.slice(0, 4).join(', '))}${p.likes.length > 4 ? '…' : ''}` : 'Hələ bəyənən yoxdur'}</div>
     ${p.comments.length ? `<div class="cm">${p.comments.slice(-4).map(c => `<div><b>${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')}</div>` : ''}
   </article>`).join('') : '<div class="empty">Hələ post yoxdur. Komanda tezliklə nəsə paylaşacaq.</div>'}</div>`;
+  const requested = openPostId && document.getElementById(openPostId);
+  if (requested) { requested.scrollIntoView({ block: 'start' }); openPostId = ''; }
 }
 async function renderChat() {
   const list = await get('/api/social/chats');
@@ -50,7 +67,7 @@ async function renderChat() {
 async function renderReport() {
   const { people, usage } = await get('/api/social/report');
   const max = Math.max(1, ...people.map(p => p.total.minutes));
-  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Model çağırışları son saatda: ${usage.llmLastHour}/${usage.max}.</p>
+  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Abunəliyə sorğular son saatda: ${usage.llmLastHour}/${usage.max}.</p>
     <table><thead><tr><th>Ad</th><th>Bu gün</th><th>Cəmi vaxt</th><th></th><th>Post</th><th>Şərh</th><th>Mesaj</th><th>Bəyənmə</th><th>Son aktivlik</th></tr></thead><tbody>
     ${people.map(p => `<tr class="${p.hired ? '' : 'off'}"><td>${esc(p.name)}<br><small>${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
       <td class="num">${Math.round(p.today.minutes)} dəq</td><td class="num">${p.total.minutes} dəq</td><td><span class="bar"><i style="width:${Math.round(p.total.minutes / max * 100)}%"></i></span></td>

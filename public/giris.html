@@ -18,6 +18,7 @@
   h1 { font-size: 24px; line-height: 32px; margin: 0 0 6px; }
   p { color: var(--ink-2); margin: 0 0 24px; }
   label { display: block; font-weight: 600; margin-bottom: 6px; }
+  #user { margin-bottom: 14px; }
   input { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 8px; }
   input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   button { width: 100%; height: 48px; margin-top: 16px; font: inherit; font-weight: 600; color: var(--acc-ink); background: var(--acc); border: 0; border-radius: 8px; cursor: pointer; }
@@ -32,8 +33,10 @@
 <main>
   <img src="icons/icon-192.png" alt="">
   <h1>Ofisə giriş</h1>
-  <p>Ofisi bu cihazdan idarə etmək üçün kompüterdə təyin etdiyiniz ofis şifrəsini yazın.</p>
+  <p>Fərdi hesabınızın giriş adını və şifrəsini yazın. Ortaq ofis şifrəsi ilə giriş adını boş saxlayın.</p>
   <form id="f">
+    <label for="user">Giriş adı</label>
+    <input id="user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40">
     <label for="pw">Ofis şifrəsi</label>
     <input id="pw" type="password" autocomplete="current-password" required>
     <button type="submit" id="go">Daxil ol</button>
@@ -46,9 +49,9 @@ const f = document.getElementById('f'), msg = document.getElementById('msg'), go
 f.addEventListener('submit', async e => {
   e.preventDefault(); go.disabled = true; msg.textContent = '';
   try {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
-    if (r.ok) { location.replace('/'); return; }
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: document.getElementById('user').value, password: document.getElementById('pw').value }) });
     const j = await r.json().catch(() => ({}));
+    if (r.ok) { location.replace(j.role === 'viewer' ? '/operations.html' : '/'); return; }
     msg.textContent = r.status === 429 ? 'Çox cəhd oldu. Bir az sonra yenidən yoxlayın.' : j.error || 'Giriş alınmadı';
   } catch { msg.textContent = 'Ofisə qoşulmaq olmadı. Kompüterdə server işləyirmi?'; }
   go.disabled = false;

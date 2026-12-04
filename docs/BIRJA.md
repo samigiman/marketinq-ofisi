@@ -1,8 +1,17 @@
 # İş birjası / Job market
 
-Bu oyunu oynayan ofislər arasında ortaq namizəd siyahısı. Bir ofisdən çıxarılan işçini (Rəhbər razı olsa) başqa ofis işə götürə bilir.
+Ofisdə vakansiya açmaq, özünə başqa iş axtaran əməkdaşı görmək və sövdələşməni simulyasiya etmək olur. Ortaq birja qoşulu olduqda başqa ofislərin göndərdiyi namizədlər də görünür.
 
-*A shared candidate list between offices: a person fired in one office can be hired by another, if the boss agrees.*
+*Post a local vacancy, review employees seeking work, and simulate a deal. The shared market shows candidates published by participating offices.*
+
+## Yerli vakansiyalar və sınaq sövdələşmələri
+
+**Komanda → İş birjası** bölməsində vəzifə, şöbə, virtual aylıq maaş və lisenziya qiyməti ilə vakansiya açılır.
+
+- Son 21 gündə ən son qəbuldan sonra iki iş geri qaytarılıbsa, üç hazır iş ən azı iki gün qiymət gözləyirsə və ya yorğunluq həddi aşılıbsa, əməkdaş yerli iş axtarışını açır. Əməkdaş eyni şöbədə hazırkı virtual maaşına uyğun ən yüksək açıq təklifə müraciət edir.
+- Rəhbər qalmağı müzakirə edə və ya vakansiya üzrə sınaq sövdələşməsini təsdiqləyə bilər. Sınaq sövdələşməsi vakansiyanı bağlayır və yüklənə bilən JSON bacarıq pasportu yaradır. Pasportda standart bacarıq kateqoriyaları, səviyyələr və təsdiqlənmiş işlərin ümumi göstəricisi olur.
+- Namizəd kartındakı token istifadəsi və çağırış başına USD xərci son 30 günlük yerli ölçülərdən gəlir. İki və daha çox tam qiymətləndirilmiş çağırışı olan namizədlərin göstəricisi eyni şöbədə müqayisə oluna bilər. Virtual maaş və lisenziya qiyməti ayrıca sahələrdir.
+- Yerli vakansiyalar və sınaq tarixçəsi `outputs/yerli-bazar.json` faylında saxlanır. Yerli bazar `BIRJA_URL=off` olduqda da işləyir.
 
 ## Ortaq birja
 
@@ -14,22 +23,20 @@ Repo-nu yükləyən hər kəs ilkin olaraq ortaq birjaya qoşulur: **https://mar
 
 ## Necə işləyir
 
-1. İşçini çıxaranda dialoq soruşur: "Birjaya göndər?" (hər dəfə soruşulur). Tövsiyə yazmaq və şirkətin adını göstərməmək olar.
-2. Birjaya işçinin **xarakteri yox, bacarıq bazası** gedir:
+1. İşçini çıxararkən «Birjaya göndər» seçimini istəyə görə işarələyin. Tövsiyə və şirkətin adı üçün də ayrıca seçim var. İlkin halda şirkətin adı gizlidir.
+2. Birjaya bu CV məlumatları gedir:
    - ad, vəzifə, şöbə, bacarıqlar;
-   - peşəkar baxışı (bir cümlə, məs. "SEO-da səbir lazımdır");
    - iş sayı və qəbul faizi;
    - tövsiyəniz;
-   - istəsəniz şirkətin adı;
-   - işçinin öyrəndiklərinin qısa xülasəsi. Xülasəni ucuz model yazır, sonra şirkət, Rəhbər, müştəri və həmkar adları, link, e-poçt və telefon avtomatik silinir.
-3. Yaddaş faylları, tapşırıqlar, nəticələr və söhbətlər **getmir**, onlar sizin kompüterinizdə qalır.
+   - istəsəniz şirkətin adı.
+3. Yaddaş faylları, onlardan çıxarılan xülasələr, tapşırıqlar, nəticələr və söhbətlər kompüterinizdə qalır.
 4. Başqa ofisin "Komanda" panelində "Birjadan" bölməsi görünür. Birinci götürən alır: götürmə atomikdir, ikinci ofis "artıq götürülüb" cavabı alır.
 5. Yaş, şəhər, həyat hekayəsi, xasiyyət, qorxular və danışıq tərzi **getmir**. Xarakteri işə götürən ofis seçir: işə götürərkən 3-ə qədər xasiyyət seçmək olar, seçilməsə təsadüfi verilir, sonra sehrbazda dəyişmək olar.
-6. Yeni ofisdə işçinin yaddaşı belə başlayır: "Əvvəl X şirkətində işləyirdim, oradan çıxarıldım", öyrəndikləri və tövsiyə. Ad toqquşursa, yeni ad soruşulur.
+6. Yeni ofisdə işçinin ilk yaddaş qeydi əvvəlki iş yeri haqqında paylaşılmış məlumatdan və varsa tövsiyədən hazırlanır. Ad toqquşursa, yeni ad soruşulur.
 7. Sizin ofisinizdə o artıq namizəd deyil, "başqa şirkətdə işləyir" görünür. Geri götürmək olmur.
 8. Çıxarılanı birjaya göndərdikdən sonra özünüz geri götürsəniz, o birjadan çəkilir.
 
-Qeyd: xülasədə ad silmə tam təminat deyil. Model başqa sözlə də şirkətə aid detal yaza bilər. Narahatsınızsa, birjaya göndərməyin və ya tövsiyə sahəsini boş saxlayın.
+Tövsiyə digər ofislərə görünür. Məxfi iş məlumatı yazmaq istəmirsinizsə, tövsiyə sahəsini boş saxlaya bilərsiniz.
 
 ## Təhlükəsizlik və sui-istifadəyə qarşı
 

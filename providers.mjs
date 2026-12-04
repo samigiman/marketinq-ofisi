@@ -35,6 +35,7 @@ export const framed = (system, prompt) => `${FICTION}\n\n<personaj>\n${String(sy
 // Xətanın növü: limit dolub (başqa provayderə keç), giriş yoxdur (başqa provayderə keç və statusu yenilə), digər.
 export function classify(msg) {
   const s = String(msg || '').toLowerCase();
+  if (/max[_ -]budget|budget limit reached/.test(s)) return 'budget';
   if (/exhausted your (daily quota|capacity)|model_capacity_exhausted|rate.?limit|quota|usage limit|limit reached|too many requests|\b429\b|exhausted|resource_exhausted|credit|insufficient|out of (credits|usage)|try again (later|in)/.test(s)) return 'quota';
   if (/not logged in|log ?in|unauthori[sz]ed|\b401\b|\b403\b|auth(entication)? (failed|required|error)|invalid (api )?key|expired token|please run .*login/.test(s)) return 'auth';
   if (/enoent|not found: (claude|codex|gemini)|command not found/.test(s)) return 'missing';
@@ -43,6 +44,7 @@ export function classify(msg) {
 
 function runLines(cmd, args, { cwd, env, timeoutMs, signal, onEvent }) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
     let p;
     try { p = track(spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return reject(e); }
     let buf = '', err = '', done = false;
@@ -136,13 +138,15 @@ export function createProviders({ env = () => process.env, workDir, gemini: gemi
   }
 
   // --- Mətn çağırışı: { text, usd, usage, turns }. usd yalnız Claude-dan gəlir (abunəlikdə qiymət yoxdur).
-  async function claudeText({ model, system, prompt, onDelta, timeoutMs, signal }) {
+  async function claudeText({ model, system, prompt, onDelta, timeoutMs, signal, budgetUsd }) {
     let acc = '', final = null;
-    const { err } = await runLines('claude', ['-p', prompt, ...CLAUDE_FLAGS, ...(model ? ['--model', model] : []), '--system-prompt', system],
+    const { err } = await runLines('claude', ['-p', prompt, ...CLAUDE_FLAGS, ...(model ? ['--model', model] : []),
+      ...(budgetUsd > 0 ? ['--max-budget-usd', String(budgetUsd)] : []), '--system-prompt', system],
       { cwd: blank, env: env(), timeoutMs, signal, onEvent: ev => {
         if (ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') { acc += ev.event.delta.text; onDelta(acc); }
         else if (ev.type === 'result') final = ev;
       } });
+    if (final?.subtype === 'error_max_budget_usd') throw Object.assign(new Error('Claude çağırışının təxmini xərc həddi doldu'), { kind: 'budget', result: final });
     if (final?.is_error) throw Object.assign(new Error(final.result || 'Claude xətası'), { result: final });
     const text = (final?.result || acc).trim();
     if (!text) throw new Error(lastLine(err) || 'Boş cavab');

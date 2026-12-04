@@ -126,7 +126,7 @@ function checkTraits(t) {
   const u = [...new Set(t)];
   return u.length <= 3 && u.every(x => TRAITS[x]) ? u : null;
 }
-export const FLOORS = ['palid', 'qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta'];
+export const FLOORS = ['travertin', 'palid', 'qoz', 'beton', 'kafel', 'ag-taxta', 'tund-taxta'];
 export const PROFILE_FIELDS = { kind: 40, about: 800, city: 40, place: 140, story: 1200, clients: 400, brand: 400 };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const SAFE = s => !/[<>{}`]/.test(s);
@@ -167,12 +167,13 @@ export function validateSetup(input, team, depts = null) {
   const room = Math.max(0, SEAT_CAPACITY - base.length);
   const extras = Array.isArray(input?.extra) ? input.extra : [];
   if (extras.length > room) errors.push('extra.count');
-  // id sabitdir (x1, x2, ...): biri silinəndə qalanların yaddaşı və işə götürülmə vəziyyəti başqasına keçmir
-  const taken = new Set(extras.map(x => x?.id).filter(v => /^x[1-9]$/.test(v || '')));
+  // Server yeni işçilərə monoton artan id verir. Buradakı id seçimi formanın ilkin yoxlaması üçündür.
+  const extraId = /^x[1-9]\d*$/;
+  const taken = new Set(extras.map(x => x?.id).filter(v => extraId.test(v || '')));
   const seen = new Set();
   extras.slice(0, room).forEach((x, i) => {
-    let id = /^x[1-9]$/.test(x?.id || '') && !seen.has(x.id) ? x.id : null;
-    if (!id) { for (let k = 1; k <= 9; k++) if (!taken.has(`x${k}`) && !seen.has(`x${k}`)) { id = `x${k}`; break; } }
+    let id = extraId.test(x?.id || '') && !seen.has(x.id) ? x.id : null;
+    for (let k = 1; !id; k++) if (!taken.has(`x${k}`) && !seen.has(`x${k}`)) id = `x${k}`;
     seen.add(id);
     const e = { id };
     const name = clean(x?.name), role = clean(x?.role), bio = clean(x?.bio), skills = clean(x?.skills);

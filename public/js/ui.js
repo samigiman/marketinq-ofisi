@@ -1,8 +1,8 @@
-// İnterfeys: yuxarı zolaq, komanda siyahısı, sağ panel (ofis və ya personaj), dialoqlar, kompüter pəncərəsi.
+// İnterfeys: binanın mərtəbələri, kənar panellər, dialoqlar və işçi kompüteri.
 import { THREE, scene, camera, controls } from './kit.js';
 import { STAGE } from './office.js';
-import { AGENTS, STATUS, byId, setSelectedAgent, setMoods, isHired, talkPending, ENTRY } from './agents.js';
-import { JOURNAL, onJournal } from './monitors.js';
+import { buildingCamera, buildingView, setBuildingView } from './building.js';
+import { AGENTS, STATUS, byId, setSelectedAgent, setMoods, isHired, talkPending, ENTRY, setAgentFloorView } from './agents.js';
 import { camp, startCampaign, callMeeting, assignTask, resumeLink, workOn } from './scenarios.js';
 import { PI, pick, esc, initials, clockStr, hooks, icon, fileLink, announce, confirmDialog, openDialog, closeAllDialogs, initDialog, hm, dayKey, dayLabel, dur, usd, ago, nameCase } from './util.js';
 import { DEPTS, PERSONAS, PIPE, TEAM, WORLD } from '../team.js';
@@ -13,9 +13,16 @@ import { imageBlock, wireImageBlock, showGallery } from './images.js';
 import { versionLine } from './update.js';
 import { phoneLine } from './phone.js';
 import { kpiPanel, refreshKpi, wireKpiPanel } from './kpi.js';
+import { officeText as l } from './locale.js';
+import { mountLifePanel, showSources, workspaceRequest } from './life-panel.js';
+import { mountInquiryPane } from './inquiry.js';
+import { mountCareerMarket } from './market-career.js';
+import { makeWorkstation, paintComputer } from './workstation.js';
+import { mountMessaging } from './messaging-panel.js';
+import { bindWalkPad, clearWalkInput, handleWalkKey, isWalking, placeWalkCamera, setWalking } from './scene-navigation.js';
 
 const $ = id => document.getElementById(id);
-const CC_TYPES = [['', 'Hamısı'], ['job', 'Tapşırıq'], ['team', 'Komanda işi'], ['campaign', 'Kampaniya'], ['feedback', 'Qiymət'], ['staff', 'Heyət'], ['chat', 'Söhbət'], ['talk', 'Ofis söhbəti'], ['idea', 'Təklif']];
+const CC_TYPES = [['', l('Hamısı', 'All')], ['job', l('Tapşırıq', 'Task')], ['team', l('Komanda işi', 'Team project')], ['campaign', l('Kampaniya', 'Campaign')], ['feedback', l('Qiymət', 'Feedback')], ['staff', l('Heyət', 'Staff')], ['chat', l('Söhbət', 'Chat')], ['talk', l('Ofis söhbəti', 'Office conversation')], ['idea', l('Təklif', 'Suggestion')]];
 const mobile = () => matchMedia('(max-width:900px)').matches;
 
 /* ---------------- lent və bildiriş ---------------- */
@@ -40,32 +47,146 @@ function nextToast() {
 }
 const gripHtml = open => `<button type="button" class="grip" aria-expanded="${open}" aria-label="${open ? 'Paneli kiçilt' : 'Paneli böyüt'}"><i></i></button>`;
 // simulyasiya / demo işarəsi: yalnız model və ya server cavabı olmayan, özümüzün yaratdığı məlumat üçün
-const simTag = () => live.mode === 'live' ? '' : `<span class="chip sim" title="${live.mode === 'mock' ? 'Demo: model çağırılmır, cavablar nümunədir' : 'Server qoşulu deyil: yalnız animasiya'}">${live.mode === 'mock' ? 'demo' : 'simulyasiya'}</span>`;
+const simTag = () => live.mode === 'live' ? '' : `<span class="chip sim" title="${live.mode === 'mock' ? 'Demo: cavablar nümunədir, abunəlik işlənmir' : 'Server qoşulu deyil: yalnız animasiya'}">${live.mode === 'mock' ? 'demo' : 'simulyasiya'}</span>`;
 
-/* ---------------- yuxarı: üzən şüşə zolaqlar və aşağıda dok ---------------- */
-$('hud-l').innerHTML = `<div class="brand"><b>${esc(WORLD.company)}</b><span>${esc(WORLD.floor)}</span></div>
-  <span id="clock">09:00</span><span id="liveBadge" class="mode off"><i></i>Simulyasiya</span>`;
-$('hud-r').innerHTML = `
-  <button class="iconbtn desk-only" id="btnCam" title="Kamera bucağı" aria-label="Kamera bucağı">${icon('video')}</button>
-  <button class="iconbtn on desk-only" id="btnNames" title="Adları göstər" aria-label="Adları göstər" aria-pressed="true">${icon('tag')}</button>
-  <button class="iconbtn" id="btnCenter" title="Komanda Mərkəzi: indi nə gedir, xərc, xətalar, hadisələr" aria-label="Komanda Mərkəzi">${icon('gauge')}</button>
-  <button class="iconbtn" id="btnBook" title="Ofisin kitabı (?)" aria-label="Ofisin kitabı">${icon('book')}</button>`;
+/* ---------------- istəyə görə açılan kənar panellər ---------------- */
+$('officeStatus').innerHTML = `<span class="office-time"><span>${l('Bakı', 'Baku')}</span> <time id="clock">–:–</time></span><span id="liveBadge" class="mode off"><i></i>${l('Simulyasiya', 'Simulation')}</span>`;
+const closeLabel = l('Bağla', 'Close');
+const centerLabel = l('Komanda Mərkəzi', 'Team Center');
+const cameraLabel = l('Kamera bucağı', 'Camera angle');
+const namesLabel = l('Adları göstər', 'Show name labels');
+const bookLabel = l('Ofisin kitabı', 'Office guide');
+const walkLabel = l('Ofisdə gəz', 'Walk around');
+const overviewLabel = l('Ümumi görünüş', 'Return to overview');
+const fullscreenLabel = l('Tam ekran', 'Full screen');
+const immersiveLabel = l('Yalnız səhnə', 'Scene only');
+const fullscreenAvailable = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
+const openSceneViewLabel = fullscreenAvailable ? fullscreenLabel : immersiveLabel;
+let immersiveMode = false, fullscreenChanging = false;
+$('sceneTools').innerHTML = [
+  ['btnFit', 'expand', l('Kameranı mərkəzlə', 'Center camera')], ['btnCam', 'video', cameraLabel],
+  ['btnFull', 'expand', openSceneViewLabel, 'aria-pressed="false"'],
+  ['btnNames', 'tag', namesLabel, 'aria-pressed="true"'],
+  ['btnDay', 'sun', l('Gündüz önizləməsi', 'Preview daylight'), 'aria-pressed="false"'],
+  ['btnNight', 'moon', l('Gecə önizləməsi', 'Preview nighttime'), 'aria-pressed="false"'],
+  ['btnCenter', 'gauge', centerLabel], ['btnBook', 'book', bookLabel],
+].map(([id, glyph, label, attrs = '']) => `<button class="btn" type="button" id="${id}" ${attrs}>${icon(glyph, 18)}<span>${label}</span></button>`).join('');
 $('dock').innerHTML = `
-  <button id="dTeam" type="button" aria-pressed="false" title="Komanda">${icon('users')}<span class="dl">Komanda</span></button>
-  <button id="dLog" type="button" aria-pressed="false" title="Jurnal və iş izi">${icon('terminal')}<span class="dl">Jurnal</span></button>
-  <span class="sep" aria-hidden="true"></span>
-  <button id="btnCamp" type="button" title="Böyük iş başlat">${icon('rocket')}<span class="dl">Kampaniya</span></button>
-  <button id="btnMeet" type="button" title="Görüş çağır">${icon('calendar')}<span class="dl">Görüş</span></button>
-  <button id="btnOut" type="button" title="Nəticələr">${icon('folder')}<span class="dl">İşlər</span></button>
-  <button id="btnSocial" type="button" title="Ulduzgram (yeni pəncərə)">${icon('phone')}<span class="dl">Sosial</span></button>`;
+  <button id="dTeam" type="button" aria-pressed="false" title="${l('Komanda', 'Team')}">${icon('users')}<span class="dl">${l('Komanda', 'Team')}</span></button>
+  <button id="dLog" type="button" aria-pressed="false" title="${l('Jurnal və iş izi', 'Journal and activity')}">${icon('terminal')}<span class="dl">${l('Jurnal', 'Journal')}</span></button>
+  <button id="btnCamp" type="button" title="${l('Böyük iş başlat', 'Start a project')}">${icon('rocket')}<span class="dl">${l('Kampaniya', 'Campaign')}</span></button>
+  <button id="btnMeet" type="button" title="${l('Görüş çağır', 'Call a meeting')}">${icon('calendar')}<span class="dl">${l('Görüş', 'Meeting')}</span></button>
+  <button id="btnOut" type="button" title="${l('Nəticələr', 'Results')}">${icon('folder')}<span class="dl">${l('İşlər', 'Results')}</span></button>
+  <button id="btnSocial" type="button" title="${l('Ulduzgram (yeni pəncərə)', 'Ulduzgram (new window)')}">${icon('phone')}<span class="dl">${l('Sosial', 'Social')}</span></button>
+  <button id="dWalk" type="button" aria-keyshortcuts="V" aria-pressed="false">${icon('walk')}<span class="dl">${walkLabel}</span></button>`;
+const sceneButtons = [
+  ['btnZoomOut', 'minus', l('Uzaqlaş', 'Zoom out')],
+  ['btnZoomIn', 'plus', l('Yaxınlaş', 'Zoom in')],
+  ['btnQuickWalk', 'walk', walkLabel, 'aria-keyshortcuts="V" aria-pressed="false"'],
+  ['btnQuickFull', 'expand', openSceneViewLabel, 'aria-keyshortcuts="F" aria-pressed="false"'],
+];
+$('sceneViewTools').setAttribute('aria-label', l('Kamera alətləri', 'Camera tools'));
+$('sceneViewTools').innerHTML = sceneButtons.map(([id, glyph, label, attrs = '']) =>
+  `<button id="${id}" class="iconbtn" type="button" aria-label="${label}" title="${label}" ${attrs}>${icon(glyph, 20)}</button>`).join('');
+$('sceneViewTools').hidden = false;
+$('walkPad').setAttribute('aria-label', l('Gəzinti istiqaməti', 'Walking direction'));
+$('walkPad').innerHTML = [
+  ['forward', 'arrowr', l('İrəli', 'Move forward')],
+  ['left', 'arrowl', l('Sola', 'Move left')],
+  ['back', 'arrowr', l('Geri', 'Move backward')],
+  ['right', 'arrowr', l('Sağa', 'Move right')],
+].map(([move, glyph, label]) => `<button class="iconbtn" type="button" data-move="${move}" aria-label="${label}">${icon(glyph, 20)}</button>`).join('');
+bindWalkPad($('walkPad'));
 
 /* ---------------- sol: komanda (üzən panel) ---------------- */
 const rowEls = {};
 $('left').innerHTML = `${gripHtml(true)}
-  <div class="side-h"><h2>Komanda</h2><span class="small muted" id="teamCount"></span><button class="iconbtn" id="lX" aria-label="Bağla">${icon('x')}</button></div>
-  <div id="team"><div id="teamList"></div><section id="mktSec" class="mk" aria-labelledby="mkH" hidden></section></div>`;
-const setLeft = open => { $('left').classList.toggle('open', open); if (open) setPeek($('left'), false); $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); if (open && mobile()) setRight(false); marketWatch(); };
-const setRight = open => { $('right').classList.toggle('open', open); if (open) setPeek($('right'), false); $('dLog').classList.toggle('on', open && !selected); $('dLog').setAttribute('aria-pressed', open && !selected); if (open && mobile()) setLeft(false); };
+  <div class="side-h"><h2>${l('Komanda', 'Team')}</h2><span class="small muted" id="teamCount"></span><button class="iconbtn" id="lX" aria-label="${closeLabel}">${icon('x')}</button></div>
+  <div id="team"><div class="team-market-action"><button type="button" id="careerOpen" class="btn">${icon('users', 16)}${l('İş birjası', 'Job market')}</button></div><div id="teamList"></div><section id="mktSec" class="mk" aria-labelledby="mkH" hidden></section></div>`;
+mountCareerMarket($('careerOpen'), workspaceRequest);
+const setLeft = open => {
+  if (open) { clearWalkInput(); setRight(false); setManagement(false); setSceneMenu(false); }
+  $('left').classList.toggle('open', open); if (open) setPeek($('left'), false);
+  $('dTeam').classList.toggle('on', open); $('dTeam').setAttribute('aria-pressed', open); marketWatch();
+  if (open && mobile()) $('lX').focus({ preventScroll: true });
+};
+const setRight = open => {
+  if (open) { clearWalkInput(); setLeft(false); setManagement(false); setSceneMenu(false); }
+  $('right').classList.toggle('open', open); if (open) setPeek($('right'), false);
+  $('dLog').classList.toggle('on', open && !selected); $('dLog').setAttribute('aria-pressed', open && !selected);
+  if (open && mobile()) ($('pX') || $('rX'))?.focus({ preventScroll: true });
+};
+function setManagement(open) {
+  if (open) { clearWalkInput(); setLeft(false); setRight(false); setSceneMenu(false); }
+  $('officeManage').hidden = !open;
+  $('btnManage').setAttribute('aria-expanded', String(open));
+  if (open) {
+    if (!$('lifePage').hidden) refreshLife();
+    if (!$('sourcesPage').hidden) showSources($('sourcesPage'));
+    if (!$('messagingPage').hidden) refreshMessaging();
+    $('manageClose').focus({ preventScroll: true });
+  }
+}
+function setSceneMenu(open) {
+  if (open) { clearWalkInput(); setLeft(false); setRight(false); setManagement(false); }
+  $('sceneMenu').hidden = !open;
+  $('btnNavigate').setAttribute('aria-expanded', String(open));
+  if (open) $('sceneMenuClose').focus({ preventScroll: true });
+}
+const refreshMessaging = mountMessaging($('messagingPage'));
+const refreshLife = mountLifePanel($('lifePage'), { names: id => byId(id)?.def.name });
+$('btnManage').innerHTML = `<span>${icon('settings', 18)}${l('İdarəetmə', 'Manage')}</span>`;
+$('btnNavigate').innerHTML = `<span>${icon('layers', 18)}${l('Bina və komanda', 'Building and team')}</span>`;
+$('btnManage').setAttribute('aria-keyshortcuts', 'M');
+$('btnNavigate').setAttribute('aria-keyshortcuts', 'B');
+$('sceneMenuH').textContent = l('Bina', 'Building');
+$('floorNav').setAttribute('aria-label', l('Mərtəbələr', 'Floors'));
+$('sceneMenuClose').setAttribute('aria-label', closeLabel);
+$('officeManageH').textContent = l('İdarəetmə', 'Manage office');
+$('manageSettings').textContent = l('Ofis ayarlarını aç', 'Open office settings');
+$('manageClose').setAttribute('aria-label', closeLabel);
+$('btnManage').onclick = () => setManagement($('officeManage').hidden);
+$('btnNavigate').onclick = () => setSceneMenu($('sceneMenu').hidden);
+$('manageClose').onclick = () => { setManagement(false); focusScene(); };
+$('sceneMenuClose').onclick = () => { setSceneMenu(false); focusScene(); };
+function focusScene() {
+  $('stage').querySelector('canvas')?.focus({ preventScroll: true });
+}
+const floorNames = {
+  building: l('Binanın çölü', 'Building exterior'), office: l('1-ci mərtəbə · Ofis', 'Floor 1 · Office'),
+  rest: l('2-ci mərtəbə · Mətbəx və istirahət', 'Floor 2 · Staff commons'),
+};
+for (const button of $('floorNav').querySelectorAll('[data-floor]')) {
+  button.textContent = floorNames[button.dataset.floor];
+  button.onclick = () => {
+    enterFloor(button.dataset.floor);
+    focusScene();
+  };
+}
+const managementNames = {
+  life: l('Növbə', 'Routine'), sources: l('Mənbələr', 'Sources'),
+  messaging: l('Kanallar', 'Channels'), settings: l('Ayarlar', 'Settings'),
+};
+function openManagementPage(page, agentId) {
+  for (const button of $('officeManage').querySelectorAll('[data-manage]')) {
+    const current = button.dataset.manage === page;
+    button.setAttribute('aria-pressed', String(current));
+    $(button.getAttribute('aria-controls')).hidden = !current;
+  }
+  if (page === 'life') refreshLife();
+  if (page === 'sources') showSources($('sourcesPage'));
+  if (page === 'messaging') refreshMessaging(agentId);
+}
+function openAgentChannels(agent) {
+  setManagement(true);
+  openManagementPage('messaging', agent.id);
+  $('officeManage').querySelector('[data-manage="messaging"]').focus();
+}
+for (const button of $('officeManage').querySelectorAll('[data-manage]')) {
+  const page = button.dataset.manage;
+  button.textContent = managementNames[page];
+  button.onclick = () => openManagementPage(page);
+}
 // Telefonda panel alt vərəqdir: tutacaq düyməsi (klik, Enter, yuxarı/aşağı sürüşdürmə) onu "peek" vəziyyətinə salır, səhnə görünür.
 function setPeek(p, peek) { p.classList.toggle('peek', peek); const g = p.querySelector('.grip'); if (g) { g.setAttribute('aria-expanded', !peek); g.setAttribute('aria-label', peek ? 'Paneli böyüt' : 'Paneli kiçilt'); } }
 for (const p of [$('left'), $('right')]) {
@@ -74,7 +195,7 @@ for (const p of [$('left'), $('right')]) {
   p.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (Math.abs(dy) > 24) { swiped = true; setPeek(p, dy > 0); } });
   p.addEventListener('click', e => { if (!e.target.closest('.grip')) return; if (swiped) { swiped = false; return; } setPeek(p, !p.classList.contains('peek')); });
 }
-$('lX').onclick = () => setLeft(false);
+$('lX').onclick = () => { setLeft(false); focusScene(); };
 $('dTeam').onclick = () => setLeft(!$('left').classList.contains('open'));
 $('dLog').onclick = () => { if (selected) { select(null); setRight(true); } else setRight(!$('right').classList.contains('open')); };
 // Komanda: işləyənlər şöbələr üzrə, aşağıda namizədlər (işə götür düyməsi ilə), sonda İş birjası (Birjadan).
@@ -112,6 +233,7 @@ export async function renderTeam(st) {
       r.innerHTML = `<span class="av" style="--c:${a.color}">${esc(initials(a.def.name))}</span><span class="info"><span class="n">${esc(a.def.name)}<small>${esc(a.def.role)}</small></span>
         ${past || onMarket ? `<span class="tags">${past ? `<span class="tagx">əvvəl burada işləyib${ex?.n ? ` · ${ex.n} iş görüb` : ''}</span>` : ''}${onMarket ? '<span class="tagx mk-on" title="İş birjasındadır: başqa şirkət onu işə götürə bilər. Geri götürsəniz birjadan çəkilir.">birjada</span>' : ''}</span>` : ''}
         <span class="small muted">${p.age}, ${esc(p.from || '')}. ${esc(p.bio || '')}</span>
+        ${payText(staffInfo?.compensation?.[a.id])}
         <span class="cand-a"><button class="btn sm" type="button" data-hire aria-label="${past ? 'Geri götür' : 'İşə götür'}: ${esc(a.def.name)}">${past ? 'Geri götür' : 'İşə götür'}</button><button class="btn sm" type="button" data-iv="${esc(a.id)}" aria-label="Müsahibə: ${esc(a.def.name)}">Müsahibə</button></span></span>`;
       r.querySelector('[data-hire]').onclick = () => hire(a);
       r.querySelector('[data-iv]').onclick = e => openInterview({ a, past }, e.currentTarget);
@@ -166,14 +288,14 @@ document.body.insertAdjacentHTML('beforeend', `
     <form class="bd fire-f" id="fireForm" novalidate>
       <p id="fireT">Komandada hamı bunu biləcək. Birjaya göndərməsəniz, sonra geri götürə bilərsiniz.</p>
       <fieldset class="fire-mk"><legend class="sr">İş birjası</legend>
-        <label class="check"><input type="checkbox" id="fireMk" checked aria-describedby="fireMkOff"> Birjaya göndər: başqa şirkətlər onu işə götürə bilsin</label>
+        <label class="check"><input type="checkbox" id="fireMk" aria-describedby="fireMkOff"> Birjaya göndər: başqa şirkətlər onu işə götürə bilsin</label>
         <p class="hint" id="fireMkOff" hidden>Birja indi cavab vermir: göndərmək olmur.</p>
         <div id="fireOpts">
           <div class="fl"><label for="fireRef">Tövsiyəniz (istəyə görə)</label><span class="small muted" id="fireRefN" aria-hidden="true">0 / 400</span></div>
           <textarea id="fireRef" rows="3" maxlength="400" placeholder="məs: səliqəli işləyir, tapşırığı vaxtında təhvil verir" aria-describedby="fireRefErr"></textarea>
           <p class="mk-err" id="fireRefErr" hidden></p>
-          <label class="check"><input type="checkbox" id="fireCo" checked> <span id="fireCoL">Şirkətin adını göstər</span></label>
-          <p class="hint" id="fireNote">Birjaya gedən: ad, vəzifə, bacarıqlar, xasiyyət, gördüyü tapşırıqların sayı, tövsiyəniz və öyrəndiklərinin qısa xülasəsi (şirkət, müştəri və insan adları çıxarılır). Yaddaşı, tapşırıqları və söhbətləri burada qalır. Başqa şirkət götürəndən sonra onu geri götürmək olmur.</p>
+          <label class="check"><input type="checkbox" id="fireCo"> <span id="fireCoL">Şirkətin adını göstər</span></label>
+          <p class="hint" id="fireNote">Birjaya ad, vəzifə, şöbə, peşə üzrə bacarıqlar, iş statistikası, maaş hesabı üçün ümumi bacarıq balı və yazdığınız tövsiyə göndərilir. Dərslər, yaddaş və iş materialları ofisdə qalır. Başqa şirkət namizədi götürəndən sonra onu geri götürmək olmur.</p>
         </div>
       </fieldset>
       <p class="mk-err" id="fireErr" role="alert" hidden></p>
@@ -209,8 +331,8 @@ async function fire(a) {
   fireFor = a;
   $('fireH').textContent = `${a.def.name} işdən çıxarılsın?`;
   const down = !!mkt.error;
-  $('fireMk').checked = !down; $('fireMk').disabled = down; $('fireMkOff').hidden = !down;
-  $('fireRef').value = ''; $('fireRefN').textContent = '0 / 400'; $('fireCo').checked = true;
+  $('fireMk').checked = false; $('fireMk').disabled = down; $('fireMkOff').hidden = !down;
+  $('fireRef').value = ''; $('fireRefN').textContent = '0 / 400'; $('fireCo').checked = false;
   $('fireCoL').textContent = `Şirkətin adını göstər (${WORLD.company})`;
   showErr('fireRefErr', ''); showErr('fireErr', '');
   $('fireOk').disabled = false; $('fireOk').textContent = 'İşdən çıxar';
@@ -259,6 +381,11 @@ function marketWatch() {
 }
 document.addEventListener('visibilitychange', marketWatch);
 const GENDER = { f: 'qadın', m: 'kişi' };
+const azn = amount => `${new Intl.NumberFormat(l('az-AZ', 'en-US')).format(amount)} AZN`;
+function payText(pay) {
+  if (!Number.isFinite(pay?.monthlyAzn)) return '';
+  return `<span class="small muted">${azn(pay.monthlyAzn)}${l('/ay · virtual', '/month · simulated')}</span>`;
+}
 function mkCard(c) {
   const v = c.cv || {}, p = v.persona || {}, s = v.stats || {}, id = esc(c.id), busy = mkt.busy.has(c.id);
   const tasks = +s.tasks || 0, acc = Math.round((+s.accepted || 0) * 100);
@@ -267,6 +394,8 @@ function mkCard(c) {
     <div class="mk-h"><span class="av" style="--c:var(--ink-2)">${esc(initials(v.name || '?'))}</span><span class="mk-t"><b id="mkn-${id}">${esc(v.name)}</b><span class="small muted">${esc(v.role)}</span></span></div>
     <div class="tags"><span class="chip">${GENDER[v.gender] || GENDER.f}</span>${p.age ? `<span class="chip">${esc(p.age)} yaş</span>` : ''}${v.prevCompany ? `<span class="chip">əvvəl ${esc(v.prevCompany)}</span>` : ''}</div>
     <p class="small muted">${work}</p>
+    ${payText(c.compensation)}
+    ${c.compensation?.basis === 'role' ? `<p class="small muted">${l('Vəzifəyə görə təxmin', 'Role-based estimate')}</p>` : ''}
     ${p.vibe ? `<p class="small">${esc(p.vibe)}</p>` : ''}
     ${v.reference ? `<figure class="mk-ref"><blockquote>“${esc(v.reference)}”</blockquote><figcaption class="small muted">Əvvəlki rəhbərin tövsiyəsi</figcaption></figure>` : ''}
     ${v.knowledge ? `<details class="mk-k" data-mkk="${id}"${mkt.open.has(c.id) ? ' open' : ''}><summary>Nə öyrənib</summary><p class="small">${esc(v.knowledge)}</p></details>` : ''}
@@ -443,6 +572,7 @@ $('ivDlg').addEventListener('dlgclose', () => { iv.seq++; iv.t = null; iv.key = 
 const right = $('right');
 export let selected = null;
 let follow = false, curTab = 'chat';
+let refreshInquiryPane = null;
 let ideaList = [], ideaLoaded = false; // Təkliflər bölməsi (aşağıda)
 const ideaBusy = new Set();
 const resBusy = new Set(); let resSig = ''; // İstefa ərizələri bölməsi (aşağıda)
@@ -467,34 +597,58 @@ function renderOffice() {
   renderCampaign();
 }
 
-// kampaniya: sağ paneldə addımlar, yuxarıda qısa vəziyyət
+// Kampaniya addımları jurnalda, qısa vəziyyət idarəetmə panelindədir.
 export function renderCampaign() {
   const c = camp.cur || camp.last, chip = $('campChip');
   const states = c && (live.camp?.id === c.id && camp.cur ? live.camp.steps : c.steps) || [];
-  if (!c) { chip.className = ''; chip.innerHTML = ''; } else {
-    chip.className = 'show';
-    const status = c.partial ? 'yarımçıqdır' : c.error ? 'dayandı' : c.done ? (c.sim ? 'simulyasiya bitdi' : 'hazırdır')
-      : `${Math.min(c.step + 1, PIPE.length)}/${PIPE.length}`;
+  const plan = c?.plan || PIPE;
+  const statusLabels = { paused: 'fasilədədir', review: 'təsdiq gözləyir', cancelled: 'ləğv edilib' };
+  chip.hidden = !c;
+  if (c) {
+    const status = statusLabels[c.status] || (c.partial ? 'yarımçıqdır' : c.error ? 'dayandı' : c.done ? (c.sim ? 'simulyasiya bitdi' : 'hazırdır')
+      : `${Math.min(c.step + 1, plan.length)}/${plan.length}`);
     chip.innerHTML = `${icon('rocket', 16)}<span>«${esc(c.name)}» · ${status}</span>`;
     chip.onclick = () => { select(null); setRight(true); };
   }
   const sec = $('campSec'); if (!sec) return;
-  if (!c) { sec.innerHTML = `<h3 class="lab">Kampaniya</h3><div class="empty">Gedən kampaniya yoxdur. Aşağıdakı <b>Kampaniya</b> düyməsi ilə başladın.</div>`; return; }
+  if (!c) { sec.innerHTML = `<h3 class="lab">Kampaniya</h3><div class="empty">Gedən kampaniya yoxdur.</div>`; return; }
   sec.innerHTML = `<h3 class="lab">Kampaniya: «${esc(c.name)}» ${simTag()}</h3>
+    ${c.brief?.deadline ? `<p class="small">Son tarix: <time>${esc(c.brief.deadline)}</time>${c.brief.deadline < officeDay() && !c.done ? ' · Vaxtı keçib' : ''}</p>` : ''}
+    ${statusLabels[c.status] ? `<p class="small">${statusLabels[c.status]}</p>` : ''}
+    ${live.on && c.id ? `<div class="camp-actions">
+      ${c.status === 'running' ? '<button class="btn sm" type="button" data-caction="pause">Fasilə ver</button>' : ''}
+      ${c.status === 'paused' ? resumeLink(c.id, c.name) : ''}
+      ${c.status === 'review' ? '<button class="btn sm primary" type="button" data-caction="accept">Mərhələni qəbul et</button>' : ''}
+      ${['running', 'paused', 'review', 'interrupted', 'error'].includes(c.status) ? '<button class="btn sm" type="button" data-caction="cancel">Kampaniyanı ləğv et</button>' : ''}
+      <a class="flink small" href="/operations.html">İdarəetmə paneli</a>
+    </div>` : ''}
     ${c.error ? `<p class="small" style="color:var(--err)">${esc(c.error)} ${c.id ? resumeLink(c.id, c.name) : ''}</p>` : ''}
     ${c.partial ? `<p class="small" style="color:var(--wait)">${states.filter(s => s?.skipped).length} mərhələ buraxılıb.</p>` : ''}
     ${c.done && c.file ? `<p class="small">${fileLink(c.file, `Kampaniya: ${c.name}`, c.partial ? 'Yarımçıq nəticəni aç' : 'Yekun sənədi aç')}</p>` : ''}
-    <div class="steps">${PIPE.map((s, i) => {
+    <div class="steps">${plan.map((s, i) => {
       const a = byId(s.id), item = states[i];
       const state = item?.skipped ? 'skip' : item?.done || item?.file ? 'done' : i === c.step && !c.done ? (c.error ? 'err' : 'run') : '';
       const txt = { skip: 'buraxılıb', done: 'hazırdır', run: 'işləyir', err: 'alınmadı' }[state] || 'gözləyir';
-      return `<div class="step ${state}"><span class="ix">${String(i + 1).padStart(2, '0')}</span><span class="b"><b>${esc(a.def.name)}</b> · ${esc(s.task)}<div class="s">${txt}</div></span></div>`;
+      return `<div class="step ${state}"><span class="ix">${String(i + 1).padStart(2, '0')}</span><span class="b"><b>${esc(a?.def.name || s.id)}</b> · ${esc(s.task)}<div class="s">${item?.review === 'accepted' ? 'qəbul edilib' : txt}
+        ${item?.file ? fileLink(item.file, s.out, ' · aç') : ''}</div></span></div>`;
     }).join('')}</div>`;
+  sec.querySelectorAll('[data-caction]').forEach(button => {
+    button.onclick = async () => {
+      const action = button.dataset.caction;
+      if (action === 'cancel' && !window.confirm('Kampaniya ləğv edilsin? Hazır fayllar saxlanacaq.')) return;
+      button.disabled = true;
+      try {
+        const updated = await live.controlCampaign(c.id, action, { step: states.length - 1 });
+        if (updated.status !== 'running' && camp.cur?.id !== c.id) { camp.last = updated; renderCampaign(); }
+      } catch (error) { toast(error.message); }
+      finally { button.disabled = false; }
+    };
+  });
 }
 hooks.renderCampaign = renderCampaign;
 live.sub('campaign', ev => { if (ev.phase === 'step-done') renderCampaign(); });
 
-const SUGG = ['Bu gün nə üzərində işləyirsən?', 'Bu işə necə gəlmisən?', 'Komandada kimlə yaxşı işləyirsən?', 'Hazırkı işimizdə nəyi bəyənmirsən?'];
+const SUGG = ['Bu gün nə üzərində işləyirsən?', 'Bu işə necə gəlmisən?', 'Komandada kimlə yaxşı işləyirsən?', 'Son araşdırmana əsasən fikrin nədir?'];
 const CHATS = (() => { try { return JSON.parse(localStorage.getItem('ofis-chats') || '{}'); } catch { return {}; } })();
 const saveChats = () => { try { localStorage.setItem('ofis-chats', JSON.stringify(CHATS)); } catch {} };
 const rich = t => esc(t).replace(/\*([^*\n]{1,120})\*/g, '<em>$1</em>').replace(/_\(([^)]*)\)_/g, '<em>($1)</em>');
@@ -503,7 +657,7 @@ const activityOf = a => `${STATUS[a.status][0]}: ${a.task || a.bubbleText || 'ma
 export function select(a, focus = false) {
   if (selected) { selected.el.classList.remove('sel'); rowEls[selected.id]?.r.classList.remove('sel'); selected.faceBoss = false; }
   selected = a; setSelectedAgent(a);
-  if (!a) { selRing.visible = false; follow = false; renderOffice(); $('dLog').classList.toggle('on', right.classList.contains('open')); return; }
+  if (!a) { selRing.visible = false; follow = false; refreshInquiryPane = null; renderOffice(); $('dLog').classList.toggle('on', right.classList.contains('open')); return; }
   a.el.classList.add('sel'); rowEls[a.id]?.r.classList.add('sel');
   rowEls[a.id]?.r.scrollIntoView({ block: 'nearest' });
   selRing.visible = true;
@@ -511,23 +665,30 @@ export function select(a, focus = false) {
   announce(`${a.def.name}, ${a.def.role} seçildi`);
   renderPerson(a);
   setRight(true); $('dLog').classList.remove('on');
-  if (focus) { follow = true; focusOn(a, 12); }
+  if (focus && !isWalking()) {
+    const floor = (a.group.position.y || 0) > 2.5 ? 'rest' : 'office';
+    if (buildingView() !== floor) activateFloor(floor);
+    follow = true; focusOn(a);
+  }
 }
 hooks.select = select;
 
 function renderPerson(a) {
   const d = a.def, p = PERSONAS[a.id] || {};
-  const modeHint = live.mode === 'live' ? `Tapşırıq ${d.name}-ın kompüterində real agentlə gedir.` : live.mode === 'mock' ? 'Demo rejim: model çağırılmır, nəticə nümunədir.' : 'Server qoşulu deyil: yalnız animasiya gedir.';
+  const modeHint = live.mode === 'live' ? `Tapşırıq ${d.name}-ın kompüterində real agentlə gedir.` : live.mode === 'mock' ? 'Demo rejim: nəticə nümunədir, abunəlik işlənmir.' : 'Server qoşulu deyil: yalnız animasiya gedir.';
   right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}
     <div class="p-head"><span class="av lg" style="--c:${a.color}">${esc(initials(d.name))}</span>
       <div class="who"><h2>${esc(d.name)}</h2><div class="role">${esc(d.role)} · ${p.age}, ${esc(p.from || '')}</div><p class="p-bio">${esc(p.view || '')}</p></div>
-      <button class="iconbtn" id="pX" aria-label="Bağla">${icon('x')}</button></div>
+      <div class="p-tools">
+        <button class="iconbtn" type="button" id="pInspect" aria-label="${l('Yaxından bax', 'Inspect up close')}">${icon('search')}</button>
+        <button class="iconbtn" type="button" id="pX" aria-label="${l('Bağla', 'Close')}">${icon('x')}</button>
+      </div></div>
     <div id="pResign" hidden></div>
     <div class="p-now"><i class="sdot" id="nowDot"></i><span class="t" id="nowT"></span></div>
     <div class="p-meta" id="pMeta"></div>
     <p class="p-runs" id="pRuns"></p>
     <div class="bar" style="margin:0 16px"><i id="nowP"></i></div>
-    <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['pc', 'Kompüter'], ['mem', 'Yaddaş'], ['skl', 'Bacarıqlar']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
+    <div class="tabs" role="tablist" aria-label="${esc(d.name)}">${[['chat', 'Söhbət'], ['work', 'Tapşırıq'], ['inquiry', l('Fikirlər', 'Ideas')], ['pc', 'Kompüter'], ['mem', 'Yaddaş'], ['skl', 'Bacarıqlar']].map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="pane" data-pane="chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat">
       ${live.mode === 'live' ? '' : `<p class="sim-note small">${simTag()} Cavablar nümunədir, ${esc(d.name)} real cavab yazmır.</p>`}
       <div id="chatLog" role="log" aria-live="polite" aria-label="Söhbət"></div>
@@ -537,6 +698,12 @@ function renderPerson(a) {
     <div class="pane" data-pane="work" id="pane-work" role="tabpanel" aria-labelledby="tab-work"><div class="scroll">
       <h3 class="lab">Tapşırıq ver</h3>
       <form class="inline" id="taskForm"><input type="text" id="taskIn" aria-label="Tapşırığın mətni" maxlength="300" placeholder="məs: ${esc(pick(d.tasks))}" autocomplete="off"><button class="btn primary" type="submit">Tapşırığı ver</button></form>
+      <div id="taskAttachment" class="work-attachment" hidden><span></span><button type="button" class="iconbtn" aria-label="${l('Əlavəni sil', 'Remove attachment')}">${icon('x', 16)}</button></div>
+      <label class="check">${l('İcra rejimi', 'Execution mode')} <select id="taskCapability" aria-describedby="taskCapabilityHint">
+        <option value="auto">${l('Avtomatik', 'Automatic')}</option><option value="text">${l('Yalnız mətn', 'Text only')}</option>
+        <option value="computer">${l('Kompüter və fayllar', 'Computer and files')}</option><option value="research">${l('Veb araşdırması', 'Web research')}</option>
+      </select></label>
+      <p class="small muted" id="taskCapabilityHint">${l('Kompüter və veb araşdırması canlı rejimdə Claude tələb edir.', 'Computer work and web research require Claude in live mode.')}</p>
       <label class="check"><input type="checkbox" id="taskDocs"> Ortaq qovluqdan material götür (Drive, Canva)</label>
       <p class="hint">${modeHint} Material götürüləndə yalnız oxunur, heç nə dəyişdirilmir; bu tapşırıqda internet bağlı olur.</p>
       ${imageBlock(a)}
@@ -545,10 +712,14 @@ function renderPerson(a) {
       <h3 class="lab" style="margin-top:20px">Qorxusu</h3><p class="small muted" style="margin:0">${esc(p.fear || '')}</p>
       ${a.id !== 'cmo' ? '<p style="margin-top:20px"><button class="btn sm danger" id="fireBtn" type="button">İşdən çıxar</button></p>' : ''}
     </div></div>
+    <div class="pane" data-pane="inquiry" id="pane-inquiry" role="tabpanel" aria-labelledby="tab-inquiry"><div class="scroll" id="inquiryBox"></div></div>
     <div class="pane" data-pane="pc" id="pane-pc" role="tabpanel" aria-labelledby="tab-pc"><div class="scroll" id="pcBox"></div></div>
     <div class="pane" data-pane="mem" id="pane-mem" role="tabpanel" aria-labelledby="tab-mem"><div class="scroll" id="memBox"></div></div>
     <div class="pane" data-pane="skl" id="pane-skl" role="tabpanel" aria-labelledby="tab-skl"><div class="scroll" id="sklBox"></div></div>`;
+  refreshInquiryPane = mountInquiryPane($('inquiryBox'), a.id, workspaceRequest);
   $('pX').onclick = () => { select(null); setRight(false); };
+  $('pInspect').onclick = () => inspectSelectedAgent();
+  $('taskAttachment').querySelector('button').onclick = () => setTaskAttachment();
   right.querySelectorAll('.tabs button').forEach(b => (b.onclick = () => setTab(b.dataset.tab)));
   $('tab-chat').parentElement.onkeydown = e => {
     const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!k) return;
@@ -558,7 +729,21 @@ function renderPerson(a) {
   right.querySelectorAll('.sugg button').forEach(b => (b.onclick = () => sendChat(a, b.textContent)));
   $('chatForm').onsubmit = e => { e.preventDefault(); const i = $('chatIn'); const v = i.value.trim(); if (v) { i.value = ''; sendChat(a, v); } };
   $('fireBtn') && ($('fireBtn').onclick = () => fire(a));
-  $('taskForm').onsubmit = e => { e.preventDefault(); const i = $('taskIn'); const v = i.value.trim() || i.placeholder.replace(/^məs: /, ''); i.value = ''; assignTask(a, v, { docs: $('taskDocs').checked }); };
+  $('taskForm').onsubmit = async e => {
+    e.preventDefault();
+    const input = $('taskIn'), capability = $('taskCapability').value, docs = $('taskDocs').checked;
+    const prompt = input.value.trim() || input.placeholder.replace(/^məs: /, '');
+    if (capability === 'research' && docs) { toast(l('Veb araşdırması üçün ortaq arxiv seçimini söndürün', 'Turn off the shared archive option for web research')); return; }
+    const submit = e.currentTarget.querySelector('button[type=submit]');
+    submit.disabled = true;
+    try {
+      const inputFile = $('taskAttachment').dataset.file || undefined;
+      if (await assignTask(a, prompt, { docs, capability, inputFile }) !== false && $('taskIn') === input) {
+        input.value = '';
+        setTaskAttachment();
+      }
+    } finally { submit.disabled = false; }
+  };
   wireImageBlock(a);
   renderChat(a); setTab(curTab); refreshDetail(true); renderMeta(a); paintRuns(a); resSig = ''; renderResign();
 }
@@ -590,10 +775,15 @@ function setTab(t) {
   right.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); b.tabIndex = b.dataset.tab === t ? 0 : -1; if (b.dataset.tab === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   right.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === t));
   if (t === 'mem' && selected) loadMemories(selected);
+  if (t === 'inquiry' && selected) refreshInquiryPane?.();
   if (t === 'pc' && selected) loadComputer(selected);
   if (t === 'skl' && selected) paintSkills(selected, true);
   if (t === 'chat' && !mobile()) setTimeout(() => $('chatIn')?.focus(), 50);
 }
+live.sub('office-life', ({ phase, activity }) => {
+  if (selected && curTab === 'inquiry' && (!activity || activity.agentId === selected.id || phase !== 'running')) refreshInquiryPane?.();
+});
+live.sub('hello', () => { if (selected && curTab === 'inquiry') refreshInquiryPane?.(); });
 
 function renderChat(a) {
   const el = $('chatLog'); if (!el) return;
@@ -746,49 +936,112 @@ async function sendChat(a, text) {
 }
 
 async function loadMemories(a) {
-  const box = $('memBox'); if (!box) return;
-  if (!live.on) { box.innerHTML = '<div class="empty">Yaddaş server işləyəndə görünür.</div>'; return; }
-  box.innerHTML = '<div class="empty">Yüklənir…</div>';
+  const box = $('memBox');
+  if (!box) return;
+  box.innerHTML = `<div class="empty" role="status">${live.on ? l('Yüklənir…', 'Loading…') : l('Yaddaş ofis serveri ilə açılır.', 'Connect to the office server to open memories.')}</div>`;
+  if (!live.on) return;
   try {
-    const j = await fetch('/api/agent?id=' + a.id).then(r => r.json());
-    if (selected !== a) return;
-    const when = t => new Date(t).toLocaleString('az-AZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    // İnsan yaddaşı: iş dəqiq qalır, gündəlik şeylər solur. Rəhbər həm indi necə xatırladığını, həm aslını görür.
-    const ST = { is: 'İş · dəqiq', 'aydın': 'Aydın', 'dumanlı': 'Dumanlı', unudulub: 'Unudub' };
-    const s = j.stages || {};
-    const sum = Object.keys(ST).filter(k => s[k]).map(k => `${s[k]} ${ST[k].toLowerCase()}`).join(' · ');
-    box.innerHTML = `<p class="hint" style="margin:0 0 4px">${j.count} xatirə${sum ? ' · ' + sum : ''}</p>
-      <p class="hint" style="margin:0 0 12px">İşlə bağlı hər şey tam yadında qalır. Gündəlik hadisələr zamanla solur, yada düşəndə isə möhkəmlənir.</p>` +
-      (j.memories.length ? j.memories.map(m => `<div class="mem st-${m.stage === 'is' ? 'is' : m.stage === 'aydın' ? 'aydin' : m.stage === 'dumanlı' ? 'duman' : 'unut'}">
-        <small>${when(m.t)} <span class="stg">${ST[m.stage] || m.stage}</span>${m.stage !== 'is' ? `<span class="rb" title="Yadda qalma gücü"><i style="width:${Math.round(m.r * 100)}%"></i></span>` : ''}</small>
-        ${m.stage === 'dumanlı' ? `${esc(m.shown)}<span class="orig">Əslində: ${esc(m.text)}</span>` : esc(m.text)}</div>`).join('')
-        : `<div class="empty">${esc(a.def.name)} hələ sizinlə bağlı heç nə xatırlamır. Danışın və ya tapşırıq verin.</div>`);
-  } catch { box.innerHTML = '<div class="empty">Yaddaş açılmadı.</div>'; }
+    const j = await workspaceRequest('/api/agent?' + new URLSearchParams({ id: a.id }));
+    if (selected !== a || !box.isConnected) return;
+    const when = new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-GB' : 'az-AZ', {
+      timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+    const stages = { is: l('İş', 'Work'), aydın: l('Aydın', 'Clear'), dumanlı: l('Dumanlı', 'Fading'), unudulub: l('Unudulub', 'Forgotten') };
+    box.innerHTML = `<div class="memory-tools"><label>${l('Yaddaşda axtar', 'Search memories')}<input type="search" autocomplete="off"></label>
+      <p class="small muted" role="status"></p></div><div data-memory-list></div>`;
+    const input = box.querySelector('input'), results = box.querySelector('[data-memory-list]');
+    const match = text => String(text || '').toLocaleLowerCase(document.documentElement.lang === 'en' ? 'en' : 'az');
+    const render = () => {
+      const q = match(input.value.trim());
+      const rows = j.memories.filter(row => !q || match(row.text).includes(q) || match(row.shown).includes(q));
+      box.querySelector('[role=status]').textContent = l(`${j.count} xatirədən ${rows.length} göstərilir`, `Showing ${rows.length} of ${j.count} memories`);
+      results.innerHTML = rows.length ? rows.map(row => `<article class="mem">
+        <small>${when.format(row.t)} <span class="stg">${esc(stages[row.stage] || row.stage)}</span></small>
+        ${esc(row.stage === 'dumanlı' ? row.shown : row.text)}
+        ${row.stage === 'dumanlı' ? `<details><summary>${l('İlk qeyd', 'Original note')}</summary><p>${esc(row.text)}</p></details>` : ''}</article>`).join('')
+        : `<p class="empty">${q ? l('Uyğun xatirə tapılmadı.', 'No matching memory.') : l('Hələ xatirə yoxdur.', 'There are no memories yet.')}</p>`;
+    };
+    input.addEventListener('input', render);
+    render();
+  } catch (error) {
+    if (box.isConnected) box.firstElementChild.textContent = error.message;
+  }
 }
 
-/* ---------------- bacarıqlar: işçinin özü öyrəndikləri ---------------- */
+/* ---------------- bacarıqlar və işçinin inkişafı ---------------- */
 // Məlumat /api/staff-dan gəlir (skills, studying, exp). Mövzu `study` hadisəsindən və ya «Öyrənsin» cavabından bilinir.
 const studyTopic = {}, sklOpen = new Set(), sklErr = {};
+const teachForms = new Map(), evidenceOpen = new Set();
 let sklSig = '', sklBusy = false;
 const cap = s => { s = String(s || ''); return s ? s[0].toLocaleUpperCase('az') + s.slice(1) : ''; };
 const meter = n => `<span class="skl-m" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+const skillOrigin = {
+  manual: l('Rəhbərin dərsi', 'Manager lesson'), research: l('Mənbəli araşdırma', 'Sourced research'),
+  mixed: l('Dərs və araşdırma', 'Lesson and research'), demo: l('Demo məşqi', 'Demo exercise'), legacy: l('Əvvəlki qeyd', 'Earlier record'),
+};
+const skillStage = { explorer: l('İlk addımlar', 'Getting started'), practitioner: l('Praktik inkişaf', 'Practitioner'), mentor: l('Mentorluq', 'Mentor') };
+function skillProfile(growth, pay) {
+  return `${growth ? `<section class="skl" aria-label="${l('İnkişaf', 'Development')}">
+    <div class="skl-h"><b>${l('İnkişaf', 'Development')}</b><span class="small muted">${skillStage[growth.stage] || ''}</span></div>
+    <p class="skl-s">${l('Hazırkı öyrənmə istiqaməti', 'Current learning focus')} · <strong>${esc(growth.focus)}</strong></p>
+    ${growth.personality ? `<p class="skl-s">${esc(growth.personality)}</p>` : ''}
+    ${growth.goal ? `<p class="skl-s">${l('Məqsədi', 'Goal')} · ${esc(growth.goal)}</p>` : ''}
+  </section>` : ''}
+  ${pay ? `<section class="skl" aria-label="${l('Virtual maaş', 'Simulated salary')}">
+    <div class="skl-h"><b>${l('Virtual maaş', 'Simulated salary')}</b><strong>${azn(pay.monthlyAzn)}${l('/ay', '/month')}</strong></div>
+    <p class="skl-s">${l('Vəzifə', 'Role')} ${azn(pay.baseAzn)} · ${l('Bacarıq', 'Skills')} +${azn(pay.skillAzn)} · ${l('Töhfə', 'Contribution')} +${azn(pay.contributionAzn)}</p>
+    <details class="skl-s" data-evidence="pay"><summary id="sklPay">${l('Maaş necə hesablanır?', 'How is salary calculated?')}</summary>
+      <p>${l('Dərs və mənbəli araşdırma ilə inkişaf etmiş ən güclü dörd bacarığın hər səviyyəsi 30 AZN (baza maaşının 30%-dək), son 30 gündə qəbul edilmiş hər canlı iş 35 AZN (25%-dək) əlavə edir. Demo məşqləri hesablanmır.', 'Each level in the four strongest skills developed through lessons or sourced research adds 30 AZN (up to 30% of base pay). Each approved live task in the last 30 days adds 35 AZN (up to 25%). Demo exercises are excluded.')}</p>
+    </details>
+  </section>` : ''}`;
+}
+function trainingForm(a, form) {
+  if (live.remote) return '';
+  return `<details class="skl" id="teachDetails" data-evidence="teach">
+    <summary id="teachToggle">${l('Bilik öyrət', 'Teach a skill')}</summary>
+    <form class="skl-form" id="teachForm">
+      <fieldset${form.busy ? ' disabled' : ''}>
+        <label class="lab" for="teachName">${l('Bacarıq adı', 'Skill name')}</label>
+        <input id="teachName" name="name" type="text" value="${esc(form.name)}" minlength="2" maxlength="48" required autocomplete="off">
+        <label class="lab" for="teachLesson">${l('Dərs', 'Lesson')}</label>
+        <textarea id="teachLesson" name="lesson" rows="4" minlength="12" maxlength="1800" required placeholder="${l('İşdə tətbiq edə biləcəyi qaydanı və ya nümunəni yazın', 'Describe a rule or example the agent can use in its work')}">${esc(form.lesson)}</textarea>
+        <label class="lab" for="teachSource">${l('Mənbə qeydi (istəyə görə)', 'Source note (optional)')}</label>
+        <input id="teachSource" name="reference" type="text" value="${esc(form.reference)}" maxlength="220" autocomplete="off">
+        <button class="btn primary" id="teachSave" type="submit">${form.busy ? l('Saxlanır…', 'Saving…') : l('Dərsi saxla', 'Save lesson')}</button>
+      </fieldset>
+      ${form.error ? `<p class="mk-err" role="alert">${esc(form.error)}</p>` : ''}
+      ${form.feedback ? `<p class="skl-s" role="status">${esc(form.feedback)}</p>` : ''}
+      <p class="hint">${esc(a.def.name)} ${l('bu dərsdən uyğun tapşırıqlarda istifadə edə bilər.', 'can use this lesson in relevant tasks.')}</p>
+    </form>
+  </details>`;
+}
 function paintSkills(a, force = false) {
   const box = $('sklBox'); if (!box || selected !== a) return;
   if (!live.on) { box.innerHTML = '<div class="empty">Bacarıqlar server işləyəndə görünür.</div>'; return; }
   if (!staffInfo) { box.innerHTML = '<div class="empty">Yüklənir…</div>'; return; }
   const list = staffInfo.skills?.[a.id] || [], ex = staffInfo.exp?.[a.id], now = (staffInfo.studying || []).includes(a.id), topic = studyTopic[a.id] || '';
-  const sig = JSON.stringify([a.id, list.map(k => [k.name, k.level, k.at, k.summary, k.file]), ex, now, topic, sklErr[a.id] || '', sklBusy, [...sklOpen], a.def.name, Math.floor(Date.now() / 60000)]);
+  const growth = staffInfo.growth?.[a.id], pay = staffInfo.compensation?.[a.id];
+  if (!teachForms.has(a.id)) teachForms.set(a.id, {});
+  const form = teachForms.get(a.id);
+  const sig = JSON.stringify([a.id, list, ex, growth, pay, now, topic, sklErr[a.id] || '', sklBusy, form.busy, form.error, form.feedback, [...sklOpen], a.def.name, Math.floor(Date.now() / 60000)]);
   if (!force && sig === sklSig && box.firstChild) return;
   sklSig = sig;
   const inp = $('sklIn'), val = inp?.value || '', hadId = box.contains(document.activeElement) ? document.activeElement.id || document.activeElement.dataset.sk || '' : '';
   const head = [ex ? cap(ex.level) : '', ex ? `${ex.n} iş` : '', `${list.length} bacarıq`].filter(Boolean).join(' · ');
-  box.innerHTML = `<p class="skl-top">${esc(head)}</p>
+  box.innerHTML = `${skillProfile(growth, pay)}${trainingForm(a, form)}
+    <p class="skl-top">${esc(head)}</p>
     ${list.length ? `<ul class="skl-list">${list.map((k, i) => {
       const lv = Math.max(1, Math.min(5, +k.level || 1)), open = sklOpen.has(a.id + '|' + k.name);
       return `<li class="skl">
-        <div class="skl-h"><b>${esc(k.name)}</b>${meter(lv)}<span class="small muted">səviyyə ${lv}/5</span></div>
+        <div class="skl-h"><b>${esc(k.name)}</b>${meter(lv)}<span class="small muted">${l('Səviyyə', 'Level')} ${lv}/5</span></div>
+        <div class="small muted">${skillOrigin[k.origin] || skillOrigin.legacy}</div>
         <p class="skl-s${open ? '' : ' clamp'}" id="sklS${i}">${esc(k.summary || '')}</p>
         <div class="skl-f"><span class="small muted">son dəfə: ${esc(ago(k.at))}</span><span class="skl-acts"><button class="tbtn" type="button" id="sklMore${i}" data-more="${i}" aria-expanded="${open}" aria-controls="sklS${i}"${open ? '' : ' hidden'}>${open ? 'Yığ' : 'Hamısını göstər'}</button>${k.file ? `<button class="tbtn" type="button" id="sklNote${i}" data-note="${i}" aria-label="Qeydi aç: ${esc(k.name)}">Qeydi aç</button>` : ''}</span></div>
+        ${k.lessons?.length ? `<details class="skl-s" data-evidence="lesson-${i}"><summary id="sklEvidence${i}">${l('Dərslər və mənbələr', 'Lessons and sources')}</summary>
+          <ul>${k.lessons.slice().reverse().map(item => `<li><b>${skillOrigin[item.origin] || skillOrigin.legacy}</b><p>${esc(item.summary)}</p>
+            ${item.reference ? `<p>${l('Mənbə qeydi', 'Source note')} · ${esc(item.reference)}</p>` : ''}
+            ${(item.sourceRefs || []).filter(ref => /^https?:\/\//i.test(ref)).map(ref => `<p><a href="${esc(ref)}" target="_blank" rel="noopener noreferrer">${esc(ref)}</a></p>`).join('')}</li>`).join('')}</ul>
+        </details>` : ''}
       </li>`;
     }).join('')}</ul>` : '<p class="empty skl-empty">Hələ öyrəndiyi bacarıq yoxdur. Boş vaxtında özü öyrənir, ya da aşağıdan mövzu verin.</p>'}
     <form class="skl-form" id="sklForm">
@@ -805,8 +1058,42 @@ function paintSkills(a, force = false) {
     b.onclick = () => { if (sklOpen.has(key)) sklOpen.delete(key); else sklOpen.add(key); paintSkills(a, true); };
   });
   box.querySelectorAll('[data-note]').forEach(b => (b.onclick = () => openComputer(a, list[+b.dataset.note].file, 'Qeyd faylı hələ yoxdur. Demo rejimdə qeyd yazılmır; canlı rejimdə işçi onu öz kompüterində yazır.')));
+  box.querySelectorAll('[data-evidence]').forEach(d => {
+    const key = `${a.id}|${d.dataset.evidence}`;
+    d.open = evidenceOpen.has(key);
+    d.ontoggle = () => { if (d.open) evidenceOpen.add(key); else evidenceOpen.delete(key); };
+  });
+  const teach = $('teachForm');
+  if (teach) {
+    teach.oninput = e => { form[e.target.name] = e.target.value; };
+    teach.onsubmit = e => { e.preventDefault(); askTeach(a, form); };
+  }
   $('sklForm').onsubmit = e => { e.preventDefault(); askStudy(a, $('sklIn').value.trim()); };
-  if (hadId) { const el = $(hadId); (el && !el.disabled && !el.hidden ? el : ni && !ni.disabled ? ni : $('tab-skl'))?.focus({ preventScroll: true }); }
+  if (hadId) {
+    const el = $(hadId);
+    const restore = el && !el.matches(':disabled') && !el.hidden ? el : hadId.startsWith('teach') ? $('teachToggle') : ni && !ni.disabled ? ni : $('tab-skl');
+    restore?.focus({ preventScroll: true });
+  }
+}
+async function askTeach(a, form) {
+  if (form.busy) return;
+  const lesson = { name: form.name, lesson: form.lesson, reference: form.reference };
+  Object.assign(form, { busy: true, feedback: '', error: '' });
+  paintSkills(a);
+  try {
+    const response = await fetch('/api/agent/teach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: a.id, ...lesson }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    const message = data.changed ? l('Dərs saxlandı.', 'Lesson saved.') : l('Bu dərs artıq saxlanıb.', 'This lesson is already saved.');
+    Object.assign(form, { name: '', lesson: '', reference: '', feedback: message });
+    announce(message);
+    await renderTeam();
+  } catch (error) {
+    form.error = error.message || l('Dərs saxlanmadı.', 'The lesson could not be saved.');
+  } finally {
+    form.busy = false;
+    paintSkills(a);
+  }
 }
 async function askStudy(a, topic) {
   if (sklBusy) return;
@@ -822,6 +1109,7 @@ async function askStudy(a, topic) {
 }
 // `study` hadisəsi (main.js): mövzunu yadda saxla, siyahını serverdən təzələ, açıq paneli yenilə.
 export function studyEvent(ev) {
+  if (ev.phase === 'taught') { renderTeam(); return; }
   if (ev.phase === 'start') { studyTopic[ev.agentId] = ev.topic; if (staffInfo && !(staffInfo.studying ||= []).includes(ev.agentId)) staffInfo.studying.push(ev.agentId); }
   else { delete studyTopic[ev.agentId]; if (staffInfo?.studying) staffInfo.studying = staffInfo.studying.filter(id => id !== ev.agentId); }
   if (ev.phase === 'error' && selected?.id === ev.agentId) sklErr[ev.agentId] = ev.error || 'Öyrənmə alınmadı.';
@@ -830,55 +1118,34 @@ export function studyEvent(ev) {
 }
 
 /* ---------------- kompüter ---------------- */
-const termHtml = lines => lines.slice(-80).map(l => `<span class="${esc(l.kind)}">${esc(l.text)}</span>`).join('\n');
-const sizeStr = n => (n > 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B');
-const fileList = (files, cls = '') => files.length ? files.map(f => f.dir
-  ? `<button type="button" class="dir" disabled>${icon('dir', 14)}${esc(f.f)}</button>`
-  : `<button type="button" data-pcf="${esc(f.f)}">${icon('file', 14)}<span>${esc(f.f)}</span><span class="sz">${sizeStr(f.size)}</span></button>`).join('') : '<div class="empty">Qovluq boşdur.</div>';
-const engineText = j => j.engine === 'codex' && j.runs !== 'codex' ? 'Codex (hələ söndürülüb, Claude işləyir)' : j.runs === 'codex' ? 'Codex' : 'Claude';
-
-async function loadComputer(a) {
-  const box = $('pcBox'); if (!box) return;
-  if (!live.on) { box.innerHTML = '<div class="empty">Kompüter server işləyəndə açılır.</div>'; return; }
-  try {
-    const j = await fetch('/api/pc?id=' + a.id).then(r => r.json());
-    if (selected !== a || curTab !== 'pc') return;
-    JOURNAL[a.id] = j.log;
-    box.innerHTML = `<div class="pc-st"><i class="sdot" style="background:${j.busy ? 'var(--acc)' : 'var(--ink-3)'}"></i>${j.busy ? 'İşləyir' : 'Boşdur'} · ${esc(engineText(j))}</div>
-      <div class="term" id="pcTerm">${termHtml(j.log) || '<span class="note">Hələ heç nə işə salınmayıb.</span>'}</div>
-      <div class="files"><h3 class="lab" style="margin-top:16px">Fayllar</h3>${fileList(j.files)}</div>
-      <p style="margin-top:12px"><button class="btn sm" id="pcOpen">${icon('monitor', 16)}Böyük ekranda aç</button></p>`;
-    const t = $('pcTerm'); t.scrollTop = t.scrollHeight;
-    $('pcOpen').onclick = () => openComputer(a);
-    box.querySelectorAll('[data-pcf]').forEach(b => (b.onclick = () => openComputer(a, b.dataset.pcf)));
-  } catch { box.innerHTML = '<div class="empty">Kompüter açılmadı.</div>'; }
+function setTaskAttachment(file) {
+  const attachment = $('taskAttachment');
+  if (!attachment) return;
+  attachment.hidden = !file;
+  attachment.dataset.file = file || '';
+  attachment.querySelector('span').textContent = file || '';
 }
-onJournal(id => {
-  if (selected?.id === id && curTab === 'pc') { const t = $('pcTerm'); if (t) { t.innerHTML = termHtml(JOURNAL[id]); t.scrollTop = t.scrollHeight; } }
-  if (pcOpenFor === id) { const t = $('pcDlgTerm'); if (t) { t.innerHTML = termHtml(JOURNAL[id]); t.scrollTop = t.scrollHeight; } }
-});
 
-let pcOpenFor = null;
-export async function openComputer(a, file = null, missing = 'Fayl tapılmadı.') {
-  if (!live.on) { toast('Kompüter server işləyəndə açılır'); return; }
-  pcOpenFor = a.id;
-  const dlg = $('pcDlg');
-  dlg.querySelector('h3').textContent = `${a.def.name}: kompüter`;
-  openDialog(dlg, document.activeElement);
-  const j = await fetch('/api/pc?id=' + a.id).then(r => r.json()).catch(() => null);
-  if (!j) return;
-  JOURNAL[a.id] = j.log;
-  $('pcTree').innerHTML = `<p class="hint" style="margin:4px 8px 8px">${esc(engineText(j))}</p>` + fileList(j.files);
-  $('pcDlgTerm').innerHTML = termHtml(j.log) || '<span class="note">Hələ heç nə işə salınmayıb.</span>';
-  $('pcDlgTerm').scrollTop = 1e6;
-  const show = async f => {
-    $('pcTree').querySelectorAll('[data-pcf]').forEach(b => b.classList.toggle('on', b.dataset.pcf === f));
-    const r = await fetch(`/api/pc/file?id=${a.id}&f=${encodeURIComponent(f)}`).then(r => r.json()).catch(() => null);
-    $('pcView').textContent = !r ? 'Fayl açılmadı.' : r.error ? (f === file ? missing : 'Fayl tapılmadı.') : r.binary ? `Mətn faylı deyil (${sizeStr(r.size)}).` : r.tooBig ? `Fayl böyükdür (${sizeStr(r.size)}).` : r.text;
-  };
-  $('pcTree').querySelectorAll('[data-pcf]').forEach(b => (b.onclick = () => show(b.dataset.pcf)));
-  const first = file || j.files.filter(f => !f.dir).sort((x, y) => y.t - x.t)[0]?.f;
-  if (first) show(first); else $('pcView').textContent = 'Fayl seçin.';
+const workstation = makeWorkstation({
+  onAttach(agent, file) {
+    workstation.close();
+    if (selected !== agent) select(agent);
+    setTab('work');
+    setTaskAttachment(file);
+    requestAnimationFrame(() => $('taskIn')?.focus());
+  },
+  onChannels(agent) {
+    workstation.close();
+    openAgentChannels(agent);
+  },
+});
+function loadComputer(agent) {
+  const host = $('pcBox');
+  host.dataset.agent = agent.id;
+  paintComputer(host, agent, { open: () => openComputer(agent), channels: () => openAgentChannels(agent) });
+}
+export async function openComputer(agent, file, missing) {
+  if (!await workstation.open(agent, file, missing)) toast(l('Kompüter üçün ofis serverinə qoşulun.', 'Connect to the office server to open the computer.'));
 }
 hooks.openComputer = openComputer;
 
@@ -917,86 +1184,213 @@ export const getNear = () => nearAgent;
 export function updateNear() {
   let best = null;
   const camD = camera.position.distanceTo(controls.target);
-  if (!selected && camD < 22) {
-    let bd = 4.2;
-    for (const a of AGENTS) { if (!a.hired) continue; const d = Math.hypot(a.pos.x - controls.target.x, a.pos.z - controls.target.z); if (d < bd) { bd = d; best = a; } }
+  if (!selected && buildingView() !== 'building' && camD < 22) {
+    const origin = isWalking() ? camera.position : controls.target;
+    let bd = isWalking() ? 2.8 : 4.2;
+    for (const a of AGENTS) { if (!a.hired || !a.group.visible) continue; const d = Math.hypot(a.pos.x - origin.x, a.pos.z - origin.z); if (d < bd) { bd = d; best = a; } }
   }
   if (best === nearAgent) return;
   nearAgent?.el.classList.remove('near');
   nearAgent = best;
-  const el = $('near');
-  if (best) {
-    best.el.classList.add('near');
-    el.innerHTML = `<span>${esc(best.def.name)} yaxınlıqdadır</span><button class="btn primary sm" id="nearGo">Danış</button><kbd>Enter</kbd>`;
-    $('nearGo').onclick = () => select(best, true);
-    el.classList.add('show');
-  } else el.classList.remove('show');
+  best?.el.classList.add('near');
 }
 
 /* ---------------- kamera ---------------- */
 export let camAnim = null;
 export const setCamAnim = v => { camAnim = v; };
 function tweenCam(toP, toT, dur = 1.1) { camAnim = { fp: camera.position.clone(), ft: controls.target.clone(), tp: toP, tt: toT, t: 0, dur }; }
-function focusOn(a, dist = 17) {
-  const tt = new THREE.Vector3(a.pos.x, 1.1, a.pos.z);
+// Yaxın kamera masada: hədəf baş ilə monitor arasındadır, kamera çiyindən geniş bucaqla baxır ki, baş monitoru örtməsin.
+// followOffset izləmə zamanı (stepCamera) hədəfin personaja nisbətən bu sürüşməsini saxlayır.
+const followOffset = new THREE.Vector3();
+function focusOn(a, dist = 7.7, deskAngle = false) {
+  followOffset.set(0, 0, 0);
   const dir = camera.position.clone().sub(controls.target).normalize();
+  if (deskAngle && a.sitAt?.home) {
+    followOffset.set(Math.sin(a.rot) * 0.55, 0, Math.cos(a.rot) * 0.55);
+    const shoulder = a.rot + Math.PI + 1.05;
+    dir.set(Math.sin(shoulder), 0.62, Math.cos(shoulder)).normalize();
+  }
+  const tt = new THREE.Vector3(a.pos.x, (a.pos.y || 0) + 1, a.pos.z).add(followOffset);
   if (dir.y < 0.42) { dir.y = 0.42; dir.normalize(); }
   tweenCam(tt.clone().add(dir.multiplyScalar(dist)), tt);
 }
-// kamera: birinci görünüş həmişə indiki mərhələni bütöv göstərir
-const stageView = () => { const t = STAGE.targets[STAGE.cur], d = STAGE.dist[STAGE.cur]; return { p: [t[0] + d * 0.5, d * 0.62, t[2] + d * 0.62], t }; };
+export function inspectSelectedAgent() {
+  if (!selected) return;
+  updateWalkMode(false);
+  const floor = selected.group.position.y > 2.5 ? 'rest' : 'office';
+  if (buildingView() !== floor) activateFloor(floor);
+  setRight(false);
+  selected.faceBoss = false;
+  follow = true;
+  focusOn(selected, 4.4, true);
+  focusScene();
+}
+function activateFloor(floor) {
+  const view = setBuildingView(floor);
+  setAgentFloorView(floor);
+  document.body.dataset.floor = floor;
+  for (const button of $('floorNav').querySelectorAll('[data-floor]')) button.setAttribute('aria-pressed', String(button.dataset.floor === floor));
+  return view;
+}
+export function enterFloor(floor) {
+  select(null);
+  setLeft(false); setRight(false); setManagement(false); setSceneMenu(false);
+  const { p, t } = activateFloor(floor);
+  viewIdx = 0;
+  if (floor === 'building' && isWalking()) updateWalkMode(false);
+  if (isWalking()) placeWalkCamera();
+  else tweenCam(new THREE.Vector3(...p), new THREE.Vector3(...t));
+  announce(floorNames[floor]);
+}
 hooks.onStage = (n, prev) => {
-  const v = stageView(); follow = false; tweenCam(new THREE.Vector3(...v.p), new THREE.Vector3(...v.t), 1.8);
+  if (buildingView() === 'office') {
+    const { p, t } = setBuildingView('office');
+    if (isWalking()) { if (n < prev) placeWalkCamera(); }
+    else if (!follow) tweenCam(new THREE.Vector3(...p), new THREE.Vector3(...t), 1.8);
+  }
   log(null, n > prev ? (n === 2 ? '<b>Ofis genişləndi:</b> yan otaqlar icarəyə götürüldü, arakəsmə divar söküldü.' : '<b>Ofis genişləndi:</b> artıq bütün mərtəbə bizimdir.')
     : '<b>Ofis kiçildi:</b> boş qalan hissə bağlandı.');
   toast(n > prev ? 'Ofis genişləndi' : 'Ofis kiçildi');
 };
-const VIEWS = [null, { p: [33, 40, 44], t: [0, 0, 0] }, { p: [0, 58, 10], t: [0, 0, 1] }, { p: [-30, 28, 32], t: [-1, 0, 0] }, { p: [0, 12, 30], t: [0, 1, 4] }];
+const VIEWS = [null, [0.72, 0.72, 0.55], [0, 1.16, 0.2], [-0.82, 0.55, 0.5], [0, 0.42, 0.92]];
 let viewIdx = 0;
 controls.addEventListener('start', () => { follow = false; camAnim = null; });
-export const selRingFollow = () => { if (selected) selRing.position.set(selected.pos.x, 0.03, selected.pos.z); };
+export const selRingFollow = () => { if (selected) selRing.position.set(selected.pos.x, (selected.pos.y || 0) + 0.03, selected.pos.z); };
+
+function updateWalkMode(on) {
+  if (isWalking() === on) return;
+  follow = false;
+  camAnim = null;
+  if (on && buildingView() === 'building') activateFloor('office');
+  setWalking(on);
+  document.body.classList.toggle('walking', on);
+  $('walkPad').hidden = !on;
+  $('btnZoomIn').hidden = $('btnZoomOut').hidden = on;
+  const label = on ? overviewLabel : walkLabel;
+  $('dWalk').querySelector('span').textContent = label;
+  $('dWalk').setAttribute('aria-pressed', String(on));
+  $('btnQuickWalk').setAttribute('aria-pressed', String(on));
+  $('btnQuickWalk').setAttribute('aria-label', label);
+  $('btnQuickWalk').title = label;
+  $('btnQuickWalk').innerHTML = icon(on ? 'layers' : 'walk', 20);
+}
+
+function toggleWalk() {
+  const on = !isWalking();
+  closeScenePanels();
+  updateWalkMode(on);
+  if (!on) enterFloor(buildingView());
+  focusScene();
+  revealSceneControls(true);
+  announce(on ? walkLabel : overviewLabel);
+}
+
+function zoomScene(scale) {
+  if (isWalking()) return;
+  follow = false;
+  camAnim = null;
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = THREE.MathUtils.clamp(offset.length() * scale, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(offset.setLength(distance));
+  controls.update();
+  revealSceneControls();
+}
+
+function syncFullscreen() {
+  const native = !!document.fullscreenElement, on = native || immersiveMode;
+  const label = native ? l('Tam ekrandan çıx', 'Exit full screen')
+    : immersiveMode ? l('Səhnə rejimindən çıx', 'Exit scene only') : openSceneViewLabel;
+  for (const id of ['btnFull', 'btnQuickFull']) {
+    const button = $(id);
+    button.setAttribute('aria-pressed', String(on));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.innerHTML = icon(on ? 'contract' : 'expand', 20) + (id === 'btnFull' ? `<span>${label}</span>` : '');
+  }
+  document.body.classList.toggle('immersive-office', immersiveMode);
+}
+
+async function toggleFullscreen() {
+  if (fullscreenChanging) return;
+  fullscreenChanging = true;
+  if (immersiveMode) immersiveMode = false;
+  else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  else if (!fullscreenAvailable) immersiveMode = true;
+  else {
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); }
+    catch { immersiveMode = true; }
+  }
+  fullscreenChanging = false;
+  syncFullscreen();
+  closeScenePanels();
+  focusScene();
+  revealSceneControls();
+  if (immersiveMode) announce(immersiveLabel);
+}
 
 /* ---------------- dialoqlar ---------------- */
+const briefLabels = {
+  name: l('Kampaniyanın adı', 'Campaign name'), objective: l('Məqsəd', 'Objective'),
+  audience: l('Auditoriya', 'Audience'), channels: l('Kanallar', 'Channels'),
+  deadline: l('Son tarix', 'Deadline'), materials: l('Materiallar', 'Reference material'),
+};
+const resultsLabel = l('Nəticələr', 'Results'), loadingLabel = l('Yüklənir…', 'Loading…');
+const refreshLabel = l('Yenilə', 'Refresh');
 document.body.insertAdjacentHTML('beforeend', `
-  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">Böyük iş</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">${l('Böyük iş', 'New project')}</h3><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div>
     <form class="bd" id="campForm">
-      <div class="switch" role="radiogroup" aria-label="İşin növü"><label><input type="radio" name="cmode" value="team" checked> Komanda işi</label><label><input type="radio" name="cmode" value="camp"> Kampaniya</label></div>
-      <div id="teamEntry"><label class="sr" for="campName">İşin mətni</label><input type="text" id="campName" placeholder="məs: Yay endirimi üçün Instagram postu və slogan" autocomplete="off" maxlength="300" autofocus>
+      <div class="switch" role="radiogroup" aria-label="${l('İşin növü', 'Project type')}"><label><input type="radio" name="cmode" value="team" checked> ${l('Komanda işi', 'Team project')}</label><label><input type="radio" name="cmode" value="camp"> ${l('Kampaniya', 'Campaign')}</label></div>
+      <div id="teamEntry"><label class="sr" for="campName">${l('İşin mətni', 'Project description')}</label><input type="text" id="campName" placeholder="${l('məs: Yay endirimi üçün Instagram postu və slogan', 'e.g. Instagram post and slogan for a summer sale')}" autocomplete="off" maxlength="300" autofocus>
         <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div></div>
       <fieldset id="campBrief" class="camp-brief" hidden disabled>
-        <label>Kampaniyanın adı <input name="name" required maxlength="120"></label>
-        <label>Məqsəd <textarea name="objective" required maxlength="600" rows="2"></textarea></label>
-        <label>Auditoriya <textarea name="audience" required maxlength="600" rows="2"></textarea></label>
-        <label>Kanallar <input name="channels" required maxlength="240"></label>
-        <label>Son tarix <input name="deadline" type="date" required></label>
-        <label>Materiallar <textarea name="materials" maxlength="1600" rows="2" placeholder="İstinad linkləri və ya qısa qeydlər"></textarea></label>
+        <label>${briefLabels.name} <input name="name" required maxlength="120"></label>
+        <label>${briefLabels.objective} <textarea name="objective" required maxlength="600" rows="2"></textarea></label>
+        <label>${briefLabels.audience} <textarea name="audience" required maxlength="600" rows="2"></textarea></label>
+        <label>${briefLabels.channels} <input name="channels" required maxlength="240"></label>
+        <label>${briefLabels.deadline} <input name="deadline" type="date" required></label>
+        <label>${briefLabels.materials} <textarea name="materials" maxlength="1600" rows="2" placeholder="${l('İstinad linkləri və ya qısa qeydlər', 'Reference links or short notes')}"></textarea></label>
+        <details><summary>${l('Mərhələlər və icraçılar', 'Stages and assignees')}</summary><div id="campPlan" class="camp-actions"></div></details>
+        <label class="camp-ack"><input type="checkbox" name="pauseForReview"> ${l('Hər mərhələdən sonra təsdiq al', 'Require approval after each stage')}</label>
       </fieldset>
+      <div class="camp-actions"><label for="campDraftPick" class="sr">${l('Kampaniya qaralamaları', 'Campaign drafts')}</label><select id="campDraftPick" hidden></select><a class="flink small" href="/operations.html">${l('Kampaniyaları idarə et', 'Manage campaigns')}</a></div>
       <section id="campReview" aria-labelledby="campReviewH" hidden></section>
       <p id="campError" class="cc-errtx small" role="status" hidden></p>
-      <p class="acts"><button type="button" class="btn" data-close>Bağla</button><button class="btn primary" id="campSubmit" type="submit">Başlat</button></p></form></dialog>
-  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">Nəticələr</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="Nəticələr"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">Sənədlər</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">Şəkillər</button></div>
+      <p class="acts"><button type="button" class="btn" data-close>${closeLabel}</button><button class="btn primary" id="campSubmit" type="submit">${l('Başlat', 'Start')}</button></p></form></dialog>
+  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">${resultsLabel}</h3><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="${resultsLabel}"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">${l('Sənədlər', 'Documents')}</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">${l('Şəkillər', 'Images')}</button></div>
     <div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1"></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
-  <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">Komanda Mərkəzi</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="Yenilə" title="Yenilə">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
+  <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">${centerLabel}</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="${refreshLabel}" title="${refreshLabel}">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div>
     <div class="bd cc">
-      <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">Hazırda</h3><div id="ccNow"><div class="empty">Yüklənir…</div></div></section>
-      <section aria-labelledby="ccCostH"><h3 class="lab" id="ccCostH">Xərc</h3><div id="ccCost"><div class="empty">Yüklənir…</div></div></section>
+      <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">${l('Hazırda', 'Current activity')}</h3><div id="ccNow"><div class="empty">${loadingLabel}</div></div></section>
+      <section aria-labelledby="ccCostH"><h3 class="lab" id="ccCostH">${l('Xərc', 'Cost')}</h3><div id="ccCost"><div class="empty">${loadingLabel}</div></div></section>
       ${kpiPanel}
-      <section class="wide" aria-labelledby="ccErrH"><h3 class="lab" id="ccErrH">Problemlər</h3><div id="ccErr"><div class="empty">Yüklənir…</div></div></section>
-      <section class="wide" aria-labelledby="ccLogH"><h3 class="lab" id="ccLogH">Zaman xətti</h3>
-        <div class="cc-chips" role="group" aria-label="Hadisə növü">${CC_TYPES.map(([k, t]) => `<button type="button" data-cct="${k}" aria-pressed="${k === ''}">${t}</button>`).join('')}</div>
-        <div id="ccLog"><div class="empty">Yüklənir…</div></div></section>
+      <section class="wide" aria-labelledby="ccErrH"><h3 class="lab" id="ccErrH">${l('Problemlər', 'Issues')}</h3><div id="ccErr"><div class="empty">${loadingLabel}</div></div></section>
+      <section class="wide" aria-labelledby="ccLogH"><h3 class="lab" id="ccLogH">${l('Zaman xətti', 'Timeline')}</h3>
+        <div class="cc-chips" role="group" aria-label="${l('Hadisə növü', 'Event type')}">${CC_TYPES.map(([k, t]) => `<button type="button" data-cct="${k}" aria-pressed="${k === ''}">${t}</button>`).join('')}</div>
+        <div id="ccLog"><div class="empty">${loadingLabel}</div></div></section>
     </div></dialog>
-  <dialog class="dlg" id="pcDlg" aria-labelledby="pcH"><div class="hd"><h3 id="pcH">Kompüter</h3><button class="iconbtn" type="button" data-close aria-label="Bağla">${icon('x')}</button></div>
-    <div class="bd"><div class="ftree files" id="pcTree"></div><div class="view" id="pcView" tabindex="0" role="region" aria-label="Fayl"></div><div class="term" id="pcDlgTerm" tabindex="0" role="log" aria-label="Terminal"></div></div></dialog>`);
+  `);
 document.querySelectorAll('dialog.dlg').forEach(initDialog);
 wireKpiPanel();
-$('pcDlg').addEventListener('dlgclose', () => { pcOpenFor = null; });
 const closeDlg = closeAllDialogs;
 
 // Komanda işi: CMO bölür, hissələr eyni vaxtda gedir. Kampaniya: hamı ardıcıl təhvil verir.
 const cmode = () => document.querySelector('input[name=cmode]:checked')?.value || 'team';
-const briefLabels = { name: 'Kampaniyanın adı', objective: 'Məqsəd', audience: 'Auditoriya', channels: 'Kanallar', deadline: 'Son tarix', materials: 'Materiallar' };
+const officeDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Baku', dateStyle: 'short' }).format(new Date());
 let campaignDraft = null, reviewDraft = false, campBusy = false;
+function paintCampaignPlan(draft) {
+  const plan = draft?.plan;
+  const hired = AGENTS.filter(agent => agent.hired);
+  $('campForm').elements.deadline.min = officeDay();
+  $('campForm').elements.pauseForReview.checked = !!draft?.pauseForReview;
+  $('campPlan').innerHTML = PIPE.map(stage => {
+    const assigned = plan?.find(item => item.key === stage.id);
+    const selected = assigned?.id || stage.id;
+    const options = [...new Set([stage.id, selected, ...hired.map(agent => agent.id)])];
+    return `<div><label><input type="checkbox" data-stage="${esc(stage.id)}" ${(plan ? assigned : byId(stage.id)?.hired) ? 'checked' : ''}> ${esc(stage.out)}</label>
+      <select data-assignee="${esc(stage.id)}" aria-label="${esc(stage.out)} · icraçı">${options.map(id =>
+        `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(byId(id)?.def.name || id)}${byId(id)?.hired ? '' : ' · heyətdə yoxdur'}</option>`).join('')}</select></div>`;
+  }).join('');
+}
 function showCampaignError(message = '') {
   $('campError').textContent = message;
   $('campError').hidden = !message;
@@ -1009,11 +1403,13 @@ function campHint() {
   $('campBrief').disabled = $('campBrief').hidden;
   $('campReview').hidden = !reviewing;
   if ($('campAcceptMissing')) $('campAcceptMissing').disabled = !reviewing;
-  $('campSubmit').textContent = reviewing ? 'Təsdiqlə və başlat' : team || !live.on ? 'Başlat' : 'Brifi yoxla';
-  $('campSubmit').disabled = campBusy || !!(reviewing && campaignDraft.missing.length === PIPE.length);
+  $('campSubmit').textContent = reviewing ? l('Təsdiqlə və başlat', 'Approve and start') : team || !live.on ? l('Başlat', 'Start') : l('Brifi yoxla', 'Review brief');
+  $('campSubmit').disabled = campBusy || !!(reviewing && campaignDraft.missing.length === campaignDraft.total);
+  const lead = byId('cmo')?.def.name || l('Direktor', 'The lead');
   $('campHint').textContent = team
-    ? `${byId('cmo')?.def.name || 'Direktor'} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir.`
-    : 'Kampaniya yalnız simulyasiya kimi işləyəcək.';
+    ? l(`${lead} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir.`,
+      `${lead} divides the work among 2–4 team members, who work in parallel, then combines the results.`)
+    : l('Kampaniya yalnız simulyasiya kimi işləyəcək.', 'The campaign will run in simulation mode.');
   $('campRoute').innerHTML = '';
   if (team) routePreview();
 }
@@ -1021,18 +1417,19 @@ function campHint() {
 function showCampaignDraft(draft, focus = true) {
   campaignDraft = draft;
   reviewDraft = !!draft;
+  paintCampaignPlan(draft);
   if (draft) {
     for (const key of Object.keys(briefLabels)) $('campForm').elements[key].value = draft.brief[key] || '';
-    $('campReview').innerHTML = `<h3 id="campReviewH">Brif təsdiqi</h3>
+    $('campReview').innerHTML = `<h3 id="campReviewH">${l('Brif təsdiqi', 'Approve brief')}</h3>
       <dl>${Object.entries(briefLabels).filter(([key]) => draft.brief[key])
         .map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(draft.brief[key])}</dd></div>`).join('')}</dl>
-      ${draft.missing.length ? `<p class="small cc-errtx">Bu mərhələlər üçün işçi çatışmır:</p>
+      ${draft.missing.length ? `<p class="small cc-errtx">${l('Bu mərhələlər üçün işçi çatışmır.', 'These stages need an assignee.')}</p>
         <ul>${draft.missing.map(p => `<li>${esc(p.deliverable)} · ${esc(p.role)}</li>`).join('')}</ul>
-        ${draft.missing.length === PIPE.length ? '<p class="small">İcraya başlamaq üçün uyğun işçi götürün.</p>'
-          : '<label class="camp-ack"><input type="checkbox" id="campAcceptMissing" required> Bu mərhələlərsiz davam et</label>'}`
-        : '<p class="small">Bütün mərhələlər üçün işçi var.</p>'}
-      <div class="camp-actions"><button type="button" class="btn sm" id="campEdit">Brifi düzəlt</button>
-        <button type="button" class="btn sm" id="campDiscard">Qaralamanı ləğv et</button></div>`;
+        ${draft.missing.length === draft.total ? `<p class="small">${l('İcraya başlamaq üçün uyğun işçi götürün.', 'Hire an assignee to start the campaign.')}</p>`
+          : `<label class="camp-ack"><input type="checkbox" id="campAcceptMissing" required> ${l('Bu mərhələlərsiz davam et', 'Proceed without these stages')}</label>`}`
+        : `<p class="small">${l('Bütün mərhələlər üçün işçi var.', 'All stages have an assignee.')}</p>`}
+      <div class="camp-actions"><button type="button" class="btn sm" id="campEdit">${l('Brifi düzəlt', 'Edit brief')}</button>
+        <button type="button" class="btn sm" id="campDiscard">${l('Qaralamanı ləğv et', 'Discard draft')}</button></div>`;
     $('campEdit').onclick = () => { showCampaignError(); reviewDraft = false; campHint(); $('campForm').elements.name.focus(); };
     $('campDiscard').onclick = async () => {
       if (campBusy) return;
@@ -1042,6 +1439,7 @@ function showCampaignDraft(draft, focus = true) {
         $('campForm').reset();
         document.querySelector('input[name=cmode][value=camp]').checked = true;
         showCampaignDraft(null);
+        $('campDraftPick').querySelector(`option[value="${CSS.escape(draft.id)}"]`)?.remove();
       } catch (e) { showCampaignError(e.message); }
       finally { campBusy = false; campHint(); }
     };
@@ -1069,8 +1467,19 @@ $('btnCamp').onclick = async e => {
   showCampaignError(); campBusy = live.on; campHint(); openDialog($('campDlg'), e.currentTarget);
   if (!live.on) return;
   try {
-    const draft = (await live.campaigns()).find(c => c.status === 'draft');
+    const drafts = (await live.campaigns()).filter(c => c.status === 'draft');
+    const draft = drafts[0];
     if (!$('campDlg').open) return;
+    const picker = $('campDraftPick');
+    picker.hidden = !drafts.length;
+    picker.innerHTML = `<option value="">${l('Yeni kampaniya', 'New campaign')}</option>` + drafts.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('');
+    picker.value = draft?.id || '';
+    picker.onchange = () => {
+      const next = drafts.find(item => item.id === picker.value);
+      if (!next) $('campForm').reset();
+      document.querySelector('input[name=cmode][value=camp]').checked = true;
+      showCampaignDraft(next);
+    };
     if (draft) document.querySelector('input[name=cmode][value=camp]').checked = true;
     showCampaignDraft(draft);
   } catch (err) { showCampaignError(err.message); }
@@ -1091,10 +1500,12 @@ $('campForm').onsubmit = async e => {
       startCampaign(name || 'Kampaniya');
     } else if (!review) {
       const brief = Object.fromEntries(Object.keys(briefLabels).map(key => [key, $('campForm').elements[key].value]));
-      showCampaignDraft(await live.saveCampaign(brief, campaignDraft));
+      const plan = [...$('campPlan').querySelectorAll('[data-stage]:checked')].map(input =>
+        ({ key: input.dataset.stage, agentId: $('campPlan').querySelector(`[data-assignee="${CSS.escape(input.dataset.stage)}"]`).value }));
+      showCampaignDraft(await live.saveCampaign(brief, campaignDraft, { plan, pauseForReview: $('campForm').elements.pauseForReview.checked }));
       return;
     } else {
-      const accepted = $('campAcceptMissing')?.checked ? review.missing.map(p => p.agentId) : [];
+      const accepted = $('campAcceptMissing')?.checked ? review.missing.map(p => p.stage) : [];
       await live.approveCampaign(review, accepted);
       $('campForm').reset();
       showCampaignDraft(null, false);
@@ -1102,7 +1513,7 @@ $('campForm').onsubmit = async e => {
     i.value = ''; closeDlg(); select(null); setRight(true);
   } catch (err) {
     if (mode === 'camp' && err.status === 409) {
-      const draft = (await live.campaigns().catch(() => [])).find(c => c.status === 'draft');
+      const draft = (await live.campaigns().catch(() => [])).find(c => c.status === 'draft' && c.id === campaignDraft?.id);
       if (draft) showCampaignDraft(draft, false);
     }
     showCampaignError(err.message);
@@ -1138,28 +1549,40 @@ $('btnOut').onclick = async e => {
 /* ---------------- Komanda Mərkəzi: indi nə gedir, nə qədər xərcləndi, nə pozuldu, nə baş verdi ----------------
    Məlumat yalnız oxunur: /api/center və /api/log. Açıq olanda canlı hadisələrdən (500 ms gecikmə ilə) və hər 10 san-dən təzələnir. */
 const SRC = { task: 'Tapşırıqlar', chat: 'Söhbət', social: 'Ulduzgram', plan: 'Komanda planı', docs: 'Ortaq qovluq' };
-const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir' };
-const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı' };
-const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz', talk: 'Ofis', drive: 'Drive' };
-const nameOf = id => byId(id)?.def.name || (id ? String(id) : '');
+const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir', done: 'hazırdır', partial: 'yarımçıqdır', interrupted: 'kəsilib', error: 'alınmadı' };
+const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı', waiting: 'gözləyir' };
+const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz', talk: 'Ofis', drive: 'Drive', order: 'Ofis', staff: 'Heyət', idea: 'Ofis' };
+// Tanınmayan işçi id-si ekranda xam görünməsin (məs. çıxarılmış və ya birjadan gələn işçi).
+const nameOf = id => byId(id)?.def.name || (id ? 'Keçmiş işçi' : '');
 let ccType = '', ccSeq = 0, ccSoonT = null, ccPoll = null, ccTick = null, ccPrev = null;
 const ccOpen = () => $('ccDlg').open;
 const dayMs = d => { const [y, m, dd] = String(d).split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 
+// Server hadisələrinin (server.mjs emit) hamısı üçün Azərbaycanca ifadə. Tanınmayan növ və ya mərhələ xam id kimi yox,
+// ümumi ifadə ilə görünür.
+const EV_PHRASES = {
+  job: { start: 'tapşırığa başladı', execution: 'tapşırığı icraya götürdü', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
+  team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: 'hissələri birləşdirir', done: 'işi hazırdır', partial: 'işi yarımçıq bitirdi', interrupted: 'işi yarımçıq qaldı', error: 'işi alınmadı' },
+  campaign: { start: 'başladı', rejoin: 'davam edir', running: 'gedir', 'step-start': 'addıma başladı', 'step-done': 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır',
+    review: 'təsdiqinizi gözləyir', paused: 'dayandırıldı', cancelled: 'ləğv edildi', interrupted: 'yarımçıq qaldı', done: 'bitdi', partial: 'yarımçıq bitdi', error: 'dayandı' },
+  staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi', resign: 'istefa ərizəsi yazdı', kept: 'işdə qaldı' },
+  order: { started: 'göstərişinizi icraya götürdü', confirm: 'göstərişinizi təsdiqinizə verdi', answer: 'soruşulana cavab verdi', invalid: 'göstərişi başa düşmədi',
+    'not-lead': 'bu göstəriş üçün səlahiyyəti yoxdur', 'not-hired': 'göstərişi ötürə bilmədi: işçi ofisdə deyil', none: 'göstərişi qeyd etdi', error: 'göstərişi icra edə bilmədi' },
+  idea: { new: 'Rəhbərə təklif yazdı' },
+};
+const EV_FALLBACK = { job: 'tapşırıqda yenilik', team: 'komanda işində yenilik', campaign: 'kampaniyada yenilik', staff: 'heyətdə dəyişiklik', order: 'göstərişdə yenilik', idea: 'təklifdə yenilik' };
 function evPhrase(e) {
-  const M = {
-    job: { start: 'tapşırığa başladı', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
-    team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: e.again ? 'yekunu yenidən birləşdirir' : 'hissələri birləşdirir', done: e.again ? 'yekunu yenilədi' : 'işi hazırdır', error: 'işi alınmadı' },
-    campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': e.skipped ? 'mərhələ buraxıldı' : 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', partial: 'yarımçıq bitdi', error: 'dayandı' },
-    staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi' },
-  };
+  if (e.type === 'team' && e.again && e.phase === 'merging') return 'yekunu yenidən birləşdirir';
+  if (e.type === 'team' && e.again && e.phase === 'done') return 'yekunu yenilədi';
+  if (e.type === 'campaign' && e.phase === 'step-done' && e.skipped) return 'mərhələ buraxıldı';
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
   if (e.type === 'chat') return 'sizdən mesaj aldı';
-  if (e.type === 'idea') return 'Rəhbərə təklif yazdı';
   if (e.type === 'talk') return 'söhbəti';
   if (e.type === 'drive') return e.kind === 'sheet' ? 'cədvəl yaradıldı' : 'sənəd yaradıldı';
-  return M[e.type]?.[e.phase] || [e.type, e.phase].filter(Boolean).join(' ');
+  return EV_PHRASES[e.type]?.[e.phase] || EV_FALLBACK[e.type] || 'ofisdə hadisə';
 }
+// Zaman xəttində göstərilməyən xidməti hadisələr: əhval yenilənməsi (staff, mərhələsiz) və axın parçaları.
+const evShown = e => !(e.type === 'staff' && !e.phase) && e.phase !== 'delta';
 // Təklif cavabları cümlənin əvvəlində "Rəhbər" ilə başlayır: "Rəhbər Leylanın təklifini qəbul etdi".
 const evWho = e => e.type === 'idea' && (e.phase === 'accepted' || e.phase === 'dismissed')
   ? `Rəhbər <b>${esc(nameCase(nameOf(e.agentId), 'gen'))}</b> təklifini ${e.phase === 'accepted' ? 'qəbul etdi' : 'saxladı'}`
@@ -1173,7 +1596,12 @@ function ccNow(c) {
   const run = c.running || [], tm = c.teams || [], ni = +c.ideas || 0;
   $('ccNow').innerHTML = `${ni ? `<p class="cc-ideas"><span><b>${ni}</b> cavabsız təklif</span><button class="btn sm" type="button" data-ideas>Təkliflərə bax</button></p>` : ''}<div class="cc-stats">${qs(q.work || { running: 0, waiting: 0 }, 'İş növbəsi')}${qs(q.social || { running: 0, waiting: 0 }, 'Sosial növbə')}
       <div class="cc-stat"><span class="small muted">Heyət</span><b>${c.staff.busy} məşğul</b><span class="small muted">${c.staff.hired} nəfərdən</span></div></div>
-    ${run.length ? `<ul class="cc-list">${run.map(j => `<li><span class="cc-b"><b>${esc(nameOf(j.agentId))}</b> <span class="muted">${esc(j.text)}</span></span>${j.since ? `<span class="mono small" data-since="${j.since}">${dur(Date.now() - j.since)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="empty cc-gap">Hazırda işləyən tapşırıq yoxdur.</p>'}
+    ${run.length ? `<ul class="cc-list">${run.map(j => {
+      const execution = j.execution;
+      const detail = execution ? [{ claude: 'Claude', codex: 'ChatGPT', gemini: 'Gemini' }[execution.provider],
+        { text: 'mətn', research: 'veb araşdırması', computer: 'kompüter', demo: 'demo' }[execution.mode]].filter(Boolean).join(' · ') : '';
+      return `<li><span class="cc-b"><b>${esc(nameOf(j.agentId))}</b> <span class="muted">${esc(j.text)}${detail ? ` · ${esc(detail)}` : ''}</span></span>${j.since ? `<span class="mono small" data-since="${j.since}">${dur(Date.now() - j.since)}</span>` : ''}</li>`;
+    }).join('')}</ul>` : '<p class="empty cc-gap">Hazırda işləyən tapşırıq yoxdur.</p>'}
     ${tm.map(t => `<div class="cc-team"><div class="cc-th"><b>${esc(t.text)}</b><span class="chip">${TST[t.status] || esc(t.status)}</span></div>
       <div class="cc-parts"><span class="small muted">${esc(nameOf(t.lead))}:</span>${(t.parts || []).map(p => `<span class="chip st-${esc(p.status)}">${esc(nameOf(p.agentId))} · ${PST[p.status] || esc(p.status)}</span>`).join('') || '<span class="small muted">plan hazırlanır</span>'}</div></div>`).join('')}`;
 }
@@ -1184,16 +1612,34 @@ function ccBar(label, used, lim, env, hitMsg) {
     ${on ? `<div class="cc-bar" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${Math.min(used, lim)}" aria-valuetext="${usd(used)} / ${usd(lim)}"><i style="width:${pct}%"></i></div>` : ''}
     <p class="small ${hit ? 'cc-hit' : 'muted'}">${hit ? hitMsg : on ? `Gündəlik limitin ${Math.round(pct)}%-i işlənib.` : `Limit söndürülüb (${env}).`}</p></div>`;
 }
+const usageCount = value => new Intl.NumberFormat(document.documentElement.lang || 'az').format(value);
+function usagePanel(usage = []) {
+  const rows = [...usage].sort((a, b) => {
+    const comparable = row => row.pricedCalls === row.calls && row.calls ? row.averageUsd : Infinity;
+    return comparable(a) - comparable(b) || b.calls - a.calls;
+  });
+  const amount = value => value == null ? '—' : esc(usd(value));
+  return rows.length ? `<h4 class="cc-sub">${l('İşçi üzrə son 30 gün', 'Last 30 days by agent')}</h4>
+    <p class="small muted">${l('Orta xərc qiyməti məlum olan çağırışlardan hesablanır. Qiymət tam görünəndə müqayisə edilir.', 'The mean uses calls with a reported price. Agents with complete price coverage are ordered by it.')}</p>
+    <ul class="agent-usage">${rows.map(row => `<li><div><b>${esc(nameOf(row.agentId))}</b><strong>${amount(row.averageUsd)} <small>${l('/ çağırış', '/ call')}</small></strong></div>
+      <div class="small muted">${l('Qiyməti məlum', 'Priced')}: ${row.pricedCalls}/${row.calls} · ${l('Məlum cəm', 'Known total')}: ${amount(row.usd)}</div>
+      <div class="small muted">${row.tokenCalls ? `${l('Giriş', 'Input')} ${usageCount(row.inputTokens)} · ${l('Çıxış', 'Output')} ${usageCount(row.outputTokens)} · ${l('Keş', 'Cache')} ${usageCount(row.cacheReadTokens)} (${row.tokenCalls}/${row.calls})` : l('Token ölçüsü yoxdur', 'Token counts unavailable')}</div></li>`).join('')}</ul>` : '';
+}
 function ccCost(c) {
-  const { used, limits, today, recent } = c.cost, demo = live.mode !== 'live';
+  const { used, limits, today, recent, reservations, callsUsed, callLimits, agents } = c.cost, demo = live.mode !== 'live';
   const spent = today.total || today.calls || recent.some(d => d.total || d.calls);
-  if (demo && !spent) { $('ccCost').innerHTML = `<p class="cc-demo">Demo rejimində xərc qeyd olunmur: model çağırılmır. Canlı rejimdə burada bu günkü xərc, limitlər və son 7 gün görünəcək.</p>`; return; }
+  if (demo && !spent && !agents?.length) { $('ccCost').innerHTML = `<p class="cc-demo">Demo rejimində xərc qeyd olunmur: cavablar nümunədir. Canlı rejimdə burada bu günkü xərc, limitlər və son 7 gün görünəcək.</p>`; return; }
   const ag = Object.entries(today.byAgent || {}), so = Object.entries(today.bySource || {});
   const tbl = (head, rows) => rows.length ? `<table class="cc-tbl"><thead><tr><th scope="col">${head}</th><th scope="col">Xərc</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${usd(v)}</td></tr>`).join('')}</tbody></table>` : '';
   const max = Math.max(...recent.map(d => d.total), 0), today0 = dayKey(Date.now());
-  $('ccCost').innerHTML = `${ccBar('İş xərci, bu gün', used.work, limits.work, 'COST_DAILY_USD', 'Limit dolub: yeni işlər qəbul olunmur.')}
+  const quota = pool => `${callsUsed?.[pool] || 0}${callLimits?.[pool] > 0 ? ` / ${callLimits[pool]}` : ''}${reservations?.[pool]?.calls ? ` (${reservations[pool].calls} icrada)` : ''}`;
+  const pendingUsd = (reservations?.work?.usd || 0) + (reservations?.social?.usd || 0);
+  $('ccCost').innerHTML = `${ccBar('Təxmini iş xərci, bu gün', used.work, limits.work, 'COST_DAILY_USD', 'Limit dolub: yeni işlər qəbul olunmur.')}
     ${ccBar('Ulduzgram kvotası, bu gün', used.social, limits.social, 'SOCIAL_BUDGET_USD', 'Limit dolub: Ulduzgram yeni sorğu göndərmir, şablon mətnə keçir.')}
-    <p class="small cc-gap">Bu gün cəmi <b>${usd(today.total)}</b>, ${today.calls} çağırış.${today.unknown > 0 ? ` ${today.unknown} çağırış üçün qiymət məlumatı gəlməyib: onlar məbləğə və limitə daxil deyil.` : ''}</p>
+    <p class="small cc-gap">Bu gün cəmi <b>${usd(today.total)}</b> · iş çağırışları ${quota('work')} · sosial çağırışlar ${quota('social')}.</p>
+    ${pendingUsd > 0 ? `<p class="small muted">Gedən Claude çağırışlarına ${usd(pendingUsd)} təxmini büdcə ayrılıb.</p>` : ''}
+    ${today.unknown > 0 ? `<p class="small muted">${today.unknown} çağırışın qiyməti naməlumdur. Onlar çağırış sayına daxildir.</p>` : ''}
+    ${usagePanel(agents)}
     <div class="cc-two">${tbl('İşçi', ag.slice(0, 6).map(([k, v]) => [nameOf(k), v]))}${tbl('Mənbə', so.map(([k, v]) => [SRC[k] || k, v]))}</div>
     ${recent.length ? `<h4 class="cc-sub">Son 7 gün, yalnız qeydi olan günlər</h4><ul class="cc-days">${recent.slice().reverse().map(d => `<li><span>${d.day === today0 ? 'Bu gün' : dayLabel(dayMs(d.day)).slice(0, 5)}</span><span class="cc-spark" aria-hidden="true"><i style="width:${max ? Math.max(d.total ? 2 : 0, d.total / max * 100) : 0}%"></i></span><span class="mono">${usd(d.total)}</span><span class="small muted">${d.calls} çağ.</span></li>`).join('')}</ul>` : ''}`;
 }
@@ -1203,6 +1649,7 @@ function ccErr(c) {
     : '<p class="empty">Qeydə alınmış xəta yoxdur.</p>';
 }
 function ccTimeline(list) {
+  list = list.filter(evShown);
   if (!list.length) { $('ccLog').innerHTML = `<p class="empty cc-gap">${ccType ? 'Bu növdə hadisə yoxdur.' : 'Hələ hadisə yoxdur. Tapşırıq verin, burada görünəcək.'}</p>`; return; }
   let html = '', day = '', now = Date.now();
   for (const e of list.slice().reverse()) {
@@ -1227,6 +1674,8 @@ function openCenter(opener = document.activeElement) {
   ccPrev = null; ccType = '';
   $('ccDlg').querySelectorAll('[data-cct]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cct === ''));
   for (const id of ['ccNow', 'ccCost', 'ccErr', 'ccLog']) $(id).innerHTML = '<div class="empty">Yüklənir…</div>';
+  // Mərkəz açılanda arxada başqa panel qalmasın (idarəetmə, bina menyusu, yan panellər).
+  setManagement(false); setSceneMenu(false); setLeft(false); setRight(false);
   openDialog($('ccDlg'), opener);
   ccLoad(); refreshKpi(); clearInterval(ccPoll); clearInterval(ccTick);
   ccPoll = setInterval(ccLoad, 10000);
@@ -1244,21 +1693,70 @@ $('btnCenter').onclick = e => openCenter(e.currentTarget);
 for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
 $('btnBook').onclick = e => openBook('xos', e.currentTarget);
 $('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
-$('btnNames').onclick = e => { const off = document.body.classList.toggle('hide-names'); e.currentTarget.classList.toggle('on', !off); e.currentTarget.setAttribute('aria-pressed', !off); };
-$('btnCam').onclick = () => { viewIdx = (viewIdx + 1) % VIEWS.length; const v = VIEWS[viewIdx] || stageView(); follow = false; tweenCam(new THREE.Vector3(...v.p), new THREE.Vector3(...v.t)); };
+// Adlar əvvəlcədən görünür; düymə onları gizlədir (seçilmiş və yaxındakı işçinin adı yenə görünür).
+$('btnNames').onclick = e => {
+  const hidden = document.body.classList.toggle('hide-names');
+  e.currentTarget.classList.toggle('on', !hidden);
+  e.currentTarget.setAttribute('aria-pressed', String(!hidden));
+};
+$('btnCam').onclick = () => {
+  updateWalkMode(false);
+  viewIdx = (viewIdx + 1) % VIEWS.length;
+  const { p, t } = buildingCamera();
+  const target = new THREE.Vector3(...t);
+  const offset = VIEWS[viewIdx];
+  const radius = buildingView() === 'office' ? STAGE.dist[STAGE.cur] : target.distanceTo(new THREE.Vector3(...p));
+  const position = offset ? new THREE.Vector3(...offset).multiplyScalar(radius).add(target) : new THREE.Vector3(...p);
+  follow = false;
+  tweenCam(position, target);
+};
+$('btnFit').onclick = () => {
+  updateWalkMode(false);
+  enterFloor(buildingView());
+  focusScene();
+};
+$('dWalk').onclick = $('btnQuickWalk').onclick = toggleWalk;
+$('btnFull').onclick = $('btnQuickFull').onclick = toggleFullscreen;
+$('btnZoomIn').onclick = () => zoomScene(0.76);
+$('btnZoomOut').onclick = () => zoomScene(1 / 0.76);
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.body.dataset.floor = buildingView();
 // Klaviatura: J/K və [ ] işçini dəyişir (3D səhnənin köməkçisi window.selectNextPerson varsa), Esc bağlayır, ? kitabı açır.
 const selectStep = d => { if (typeof window.selectNextPerson !== 'function') return false; window.selectNextPerson(d); return true; };
+function keepDrawerFocus(event) {
+  const drawer = document.querySelector('#sceneMenu:not([hidden]),#officeManage:not([hidden]),#left.open,#right.open');
+  if (!drawer) return;
+  const focusable = [...drawer.querySelectorAll('button,[href],input,textarea,select,summary,[tabindex]')]
+    .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable.at(-1), current = document.activeElement;
+  if (!drawer.contains(current) || current === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus({ preventScroll: true });
+  }
+}
 addEventListener('keydown', e => {
   const el = document.activeElement, typing = !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   if (e.key === 'Escape') {
     if (document.querySelector('dialog[open]')) return; // yerli dialoq özü bağlanır
+    if (!$('officeManage').hidden) { setManagement(false); focusScene(); return; }
+    if (!$('sceneMenu').hidden) { setSceneMenu(false); focusScene(); return; }
     if (typing) { el.blur(); return; }
-    if (selected) { select(null); setRight(false); } else { setLeft(false); setRight(false); }
+    if (closeScenePanels()) focusScene();
+    else if (immersiveMode) toggleFullscreen();
+    else if (isWalking()) toggleWalk();
     return;
   }
+  if (e.key === 'Tab' && mobile() && !document.querySelector('dialog[open]')) { keepDrawerFocus(e); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || typing || document.querySelector('dialog[open]')) return;
-  const onPage = el === document.body || el?.id === 'stage';
+  const onPage = el === document.body || el?.tagName === 'CANVAS';
+  if (onPage && handleWalkKey(e)) return;
   if (e.key === 'Enter' && onPage && nearAgent && !selected) { e.preventDefault(); select(nearAgent, true); }
+  else if (e.key.toLowerCase() === 'b') { e.preventDefault(); if ($('sceneMenu').hidden) setSceneMenu(true); else { setSceneMenu(false); focusScene(); } }
+  else if (e.key.toLowerCase() === 'm') { e.preventDefault(); if ($('officeManage').hidden) setManagement(true); else { setManagement(false); focusScene(); } }
+  else if (onPage && e.key.toLowerCase() === 'v') { e.preventDefault(); if (!e.repeat) toggleWalk(); }
+  else if (onPage && e.key.toLowerCase() === 'f') { e.preventDefault(); if (!e.repeat) toggleFullscreen(); }
+  else if (onPage && (e.key === '+' || e.key === '=' || e.key === '-')) { e.preventDefault(); zoomScene(e.key === '-' ? 1 / 0.76 : 0.76); }
   else if (e.key === 'j' || e.key === 'J' || e.key === ']') { if (selectStep(1)) e.preventDefault(); }
   else if (e.key === 'k' || e.key === 'K' || e.key === '[') { if (selectStep(-1)) e.preventDefault(); }
   else if (e.key === '?') { e.preventDefault(); openBook('rehber', el); }
@@ -1269,19 +1767,40 @@ renderOffice();
 
 // Hər kadr: kamera keçidi və ya seçilmiş personajı izləmə.
 export function stepCamera(rdt) {
+  if (isWalking()) { selRingFollow(); return; }
   if (camAnim) {
     camAnim.t += rdt / camAnim.dur; const e = 1 - Math.pow(1 - Math.min(1, camAnim.t), 3);
     camera.position.lerpVectors(camAnim.fp, camAnim.tp, e); controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
     if (camAnim.t >= 1) camAnim = null;
   } else if (follow && selected) {
-    const want = new THREE.Vector3(selected.pos.x, 1, selected.pos.z), d = want.sub(controls.target).multiplyScalar(Math.min(1, rdt * 3));
+    const want = new THREE.Vector3(selected.pos.x, (selected.pos.y || 0) + 1, selected.pos.z).add(followOffset), d = want.sub(controls.target).multiplyScalar(Math.min(1, rdt * 3));
     controls.target.add(d); camera.position.add(d);
   }
   selRingFollow();
 }
 
 // Ofisdə boş yerə klik: seçimi götür və personaj panelini bağla.
-export function deselect() { if (!selected) return; select(null); $('right').classList.remove('open'); $('dLog').classList.remove('on'); }
+export function closeScenePanels() {
+  const open = !$('officeManage').hidden || !$('sceneMenu').hidden || $('left').classList.contains('open') || right.classList.contains('open');
+  if (!open && !selected) return false;
+  if (selected) select(null);
+  setSceneMenu(false); setManagement(false); setLeft(false); setRight(false);
+  return open;
+}
+
+let controlsHintTimeout;
+export function revealSceneControls(withHint = false) {
+  const hint = $('sceneHint');
+  hint.textContent = isWalking()
+    ? (matchMedia('(pointer:coarse)').matches
+      ? l('Ekrandakı oxlarla gəzin. Ətrafa baxmaq üçün boş sahəni sürüşdürün.', 'Move with the on-screen arrows. Drag an empty area to look around.')
+      : l('Ox düymələri və ya WASD ilə gəzin. Ətrafa baxmaq üçün ekranı sürüşdürün.', 'Move with the arrows or WASD. Drag to look around.'))
+    : l('Sol kənardan binanı, sağ kənardan idarəetməni açın. Kamera alətləri aşağıdadır.', 'Open the building at the left edge, management at the right, and camera tools below.');
+  document.body.classList.add('reveal-scene-controls');
+  hint.hidden = !withHint;
+  clearTimeout(controlsHintTimeout);
+  controlsHintTimeout = setTimeout(() => { document.body.classList.remove('reveal-scene-controls'); hint.hidden = true; }, withHint ? 3600 : 2300);
+}
 
 renderTeam();
 
@@ -1299,10 +1818,10 @@ async function renderTeams() {
   if (live.on && !teamsView.size) for (const t of await fetch('/api/teams').then(r => r.json()).catch(() => [])) teamsView.set(t.id, t);
   const list = [...teamsView.values()].sort((a, b) => b.at - a.at).slice(0, 4);
   if (!list.length) { el.innerHTML = ''; return; }
-  const ST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir', done: 'hazırdır', error: 'alınmadı' };
+  const ST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir', done: 'hazırdır', partial: 'yarımçıqdır', interrupted: 'kəsilib', error: 'alınmadı' };
   el.innerHTML = `<h3 class="lab">Komanda işləri</h3>` + list.map(t => `<div class="team-card">
       <div class="tc-h"><b>${esc(t.text)}</b><span class="stg">${ST[t.status] || t.status}</span></div>
-      ${(t.parts || []).map(p => `<div class="tc-p"><span>${esc(byId(p.agentId)?.def.name || p.agentId)}</span><span class="muted">${esc(p.task)}</span>${p.file ? `<a href="#" data-file="${esc(p.file)}" data-title="${esc(p.task)}">aç</a>` : ''}</div>`).join('')}
+      ${(t.parts || []).map(p => `<div class="tc-p"><span>${esc(byId(p.agentId)?.def.name || p.agentId)}</span><span class="muted">${esc(p.task)}${p.status === 'error' ? ` · ${esc(p.error || 'alınmadı')}` : ''}</span>${p.file ? `<a href="#" data-file="${esc(p.file)}" data-title="${esc(p.task)}">aç</a>` : ''}</div>`).join('')}
       ${t.file ? `<p style="margin:8px 0 0"><button class="btn sm primary" type="button" data-file="${esc(t.file)}" data-title="${esc(t.text)}">Yekun nəticə</button></p>` : t.error ? `<p class="small muted">${esc(t.error)}</p>` : ''}
     </div>`).join('');
 }
@@ -1361,13 +1880,13 @@ $('right').addEventListener('click', e => {
    Siyahı serverdən gəlir (GET /api/ideas?status=new). Qəbul et iş verir (adi 'job' axını), Saxla indilik kənara qoyur. */
 function paintIdeaBadges() {
   const n = ideaList.length;
-  for (const [id, base] of [['btnCenter', 'Komanda Mərkəzi'], ['dLog', 'Jurnal və iş izi']]) {
+  for (const [id, base] of [['btnCenter', centerLabel], ['dLog', l('Jurnal və iş izi', 'Journal and activity')]]) {
     const b = $(id); if (!b) continue;
     let nb = b.querySelector('.nbadge');
     if (!n) { nb?.remove(); b.removeAttribute('aria-label'); if (id === 'btnCenter') b.setAttribute('aria-label', base); continue; }
     if (!nb) { nb = document.createElement('span'); nb.className = 'nbadge'; nb.setAttribute('aria-hidden', 'true'); b.appendChild(nb); }
     nb.textContent = n > 9 ? '9+' : n;
-    b.setAttribute('aria-label', `${base}, ${n} cavabsız təklif`);
+    b.setAttribute('aria-label', l(`${base}, ${n} cavabsız təklif`, `${base}, ${n} unresolved suggestions`));
   }
 }
 function renderIdeas() {
@@ -1436,16 +1955,17 @@ live.sub('idea', ev => {
 // Serverə qoşulanda (və yenidən qoşulanda) ofis panelinin server bölmələri təzələnir.
 live.sub('hello', () => { loadIdeas(); loadSetupInfo(); loadMarket(); marketWatch(); if (!selected && $('teamSec')) { loadBook(); loadShared(); renderTeams(); loadTrail(); } });
 live.sub('team', ev => {
-  if (ev.phase === 'done') trailSoon();
+  if (['done', 'partial'].includes(ev.phase)) trailSoon();
   const t = teamsView.get(ev.teamId) || { id: ev.teamId, text: ev.text, lead: ev.lead, status: 'planning', parts: [], at: Date.now() };
   if (ev.parts) t.parts = ev.parts;
-  t.status = { start: 'planning', plan: 'running', merging: 'merging', done: 'done', error: 'error' }[ev.phase] || t.status;
+  t.status = { start: 'planning', plan: 'running', merging: 'merging', done: 'done', partial: 'partial', error: 'error' }[ev.phase] || t.status;
   if (ev.file) t.file = ev.file; if (ev.error) t.error = ev.error;
   teamsView.set(t.id, t);
   const lead = byId(ev.lead);
   if (ev.phase === 'plan') log(lead, `komanda işini böldü: ${ev.parts.map(p => esc(byId(p.agentId)?.def.name || p.agentId)).join(', ')}`);
   if (ev.phase === 'merging' && ev.again) log(lead, `yenilənmiş hissəyə görə yekunu yenidən birləşdirir: “${esc(ev.text)}”`);
   if (ev.phase === 'done') { log(lead, ev.again ? `yekunu yenilədi: “${esc(ev.text)}”` : `komanda işini birləşdirdi: “${esc(ev.text)}”`); toast(ev.again ? 'Komanda işinin yekunu yeniləndi' : 'Komanda işi hazırdır'); }
+  if (ev.phase === 'partial') toast('Komanda işi yarımçıqdır. Hazırlanmayan hissələr yekunda qeyd olunub.');
   if (ev.phase === 'error') toast('Komanda işi alınmadı: ' + ev.error);
   renderTeams();
 });

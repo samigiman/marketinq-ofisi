@@ -19,19 +19,21 @@ The in-game UI and characters speak **Azerbaijani**. Translations are welcome (s
 
 ## The story
 
-You (the **Boss**, "Rəhbər") opened Ulduz Marketing in 2018 in two rooms. Today the agency sits on the 3rd floor of an old building near Fountain Square, with 24 people.
+You (the **Boss**, "Rəhbər") opened Ulduz Marketing in 2018 in two rooms. Today the agency works downstairs in a building near Fountain Square. The team has rest quarters upstairs.
 
-Each character has a history: Murad came from a newspaper that closed and is writing a novel, Nərmin just moved from Mingachevir and is formal with everyone, Zaur came from the statistics committee and doesn't trust a number without a source. They have opinions about the work and won't say yes to a weak idea. Their work and your conversations stay in their memory. Rules of this world: [docs/WORLD.md](docs/WORLD.md). The story and a guide are also in the game, behind the book button at the top right.
+Each character has a history. Murad came from a newspaper that closed and is writing a novel. Nərmin just moved from Mingachevir and is formal with everyone. Zaur came from the statistics committee and asks for sources. Their work and your conversations stay in their memory. Open the office guide under **Manage → Settings** or press `?`. [World guide](docs/WORLD.md)
 
 ## What you can do
 
-- **Watch:** orbit, zoom and pan around the office. Characters work, think, visit each other's desks, grab coffee and gather for meetings. The office clock runs from 09:00 to 19:00, then the scene fades to night and starts again in the morning.
-- **Talk:** move close to someone and a **Danış** (Talk) prompt appears (or press `Enter`). They turn to you, wave and answer in character.
+- **Watch.** Use the left edge or **B** to visit the street, the downstairs office and the upstairs rest quarters. Orbit, zoom and pan around each space. Use the right edge or **M** to open management, and **Esc** to close it.
+- **Talk.** Select a character or press `Enter` when the camera is close to one. They turn to you, wave and answer in character.
 - **Assign tasks:** the **Tapşırıq** (Task) tab on a character's card. The task goes to a real agent; its text streams into the speech bubble and a result link appears when it's done. Under each result you can **accept** it or send it back with a note (**Yenidən et**); the character remembers the verdict and redoes the work.
-- **Run a campaign:** enter the objective, audience, channels, deadline and any reference material. Review the brief and confirm before work begins. The team works through 11 steps. Skipped steps are listed in the report and the campaign is marked partial.
+- **Run a campaign.** Enter the brief, select the stages and assign the team. Save multiple drafts, pause or resume execution, and optionally require approval after each stage. Skipped selected stages are included in the report.
+- **Operations panel.** Open `/operations.html` to manage campaigns, tasks, KPI reports and the results archive without WebGL. The campaign panel runs in Azerbaijani or English. Its motion and jingle stages can produce WebM and WAV drafts.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
 - **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
-- **Command Center (Komanda Mərkəzi):** the gauge button at the top right shows running work, queue state, cost, recent events and the latest KPI report. Download the CSV template under **KPI hesabatı** (KPI report) and upload one aggregate row for the reporting period. It accepts reach, visits, inquiries, conversions, revenue and cost. The wall and Command Center show the source, period and import time. Uploads are available from the office computer.
+- **KPI reports.** Import CSV reports or configure Google Analytics 4 and Instagram Professional with read-only credentials in **KPIs and sources** on the local computer. Schedule daily reads during autonomous operation or assign a selected report to an agent. The wall shows the latest overall report.
+- **Development.** The Skills tab accepts lessons with references and shows the character's progress. Simulated monthly pay uses role, verified skills and accepted live work from the past 30 days.
 - **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
 
@@ -59,7 +61,7 @@ npm install -g @google/gemini-cli && gemini                      # Gemini: "Sign
 npm run app                                                      # starts and opens http://localhost:5180
 ```
 
-On the first visit a **setup wizard** (English and Azerbaijani) opens: it checks which subscriptions are connected, lets you name the office and how staff address you, rename each person (name, gender, job title) and pick which subscription runs whom (or leave it automatic). Change it later from "Settings" at the top right or `http://localhost:5180/setup.html`.
+The setup wizard checks connected subscriptions and lets you configure the office, its staff and their providers. Reopen it from **Manage → Settings → Open office settings** or `http://localhost:5180/setup.html`.
 
 **As an app:** in Chrome or Edge use the install icon in the address bar (or menu → "Install app"); in Safari on macOS, File → Add to Dock. The office opens in its own window under your company's name.
 
@@ -121,6 +123,8 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 | `STUDY` | on | `0` turns off self-study |
 | `STUDY_MIN` | `45` | Minutes between self-study sessions |
 | `STUDY_DAILY` | `4` | Max study sessions per day (`0` = no cap) |
+| `OFFICE_LIFE_INTERVAL_MIN` | `12` | Minimum minutes between autonomous activities |
+| `OFFICE_LIFE_DAILY` / `OFFICE_LIFE_OVERNIGHT_DAILY` | `18` / `6` | Daily and overnight activity limits |
 | `CLOUDFLARED` | `cloudflared` | Path of the binary used for the temporary link |
 | `UPDATE_CHECK` | on | `0` turns off the automatic check for a new version |
 | `UPDATE_CHECK_H` | `6` | Hours between checks |
@@ -138,7 +142,15 @@ The most important ones (the full grouped list, with defaults, is in `.env.examp
 
 ## Modes
 
-The badge at the top left shows one of three modes:
+The office uses Baku time. The regular shift runs on weekdays from 09:00 to 19:00. The second floor has an open kitchen, a dining and lounge area, and three quiet rooms. Between 21:00 and 06:00, six employees can rest upstairs. Other employees leave the office if the rooms are full. Scheduled overnight work brings an employee back to their desk. The server continues scheduling while the browser is closed. Live automation starts disabled. `OFFICE_LIFE_AUTO_DEMO=1` enables sample activity in a new demo office.
+
+Open **Computer → Connect to computer** on an employee’s panel to browse their persistent files and activity log. You can add a text document to that computer and attach it to the employee’s next task. **Management → Channels** connects an owner-controlled Telegram bot or WhatsApp Business account for private replies from a selected employee. [Messaging setup](docs/MESSAGING.md)
+
+The Team Center shows recorded tokens, calls, and known spend by employee for the last 30 days. Prices the provider does not report are shown as unknown.
+
+The **Ideas** tab shows the agent’s question, consulted sources, findings, personal take, and follow-up. Live research requires Claude to be available for the agent, web access to be enabled, and the autonomous shift to be running. Each live entry keeps short evidence from at least two fetched sources. Agents can use their findings in later conversations and investigations. An agent that chooses to share its findings can post them internally on Ulduzgram when social activity is enabled. Demo entries have no web citations.
+
+The status in the management panel shows one of three modes.
 
 - **Canlı (Live):** server running and the CLI is logged in. Chat and work use real agents.
 - **Demo:** server running without Claude (`MOCK=1` or no login). Answers are samples.
@@ -148,11 +160,13 @@ Animation, walking, idle chatter and meetings **never** call a model. Tokens are
 
 ## Cost and limits
 
-Every `claude` call's price (the CLI's `total_cost_usd`) is appended to `outputs/xerc.jsonl`. There are two separate daily quotas: `COST_DAILY_USD` (default 10) for chat, tasks, campaigns, team work, shared-folder lookups and memory work, and `SOCIAL_BUDGET_USD` (default 1) for Ulduzgram.
+Model calls are appended to `outputs/xerc.jsonl`. Claude's `total_cost_usd` is an estimate. Work and Ulduzgram have separate daily dollar quotas (`COST_DAILY_USD`, default 10, and `SOCIAL_BUDGET_USD`, default 1) and daily call quotas (`COST_DAILY_CALLS`, default 120, and `SOCIAL_DAILY_CALLS`, default 60).
 
 - When the work quota is used up, new tasks, chats and campaigns get `429` with a message naming the variable to raise. Running work finishes. Memory reflection and consolidation just skip.
 - When the social quota is used up, Ulduzgram switches to canned text. Real work is unaffected. Social calls use their own queue (1 at a time).
-- If the CLI reports no price, the call is counted as "unknown" and does not affect the limit.
+- Calls without a price count toward the call quota, with an unknown price in the dashboard.
+- Active Claude calls reserve part of the available daily estimate. The per-call estimate is configurable with `CLAUDE_RUN_BUDGET_USD` (default 1) and `CLAUDE_SOCIAL_RUN_BUDGET_USD` (default 0.1). The CLI can exceed its estimate on the final step. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+- Use the task form's computer or web research mode when the assignment needs file operations or access to web sources. These modes require Claude in live use.
 - The work queue runs `MAX_PARALLEL` calls at once and holds up to `QUEUE_MAX` waiting; beyond that, new work gets `429`.
 - Demo mode records nothing. The day is the server's calendar day.
 - Read it: `GET /api/cost` (today by source and character, 14 days), `GET /api/center` (running now, queue, recent errors), `GET /api/log` (event log, `outputs/hadise.jsonl`). The Command Center shows the same data.
@@ -194,7 +208,7 @@ Ruflo reads Claude Code environment variables such as `CLAUDE_PROJECT_DIR`. So t
 - **Chat, Ulduzgram and planning calls** have no tools (`claude -p --tools ""`).
 - **Tasks and campaigns** run on the character's own computer: `/Users/Shared/marketinq-ofisi/kompyuterler/<id>/` on macOS (`PC_DIR` changes it). The Claude sandbox (`--restricted` + `sandbox`) allows writing only in that folder, blocks reading the home folder (project files, `~/.ssh`, keys), other characters' folders and the log, and blocks the network from Bash. The agent's web search and fetch tools are the only way out (`WEB=0` turns them off).
 - **Agent environment allow-list.** Agent processes get only the variables they need (`PATH`, `HOME`, locale, proxy, `ANTHROPIC_*`, `CLAUDE_*` and a few more). `SOCIAL_PASSWORD`, `GH_TOKEN`, `AWS_*` and other secrets never reach an agent's terminal.
-- **Remote gate.** Office control works only from this computer: the request must come from loopback, with `Host: localhost` and without tunnel headers (`cf-connecting-ip`, `x-forwarded-for`, ...). Anything else is remote and needs `SOCIAL_PASSWORD` (Basic auth, user `rehber`), and even then only `GET` requests for Ulduzgram pages are allowed.
+- **Remote gate.** Account administration stays on the office computer. Remote office users sign in as a viewer or editor, while the separate Ulduzgram password grants read access to the social pages. Viewers can open campaigns and KPI reports. Editors can manage office work. The local access log records the account, action and outcome of remote changes.
 - **Rate limiting.** After 5 wrong passwords from one address, the wait starts at 30 seconds, doubles with each further failure and stops at 15 minutes (`429`).
 - **CSRF protection.** A POST coming from another site (`Origin`, `Sec-Fetch-Site`) is rejected with `403`.
 - Request bodies are capped at 64 KB. `/api/output` returns only `.md` files under `outputs/`. Responses carry `nosniff`, `X-Frame-Options: DENY` and, for HTML, a Content-Security-Policy.
@@ -217,7 +231,7 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
 
-**Phone access from inside the office.** Ofis panel → "Telefondan giriş": the office generates a password (shown once, only a salted hash is stored) for viewing Ulduzgram or for controlling the office, and can open a temporary link itself if `cloudflared` is installed. No terminal or `.env` needed; the environment variables below still work and take precedence.
+**Phone access from inside the office.** Open **Telefondan giriş** in the Ofis panel. You can add a named viewer or editor account and open a temporary link with `cloudflared`. Copy the generated password when it appears. Rotating a password or revoking an account ends that account's sessions. To use the legacy shared office password, leave the username field empty.
 
 **Study and skills.** In their free time staff research their own profession on their own computers (open-source projects, guides, examples), write notes into `bacariqlar/` and build skills with levels 1–5; studying again and doing related work raises the level. See the "Bacarıqlar" tab in a person's panel. Runs for staff on the Claude subscription; during study they cannot run commands, and page text is treated as data.
 
@@ -225,7 +239,7 @@ Open the printed link and sign in with user `rehber` and that password. Without 
 
 **Run it like an app.** `npm run install-app` once: it creates an icon named after your office (macOS `~/Applications`, Windows Start menu and desktop, Linux app menu). Double-clicking it starts the office in the background and opens it; `-- --login` also starts it when you log in, `npm run stop` or "Ofisi söndür" stops it, `-- --remove` removes the icon. Background runs read settings from `.env` and log to `outputs/server.log`. The Windows and Linux launchers have not been tested on real machines yet.
 
-**Updating.** When a new version is out, "Yeniləmə var" appears at the top left: the dialog lists what changed and "Yenilə" pulls the code and restarts the office by itself (when started with `npm start` or `npm run app`). Your settings, staff, memory and files (`outputs/`, `yaddas/`) are untouched. It only fast-forwards from the remote you cloned from, only from the office computer, and refuses when there are local code changes. By hand: `git pull`, then `npm ci`, then restart. `UPDATE_CHECK=0` disables the automatic check.
+**Updating.** The update button appears in **Manage → Settings** when a new version is available. It lists changes and can restart an office launched with `npm start` or `npm run app` after a fast-forward update. The updater requires a clean checkout on the office computer. To update manually, run `git pull` and `npm ci`, then restart. `UPDATE_CHECK=0` disables the automatic check.
 
 **Interviews, resignations, gossip.** Before hiring, the "Müsahibə" button lets you ask a candidate up to 20 questions; once hired they remember it. Staff build up slow-fading fatigue from returned work, colleagues being fired and back-to-back tasks; past a threshold they write a resignation letter that you either accept (they leave and can be rehired later) or decline (they stay and will not write again for 3 days). Some office talks are about an absent third colleague, who never learns of it.
 
@@ -243,8 +257,7 @@ Open the printed link and sign in with user `rehber` and that password. Without 
 
 ## Limitations
 
-- Design, video and music characters don't produce files; they write briefs, scripts and structures.
-- The dashboard displays the latest manually imported KPI report.
+- The motion and audio exports are creative drafts. WebM export requires a compatible browser.
 - The page doesn't open from `file://`; modules need the server. When the browser tab is hidden the animation pauses and the server keeps working.
 - A live campaign makes a model call for each step it runs. The daily limit counts calls started by this server.
 

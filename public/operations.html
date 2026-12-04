@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/ofis.css">
+  <link rel="stylesheet" href="css/workspace.css">
+  <link rel="stylesheet" href="css/operations.css">
+  <script type="module">
+    if (location.protocol === 'file:') document.body.classList.add('file-preview');
+    else import('./js/operations.js');
+  </script>
+  <title>İdarəetmə paneli · Marketinq Ofisi</title>
+</head>
+<body class="operations">
+  <a class="ops-skip" href="#opsMain" data-text="skip">Əsas hissəyə keç</a>
+  <section class="ops-file" aria-labelledby="fileH">
+    <h1 id="fileH">Ofisi yerli serverdə aç</h1>
+    <p>İdarəetmə paneli kampaniyaları və agentlərin fəaliyyətini ofis serverindən oxuyur.</p>
+    <a class="btn primary" href="http://127.0.0.1:5188/operations.html">Yerli önizləməni aç</a>
+  </section>
+  <header class="ops-header">
+    <div class="workspace-brand"><span class="office-monogram" id="opsMonogram" aria-hidden="true">M</span><b id="companyName">Marketinq Ofisi</b></div>
+    <nav aria-label="Keçidlər"><a class="btn" href="/" id="opsScene" data-text="scene">Ofisə qayıt</a><a class="btn primary" href="/setup.html" id="opsSettings" data-text="settings">Ayarlar</a><button id="opsLogout" type="button" class="btn" data-text="logout" hidden>Çıxış</button></nav>
+  </header>
+  <div class="ops-layout">
+    <nav class="ops-nav" aria-label="İdarəetmə bölmələri">
+      <a href="#routine" data-ops-page="routine" data-text="routine">Ofis rejimi</a>
+      <a href="#campaigns" data-ops-page="campaigns" data-text="campaigns" aria-current="page">Kampaniyalar</a>
+      <a href="#work" data-ops-page="work" data-text="workNav">Tapşırıqlar</a>
+      <a href="#insights" data-ops-page="insights" data-text="insights">KPI və mənbələr</a>
+      <a href="#archive" data-ops-page="archive" data-text="archiveNav">Arxiv</a>
+    </nav>
+  <main id="opsMain" class="ops-main">
+    <h1 class="sr" data-text="title">İdarəetmə paneli</h1>
+    <p id="opsMessage" role="status" hidden></p>
+    <section class="ops-card" id="opsRoutine" data-ops-section="routine" aria-labelledby="routineH" hidden>
+      <h2 id="routineH" data-text="routine">Ofis rejimi</h2>
+      <div id="opsLife"></div>
+    </section>
+    <section class="ops-card" data-ops-section="campaigns" aria-labelledby="campaignsH">
+      <div class="ops-heading"><h2 id="campaignsH" data-text="campaigns">Kampaniyalar</h2><button type="button" id="newCampaign" class="btn primary" data-text="newCampaign">Yeni kampaniya</button></div>
+      <form id="campaignSearch" class="ops-toolbar"><label><span data-text="searchCampaign">Kampaniya axtar</span> <input type="search" name="q"></label><button class="btn" data-text="search">Axtar</button></form>
+      <div id="campaigns"></div>
+      <button type="button" id="moreCampaigns" class="btn sm" hidden data-text="more">Daha çox</button>
+    </section>
+    <section class="ops-card" id="opsWork" data-ops-section="work" aria-labelledby="workH" hidden>
+      <h2 id="workH" data-text="work">Tapşırıqlar və komanda işi</h2>
+      <form id="newTask" class="ops-toolbar">
+        <label><span data-text="assignee">İcraçı</span><select name="agentId" id="taskAssignee" required></select></label>
+        <label><span data-text="task">Tapşırıq</span><input name="text" required maxlength="400"></label>
+        <label><span data-text="capability">İcra rejimi</span><select name="capability">
+          <option value="auto" data-text="auto">Avtomatik</option><option value="text" data-text="text">Mətn</option>
+          <option value="computer" data-text="computer">Fayl və terminal</option><option value="research" data-text="research">İnternet araşdırması</option>
+        </select></label>
+        <button class="btn primary" data-text="send">Göndər</button>
+      </form>
+      <div id="workItems"></div>
+    </section>
+    <section class="ops-card" id="opsInsights" data-ops-section="insights" aria-labelledby="insightsH" hidden>
+    <h2 id="insightsH" data-text="insights">KPI və mənbələr</h2>
+    <div id="opsKpi"></div>
+    <section id="opsSync" aria-labelledby="syncH" hidden>
+      <h3 id="syncH" data-text="sync">Platformadan KPI gətir</h3>
+      <form id="sourceForm" class="ops-toolbar">
+        <label><span data-text="source">Mənbə</span><select name="provider" required></select></label>
+        <label><span data-text="start">Başlanğıc</span><input name="start" type="date" required></label>
+        <label><span data-text="end">Son</span><input name="end" type="date" required></label>
+        <label id="scopeField"><span data-text="sourceScope">Platformadakı kampaniyanın adı və ya ID-si</span><input name="scope" maxlength="120"></label>
+        <button class="btn primary" data-text="sync">Platformadan KPI gətir</button>
+      </form>
+      <p class="small" id="syncHelp" data-text="syncHelp">Kampaniya seçmisinizsə, platformadakı uyğun kampaniyanı da göstərin.</p>
+      <p id="syncStatus" role="status" hidden></p>
+    </section>
+    <section id="opsConnections" aria-labelledby="connectionsH" hidden>
+      <h3 id="connectionsH" data-text="connections">Mənbə ayarları</h3>
+      <p class="small muted" data-text="connectionHelp">Oxuma icazəli tokenləri bu ofis kompüterində saxlayın. Qoşulmuş mənbədən hesabatı burada gətirə bilərsiniz.</p>
+      <div id="sourceConnections"></div>
+      <p id="connectionStatus" class="small" role="status" hidden></p>
+    </section>
+    </section>
+    <section class="ops-card" id="opsArchive" data-ops-section="archive" aria-labelledby="archiveH" hidden>
+      <h2 id="archiveH" data-text="archive">Nəticələr arxivi</h2>
+      <form id="archiveSearch" class="ops-toolbar"><label><span data-text="searchArchive">Sənədlərdə axtar</span> <input type="search" name="q"></label><button class="btn" data-text="search">Axtar</button></form>
+      <div id="archiveItems"></div>
+      <button type="button" id="moreArchive" class="btn sm" hidden data-text="more">Daha çox</button>
+    </section>
+  </main>
+  </div>
+  <dialog class="dlg" id="editCampaign" aria-labelledby="editH">
+    <div class="hd"><h2 id="editH" data-text="brief">Kampaniya brifi</h2><button class="btn sm" data-close type="button" data-text="close">Bağla</button></div>
+    <form id="editForm" class="bd ops-form">
+      <label><span data-text="name">Kampaniyanın adı</span><input name="name" required maxlength="120"></label>
+      <label><span data-text="objective">Məqsəd</span><textarea name="objective" required maxlength="600" rows="2"></textarea></label>
+      <label><span data-text="audience">Auditoriya</span><textarea name="audience" required maxlength="600" rows="2"></textarea></label>
+      <label><span data-text="channels">Kanallar</span><input name="channels" required maxlength="240"></label>
+      <label><span data-text="deadline">Son tarix</span><input name="deadline" type="date" required></label>
+      <label><span data-text="materials">Materiallar</span><textarea name="materials" rows="2" maxlength="1600"></textarea></label>
+      <details open><summary data-text="stages">Mərhələlər və icraçılar</summary><div id="editPlan"></div></details>
+      <label class="ops-check"><input type="checkbox" name="review"><span data-text="reviewEach">Hər mərhələdən sonra təsdiq al</span></label>
+      <p class="ops-error" id="editError" role="status" hidden></p>
+      <button class="btn primary" type="submit" data-text="saveDraft">Qaralamanı saxla</button>
+    </form>
+  </dialog>
+  <dialog class="dlg" id="reviseStage" aria-labelledby="revisionH">
+    <div class="hd"><h2 id="revisionH" data-text="revise">Mərhələni düzəlt</h2><button class="btn sm" type="button" data-close data-text="close">Bağla</button></div>
+    <form id="revisionForm" class="bd ops-form">
+      <label><span data-text="revisionNote">Düzəliş iradı</span><textarea name="note" required maxlength="600"></textarea></label>
+      <p class="small" data-text="rerun">Bu mərhələdən sonrakı işlər yenilənmiş nəticə əsasında təkrar aparılacaq.</p>
+      <p class="ops-error" id="revisionError" role="status" hidden></p>
+      <button class="btn primary" data-text="revise">Mərhələni düzəlt</button>
+    </form>
+  </dialog>
+</body>
+</html>

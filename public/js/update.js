@@ -1,4 +1,4 @@
-// Yeniləmə: yeni versiya çıxanda yuxarı solda «Yeniləmə var» nişanı, pəncərədə dəyişikliklərin siyahısı və «Yenilə» düyməsi,
+// Yeniləmə: yeni versiya çıxanda yuxarı solda (üst zolaqda) «Yeniləmə var» nişanı, pəncərədə dəyişikliklərin siyahısı və «Yenilə» düyməsi,
 // Ofis panelinin sonunda isə versiya sətri. Server tərəfi: update.mjs və server.mjs (/api/update). Stil: css/ofis.css (yeniləmə).
 // Telefondan (live.remote) yalnız məlumat görünür: yeniləmə ofisin kompüterindən edilir.
 import { esc, icon, hooks, announce, initDialog, openDialog, confirmDialog, closeAllDialogs } from './util.js';
@@ -38,16 +38,16 @@ function setNote(text, ms = 0) {
   if (ms) noteT = setTimeout(() => { note = ''; paint(); }, ms);
 }
 
-/* ---------------- nişan (yuxarı sol) ---------------- */
+/* ---------------- nişan (yuxarı sol, üst zolaq) ---------------- */
 function paintChip() {
-  const hud = $('hud-l'); if (!hud) return;
+  const holder = $('officeUpdate'); if (!holder) return;
   const show = phase !== 'idle' || (st?.behind > 0);
   let b = $('updChip');
-  if (!show) { if (b) { const had = b === document.activeElement; b.remove(); if (had) document.querySelector('#dock button')?.focus({ preventScroll: true }); } return; }
+  if (!show) { if (b) { const had = b === document.activeElement; b.remove(); if (had) $('btnManage').focus({ preventScroll: true }); } return; }
   if (!b) {
     b = document.createElement('button'); b.type = 'button'; b.id = 'updChip'; b.className = 'upd-chip';
     b.onclick = () => openUpdate(b);
-    hud.appendChild(b);
+    holder.appendChild(b);
   }
   const text = phase === 'busy' || phase === 'restarting' ? 'Yenilənir…' : phase === 'manual' || phase === 'timeout' ? 'Yenidən başladın' : 'Yeniləmə var';
   if (b.dataset.t === text) return;

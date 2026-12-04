@@ -22,7 +22,7 @@ export const CHAPTERS = [
     Hərənin iş haqqında öz fikri var. Siz zəif ideya təklif etsəniz, bunu deyəcəklər. Kimin kimlə dost olduğunu, kimin kimlə mübahisə etdiyini söhbətlərdə görəcəksiniz.</p>
     <p>Kameranı istədiyiniz yerə aparın, kiminsə yanına gedin və danışın. Ona tapşırıq verin və ya bütün komandanı bir kampaniyaya qoşun.
     Gördükləri iş və sizinlə söhbətlər yaddaşlarında qalır.</p>
-    <div class="bk-note">Bu kitabı yuxarı sağdakı kitab düyməsi ilə (və ya <kbd>?</kbd> ilə) yenidən aça bilərsiniz.</div>` },
+    <div class="bk-note">Kitabı sağdakı İdarəetmə panelinin Ayarlar bölməsindən və ya <kbd>?</kbd> ilə aça bilərsiniz.</div>` },
 
   { id: 'agentlik', get title() { return WORLD.profile?.kind ? 'Şirkət' : 'Agentlik'; }, html: () => `
     <p class="bk-lead">${esc(WORLD.place)}.</p>
@@ -32,29 +32,29 @@ export const CHAPTERS = [
     <p class="bk-lead">${TEAM.length} nəfər, ${Object.keys(DEPTS).length} şöbə.</p>${teamChapter()}` },
 
   { id: 'gun', title: 'Bir iş günü', html: () => `
-    <p class="bk-lead">Saat 09:00-dan 19:00-a qədər. Ofis real vaxtda yaşayır, saat yuxarı solda göstərilir.</p>
+    <p class="bk-lead">Ofis Bakı vaxtına uyğundur. İş günləri növbə 09:00–19:00 aralığındadır. Gecə altı əməkdaş yuxarıdakı sakit otaqlarda dincələ bilir. Yerlər dolanda qalan əməkdaşlar ofisdən çıxır.</p>
     <ul>
       <li><b>Masada iş:</b> hər kəs öz işini görür. Adının üstündə nə etdiyi və irəliləyiş xətti görünür.</li>
       <li><b>Həmkara sual:</b> durub başqasının masasına gedir, sual verir, cavab alır.</li>
       <li><b>Fasilə:</b> mətbəx, divan, pəncərə önü.</li>
-      <li><b>Görüş:</b> vaxtaşırı ${esc(TEAM.find(t => t.id === 'cmo')?.name || '')} komandanı görüş otağına çağırır. Siz də aşağıdakı <b>Görüş</b> düyməsi ilə çağıra bilərsiniz.</li>
+      <li><b>Görüş:</b> sol paneldəki <b>Görüş</b> düyməsi ilə komandanı toplayın.</li>
       <li><b>Kompüter:</b> tapşırıq alan personaj öz kompüterində işləyir. Masasındakı monitorda terminalı görünür.</li>
     </ul>
-    <p>Arxa divarda tapşırıq lövhəsi (Plan, İcrada, Hazır) və ekran var. Lövhə real işlərdən qurulur, ekrandakı rəqəmlər isə nümunədir.</p>` },
+    <p>Arxa divarda tapşırıq lövhəsi və ən son yüklənmiş KPI hesabatının ekranı var.</p>` },
 
   { id: 'rehber', title: 'Necə idarə etməli', html: () => `
     <h3>Kamera</h3>
-    <ul><li>Siçanla sürüşdürün: fırlanır. Sağ düymə: hərəkət. Təkər: yaxınlaşma.</li><li>Yuxarı sağdakı kamera düyməsi hazır bucaqlar arasında keçir.</li></ul>
+    <ul><li>Sol kənardan binanın çölünü, aşağı ofisi və ikinci mərtəbədəki mətbəx və istirahət sahəsini seçin.</li><li>Sürükləyərək kameranı fırladın. Təkər, iki barmaq və ya aşağıdakı <b>+</b> və <b>−</b> düymələri ilə yaxınlaşıb uzaqlaşın.</li><li>Sol paneldən <b>Ofisdə gəz</b> seçin və ya <kbd>V</kbd> basın. Klaviaturada oxlarla, telefonda ekrandakı istiqamət düymələri ilə hərəkət edin. Ətrafa baxmaq üçün ekranı sürüşdürün.</li><li><kbd>F</kbd> və ya kamera alətlərindəki <b>Tam ekran</b> düyməsi ilə tam ekrana keçin.</li></ul>
     <h3>Komanda</h3>
-    <p>Aşağıdakı <b>Komanda</b> düyməsi ilə açılan siyahıda hər kəsin nə etdiyi yazılıb. Ada klikləyin: kamera ona keçir, sağda paneli açılır. Ofisdə personajın özünə və ya adına klikləmək də olar.
-    Kameranı kiminsə yanına gətirsəniz, aşağıda <b>Danış</b> çıxır (<kbd>Enter</kbd>).</p>
+    <p>Sol paneldəki <b>Komanda</b> siyahısında hər kəsin nə etdiyi görünür. İşçini seçəndə sağda paneli açılır. Səhnədə işçinin özünə klikləmək və ya yaxınlaşanda <kbd>Enter</kbd> basmaq da olar.</p>
     <h3>Personaj paneli</h3>
     <ul>
       <li><b>Söhbət:</b> canlı yazışma.</li>
       <li><b>Tapşırıq:</b> iş vermək, bu gün görülən işlər, hazır nəticələr.</li>
       <li><b>Kompüter:</b> onun faylları və terminalı. Masasındakı monitora klik etsəniz böyük pəncərədə açılır.</li>
+      <li><b>Fikirlər:</b> işçinin sualı, oxuduğu mənbələr, şəxsi fikri və növbəti sualı. Paylaşdığı qeydi Ulduzgram-da aça bilərsiniz.</li>
       <li><b>Yaddaş:</b> sizinlə söhbətlərdən və işlərdən yadında qalanlar.</li>
-      <li><b>Bacarıqlar:</b> özü öyrəndikləri, hər birinin səviyyəsi və qeydi.</li>
+      <li><b>Bacarıqlar:</b> öyrəndikləri, səviyyə, inkişaf və simulyasiya maaşı. <b>Bilik öyrət</b> ilə öz dərsinizi əlavə edin.</li>
     </ul>
     <h3>Söhbətdə göstəriş vermək</h3>
     <p>Söhbətdə adi dillə deyin, işçi bunu edir. Nə baş verdiyi cavabın altında qısa sətirlə görünür.</p>
@@ -80,6 +80,8 @@ export const CHAPTERS = [
     </ul>
     <h3>Klaviatura</h3>
     <dl class="bk-keys">
+      <dt><kbd>B</kbd></dt><dd>bina və komanda</dd>
+      <dt><kbd>M</kbd></dt><dd>idarəetmə, növbə və ayarlar</dd>
       <dt><kbd>J</kbd> və ya <kbd>]</kbd></dt><dd>növbəti işçini seç</dd>
       <dt><kbd>K</kbd> və ya <kbd>[</kbd></dt><dd>əvvəlki işçini seç</dd>
       <dt><kbd>Enter</kbd></dt><dd>yaxındakı işçi ilə danış</dd>
@@ -95,15 +97,15 @@ export const CHAPTERS = [
     <p>Gedişat sağ paneldə görünür. Buraxılan mərhələlər yekun sənəddə ayrıca göstərilir və kampaniya yarımçıq işarələnir.</p>` },
 
   { id: 'perde', title: 'Pərdə arxası', html: () => `
-    <p class="bk-lead">Bu hissə oyunçu üçündür, personajlar bundan xəbərsizdir: hər biri dil modeli ilə işləyir.</p>
+    <p class="bk-lead">Bu hissə oyunçu üçündür, personajlar bundan xəbərsizdir: hər birinin cavabını sizin Claude, ChatGPT və ya Gemini abunəliyiniz yazır.</p>
     <ul>
-      <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: heç bir model çağırılmır.</li>
+      <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: abunəliyə heç bir sorğu getmir.</li>
       <li>Siz danışanda, tapşırıq verəndə və ya kampaniya başladanda kiçik Node server (<code>server.mjs</code>) qoşduğunuz abunəliyin CLI-sini çağırır: Claude (<code>claude -p</code>, tam kompüter), ChatGPT (<code>codex exec</code>) və ya Gemini (<code>gemini -p</code>), son ikisi yalnız mətn rejimində.</li>
       <li>Söhbət sürətli və ucuz modellə (<code>haiku</code>), iş daha güclü modellə (<code>sonnet</code>) gedir.</li>
       <li>Söhbət alətsizdir. Tapşırıqda personaj öz kompüterində (sandbox qovluğunda) fayl yaradır və əmr işlədir: yalnız öz qovluğuna yazır, ev qovluğunuzu və başqalarının qovluğunu görmür. Claude ilə işləyən işçi internetdə axtarış edib saytları oxuya bilir (server <code>WEB=0</code> ilə başladılsa, bu bağlanır).</li>
       <li>Server yalnız <code>127.0.0.1</code>-də dinləyir. İstifadəçi hook-ları, plugin-ləri və MCP serverləri yüklənmir.</li>
     </ul>
-    <p>Rejimlər (yuxarıda): <b>Canlı</b> (qoşulu abunəliklərlə), <b>Demo</b> (heç bir abunəlik çağırılmır, nümunə cavablar), <b>Simulyasiya</b> (server yoxdur, yalnız animasiya).</p>
+    <p>İdarəetmə panelində rejim görünür. <b>Canlı</b> qoşulmuş abunəliklərlə işləyir, <b>Demo</b> nümunə cavablar verir, <b>Simulyasiya</b> server olmadan səhnəni göstərir.</p>
     <p>Hamı eyni abunəlikdədirsə, işçilərin "beyni" eynidir: onları fərqləndirən xarakter, xasiyyət, yaddaş və peşədir. Abunəlikləri qarışdırsanız, düşüncə tərzi də fərqlənir. Claude ilə işləyən işçi tapşırığı addım-addım həll edir (plan qurur, yazır, yoxlayır, düzəldir), ChatGPT və Gemini ilə işləyən bir dəfəyə cavab yazır.</p>` },
 
   { id: 'ayarlar', title: 'Ayarlar', html: () => `
@@ -143,10 +145,10 @@ export const CHAPTERS = [
       <li>Dizaynerlər vektor dizayn və foto hazırlayır. Video və musiqi hələ yalnız ssenari və strukturdur: hazır fayl yaradılmır.</li>
       <li>Divardakı ekran Komanda Mərkəzinə yüklənmiş son KPI hesabatını göstərir.</li>
       <li>Personajlar rəqəm uydurmamağa çalışır, data yoxdursa bunu deyirlər. Yenə də nəticələri yoxlayın.</li>
-      <li><b>Komanda Mərkəzi:</b> yuxarı sağdakı sayğac düyməsi və ya Ofis panelindəki <b>Mərkəz</b> düyməsi. Orada indi kimin nə etdiyi, bu günkü xərc, son xətalar və son hadisələr görünür. Xərc yalnız canlı rejimdə qeyd olunur. Gündəlik limitlər server işə düşəndə təyin olunur: iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> (0 limiti söndürür). İş limiti dolanda yeni tapşırıq, komanda işi, kampaniya və söhbət qəbul olunmur, Mərkəz bunu açıq göstərir.</li>
+      <li><b>Komanda Mərkəzi:</b> sağ panelin Ayarlar bölməsindən və ya jurnalın <b>Mərkəz</b> düyməsindən açılır. Hazırkı fəaliyyət, bu günkü xərc, son xətalar və hadisələr burada görünür. Canlı rejimdə iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> tətbiq olunur.</li>
       <li><b>Ulduzgram şəkilləri:</b> işçi post paylaşanda ofisdən real kadr çəkir: selfi, masası, komanda və ya Mırmır. Kadr bu pəncərədəki 3D ofisdən götürülür, ona görə ofis səhifəsi açıq olanda işləyir; bağlıdırsa post sadə illüstrasiya ilə çıxır.</li>
       <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
-      <li>Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.</li>
+      <li>Canlı kampaniyada hər icra olunan mərhələ abunəliyə ayrıca sorğudur.</li>
       <li><code>company.md</code> faylına şirkət məlumatını yazsanız, bütün komanda onu bilər.</li>
     </ul>
     <p>Layihə açıq mənbəlidir. Töhfə vermək istəyirsinizsə, <code>CONTRIBUTING.md</code> faylına baxın.</p>` },

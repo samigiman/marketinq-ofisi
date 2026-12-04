@@ -5,7 +5,7 @@ const node = ['process', 'console', 'Buffer', 'URL', 'URLSearchParams', 'setTime
   'fetch', 'AbortController', 'TextDecoder', 'TextEncoder', 'structuredClone', 'performance', 'globalThis', 'Response', 'Request', 'Headers', 'FormData', 'Blob', '__dirname', '__filename', 'require', 'module', 'crypto', 'AbortSignal'];
 const browser = ['window', 'document', 'navigator', 'location', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'ResizeObserver', 'MutationObserver',
   'IntersectionObserver', 'EventSource', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'getComputedStyle', 'matchMedia',
-  'Image', 'Audio', 'OffscreenCanvas', 'ImageData', 'DOMParser', 'XMLSerializer', 'btoa', 'atob', 'alert', 'prompt', 'innerWidth', 'innerHeight', 'devicePixelRatio', 'screen',
+  'Image', 'Audio', 'Option', 'OffscreenCanvas', 'ImageData', 'DOMParser', 'XMLSerializer', 'btoa', 'atob', 'alert', 'prompt', 'innerWidth', 'innerHeight', 'devicePixelRatio', 'screen',
   'CSS', 'history', 'FileReader', 'File', 'crypto', 'ImageBitmap', 'createImageBitmap', 'self', 'WebGLRenderingContext', 'DataTransfer', 'HTMLCanvasElement', 'SVGElement',
   'TouchEvent', 'WheelEvent', 'FocusEvent', 'DOMRect', 'DOMPoint', 'Path2D', 'Worker', 'SharedArrayBuffer', 'WebAssembly', 'XMLHttpRequest', 'caches', 'indexedDB', 'speechSynthesis', 'addEventListener', 'removeEventListener', 'dispatchEvent'];
 const toObj = names => Object.fromEntries(names.map(n => [n, 'readonly']));
