@@ -147,7 +147,8 @@ test('arxa planda ofis: launch.mjs başladır, /api/quit söndürür; terminalda
     const u = await (await fetch(base + '/api/update')).json();
     assert.equal(u.background, true); assert.equal(u.supervised, true);
     assert.ok(existsSync(path.join(dir, 'server.log')));
-    execFileSync(process.execPath, [path.join(ROOT, 'launch.mjs'), '--no-open'], { env, stdio: 'ignore', timeout: 20000 }); // artıq işləyir: ikinci nüsxə açmır
+    // artıq işləyir: ikinci nüsxə açmır; macOS proqramı ünvanı bu sətirdən oxuyur
+    assert.match(execFileSync(process.execPath, [path.join(ROOT, 'launch.mjs'), '--no-open', '--print-url'], { env, timeout: 20000 }).toString(), new RegExp(`^OFIS_URL=http://localhost:${env.PORT}/$`, 'm'));
     assert.equal((await fetch(base + '/api/quit', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://pis-sayt.example' }, body: '{}' })).status, 403);
     assert.match(execFileSync(process.execPath, [path.join(ROOT, 'launch.mjs'), '--stop'], { env, timeout: 20000 }).toString(), /söndürüldü/);
     await new Promise(r => setTimeout(r, 1500));
