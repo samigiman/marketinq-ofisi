@@ -19,7 +19,7 @@ import { mountInquiryPane } from './inquiry.js';
 import { mountCareerMarket } from './market-career.js';
 import { makeWorkstation, paintComputer } from './workstation.js';
 import { mountMessaging } from './messaging-panel.js';
-import { bindWalkPad, clearWalkInput, handleWalkKey, isWalking, placeWalkCamera, setWalking } from './scene-navigation.js';
+import { bindWalkPad, clearWalkInput, handleWalkKey, isWalking, placeWalkCamera, setWalking, onWalkFloorChange } from './scene-navigation.js';
 
 const $ = id => document.getElementById(id);
 const CC_TYPES = [['', l('Hamısı', 'All')], ['job', l('Tapşırıq', 'Task')], ['team', l('Komanda işi', 'Team project')], ['campaign', l('Kampaniya', 'Campaign')], ['feedback', l('Qiymət', 'Feedback')], ['staff', l('Heyət', 'Staff')], ['chat', l('Söhbət', 'Chat')], ['talk', l('Ofis söhbəti', 'Office conversation')], ['idea', l('Təklif', 'Suggestion')]];
@@ -1386,6 +1386,8 @@ function activateFloor(floor) {
   for (const button of $('floorNav').querySelectorAll('[data-floor]')) button.setAttribute('aria-pressed', String(button.dataset.floor === floor));
   return view;
 }
+// Gəzintidə pilləkənlə qalxıb-enəndə mərtəbə özü dəyişir (kamera gəzən adamın gözündə qalır).
+onWalkFloorChange(floor => { activateFloor(floor); announce(floorNames[floor]); });
 export function enterFloor(floor) {
   select(null);
   setLeft(false); setRight(false); setManagement(false); setSceneMenu(false);

@@ -59,12 +59,12 @@ dlg.innerHTML = `<div class="hd"><h3 id="worldH">${l('Tikinti', 'Construction')}
     <section aria-labelledby="worldPropH"><h4 id="worldPropH" tabindex="-1">${l('Təkliflər', 'Proposals')}</h4><div data-props></div></section>
     <section aria-labelledby="worldBuiltH"><h4 id="worldBuiltH" tabindex="-1">${l('Məkanlar', 'Places')}</h4><div data-built></div></section>
     <details class="world-new" data-new>
-      <summary>${l('Yeni məkan təklif et', 'Propose a new place')}</summary>
+      <summary>${l('Yeni məkan tik', 'Build a new place')}</summary>
       <form class="world-form">
         <label>${l('Nə tikilsin', 'What to build')}<select name="type" required></select></label>
         <label>${l('Kim araşdırsın', 'Who researches it')}<select name="agentId"><option value="">${l('Direktor seçsin', 'Let the director pick')}</option></select></label>
         <label class="wide">${l('Qısa istək', 'Short brief')}<textarea name="text" rows="2" maxlength="300" placeholder="${l('Məsələn: müştərilərlə podkast yazmaq üçün sakit studiya', 'For example: a quiet studio to record podcasts with clients')}"></textarea></label>
-        <button class="btn primary wide" type="submit">${l('Təklif et', 'Propose')}</button>
+        <button class="btn primary wide" type="submit">${l('Tik', 'Build')}</button>
       </form>
     </details>
     <p role="status" class="world-status" data-status></p>
@@ -155,9 +155,13 @@ form.addEventListener('submit', async e => {
   const data = new FormData(form), button = form.querySelector('button[type=submit]');
   busy = true; button.disabled = true; status.textContent = l('Göndərilir…', 'Sending…');
   try {
-    await request('/api/world/propose', { type: data.get('type'), agentId: data.get('agentId') || undefined, text: String(data.get('text') || '').trim() || `${typeName(data.get('type'))}` });
+    const item = await request('/api/world/propose', { type: data.get('type'), agentId: data.get('agentId') || undefined, text: String(data.get('text') || '').trim() || `${typeName(data.get('type'))}` });
     form.reset(); $('[data-new]').open = false;
-    status.textContent = l('Təklif əlavə olundu. Qəbul etsəniz, araşdırma başlayır.', 'Proposal added. Accept it to start the research.');
+    // Rəhbərin öz istəyi ayrıca təsdiq gözləmir: dərhal araşdırma və tikinti başlayır. Alınmasa təklif siyahıda qalır və səbəb yazılır.
+    try {
+      if (item?.id) await request(`/api/world/${item.id}/accept`, {});
+      status.textContent = l('Tikinti başladı: əvvəl araşdırılır, sonra binanın çölündə tikilir.', 'Construction started: research first, then it is built outside.');
+    } catch (err) { status.textContent = l(`Təklif saxlanıldı, amma tikinti başlamadı: ${err.message}`, `Saved as a proposal, but construction did not start: ${err.message}`); }
     await refresh();
     $('#worldPropH').focus({ preventScroll: true });
   } catch (err) { status.textContent = err.message; }
