@@ -130,13 +130,17 @@ Bir dəfə bu əmri işlədin:
 npm run install-app
 ```
 
-Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovluğunda (Launchpad və Spotlight-da da görünür), **Windows**-da Başlat menyusunda və masaüstündə, **Linux**-da proqramlar menyusunda «Şirkətinizin adı ofisi» ikonu yaranır. İkona iki dəfə basanda ofis arxa planda başlayır və ünvan sətri olmayan ayrıca proqram pəncərəsində açılır (Chrome, Edge və ya Brave varsa; yoxdursa adi brauzerdə); artıq işləyirsə sadəcə açılır.
+Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovluğunda (Launchpad və Spotlight-da da görünür), **Windows**-da Başlat menyusunda və masaüstündə, **Linux**-da proqramlar menyusunda «Şirkətinizin adı ofisi» ikonu yaranır. İkona iki dəfə basanda ofis arxa planda başlayır və açılır; artıq işləyirsə sadəcə açılır.
+
+**macOS-da** ofis öz proqramı kimi açılır: öz pəncərəsi, şirkətin adı və Dock-da öz ikonu olur (Chrome lazım deyil). Dock-da ikonun üstündə sağ klik → Seçimlər → «Dock-da saxla» ilə ikon həmişə orada qalır. Pəncərəni bağlasanız (⌘W) ofis arxa planda işləməyə davam edir, Dock ikonuna basanda pəncərə qayıdır. ⌘Q proqramı bağlayır, ofis yenə işləyir; ofisi tam söndürmək üçün proqram menyusunda «Ofisi söndür». ⌘R səhifəni yeniləyir. Başqa saytlara (Drive, GitHub, giriş səhifələri) keçidlər adi brauzerdə açılır, hesabatlar «Endirilənlər» qovluğuna yüklənir. Proqram quraşdırma zamanı bu kompüterdə yığılır, buna Apple-ın Command Line Tools paketi lazımdır. O yoxdursa, ofis əvvəlki kimi Chrome pəncərəsində açılır və əmr nə edəcəyinizi yazır: `xcode-select --install`, sonra `npm run install-app` yenidən.
+
+**Windows və Linux-da** ofis ünvan sətri olmayan ayrıca brauzer pəncərəsində açılır (Chrome, Edge və ya Brave varsa; yoxdursa adi brauzerdə).
 
 - **Kompüter açılanda özü başlasın:** `npm run install-app -- --login`.
 - **Söndürmək:** Ofis panelinin sonunda «Ofisi söndür» və ya `npm run stop`.
 - **Ayarlar:** arxa planda işləyən ofis mühit dəyişənlərini layihə qovluğundakı `.env` faylından oxuyur (`.env.example`-a baxın). Jurnal `outputs/server.log` faylındadır.
 - **Silmək:** `npm run install-app -- --remove`. Yalnız ikon silinir, ofisin məlumatı qalır.
-- İkon bu qovluğa işarə edir: qovluğu köçürsəniz və ya ofisin adını dəyişsəniz, əmri yenidən işlədin. Heç nə internetdən yüklənmir, admin icazəsi lazım deyil. Windows və Linux başladıcıları real cihazda hələ sınanmayıb.
+- İkon bu qovluğa işarə edir, ona görə ofis yenilənəndən sonra da işləyir. Qovluğu köçürsəniz və ya ofisin adını dəyişsəniz, əmri yenidən işlədin. Heç nə internetdən yüklənmir, admin icazəsi lazım deyil. Windows və Linux başladıcıları real cihazda hələ sınanmayıb.
 
 ## Yeniləmə
 

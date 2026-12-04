@@ -1,10 +1,11 @@
 // Ofisi kompüterə "proqram" kimi qoyur: ikona iki dəfə basanda özü başlayır və açılır, terminal lazım deyil.
 //   npm run install-app             → proqram ikonu (macOS: ~/Applications, Windows: Başlat menyusu və masaüstü, Linux: proqramlar menyusu)
+//                                     macOS-da mac/OfisApp.swift yığılır: öz pəncərəsi və Dock ikonu olan proqram (swiftc lazımdır, yoxdursa Chrome pəncərəsi)
 //   npm run install-app -- --login  → üstəlik kompüter açılanda ofis arxa planda özü başlasın
 //   npm run install-app -- --remove → ikonu və avtomatik başlamanı sil
 // Heç nə yüklənmir və admin icazəsi lazım deyil: yalnız bu qovluğa işarə edən kiçik başladıcı yaradılır.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync, copyFileSync, mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +55,57 @@ export function macApp({ dir, name, root = ROOT, node = NODE, pathEnv = process.
   writeFileSync(launcher, `#!/bin/sh\nexport PATH=${sh(pathEnv)}\ncd ${sh(root)} || exit 1\nexec ${sh(node)} ${sh(path.join(root, 'launch.mjs'))}\n`); chmodSync(launcher, 0o755);
   return { app, res };
 }
+
+// macOS-un öz proqramı: mac/OfisApp.swift quraşdırma zamanı swiftc ilə yığılır. Proqram repo qovluğuna işarə edir
+// (Resources/ofis.json), ofisi launch.mjs başladır, ona görə ofis özünü yeniləyəndən sonra da işləyir.
+export const MAC_SWIFT = path.join(ROOT, 'mac', 'OfisApp.swift');
+export const NATIVE_ID = 'az.marketinq-ofisi.app';
+// swiftc-ni axtarır, amma /usr/bin/swiftc-ni işə salmır: Command Line Tools yoxdursa o, quraşdırma pəncərəsi açır.
+export function findSwiftc({ exec = execFileSync, exists = existsSync } = {}) {
+  let dev = '';
+  try { dev = exec('xcode-select', ['-p'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; }
+  if (!dev) return null;
+  return [path.join(dev, 'usr', 'bin', 'swiftc'), path.join(dev, 'Toolchains', 'XcodeDefault.xctoolchain', 'usr', 'bin', 'swiftc')].find(c => exists(c)) || null;
+}
+export const macNativePlist = ({ name, bundleId = NATIVE_ID }) => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>${xml(name)}</string>
+<key>CFBundleDisplayName</key><string>${xml(name)}</string>
+<key>CFBundleIdentifier</key><string>${xml(bundleId)}</string>
+<key>CFBundleExecutable</key><string>OfisApp</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleDevelopmentRegion</key><string>az</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
+`;
+// Proqramın ayarı: repo qovluğu, node, terminalın PATH-i və (sınaq üçün) əlavə mühit dəyişənləri
+export const nativeConfig = ({ name, root = ROOT, node = NODE, pathEnv = process.env.PATH || '', env = {} }) =>
+  JSON.stringify({ name, root, node, path: pathEnv, env }, null, 2) + '\n';
+export function macNativeApp({ dir, name, root = ROOT, node = NODE, pathEnv = process.env.PATH || '', env = {}, bundleId = NATIVE_ID, swiftc, source = MAC_SWIFT, icon = macIcon }) {
+  // əvvəlcə yığılır: alınmasa köhnə proqrama toxunulmur
+  const tmp = mkdtempSync(path.join(tmpdir(), 'ofis-swift-')), exe = path.join(tmp, 'OfisApp');
+  try {
+    let sdk = [];
+    try { sdk = ['-sdk', execFileSync('xcrun', ['--show-sdk-path'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()]; } catch { /* swiftc özü tapır */ }
+    execFileSync(swiftc, ['-swift-version', '5', '-O', ...sdk, source, '-o', exe], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000 });
+    const app = path.join(dir, `${name}.app`), macos = path.join(app, 'Contents', 'MacOS'), res = path.join(app, 'Contents', 'Resources');
+    rmSync(app, { recursive: true, force: true }); mkdirSync(macos, { recursive: true }); mkdirSync(res, { recursive: true });
+    copyFileSync(exe, path.join(macos, 'OfisApp')); chmodSync(path.join(macos, 'OfisApp'), 0o755);
+    writeFileSync(path.join(app, 'Contents', 'Info.plist'), macNativePlist({ name, bundleId }));
+    writeFileSync(path.join(res, 'ofis.json'), nativeConfig({ name, root, node, pathEnv, env }));
+    icon(res);
+    try { execFileSync('codesign', ['--force', '--sign', '-', app], { stdio: 'ignore' }); } catch { /* ad-hoc imza olmasa da yerli proqram açılır */ }
+    return { app, res };
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
 function macIcon(res) {
   const set = path.join(tmpdir(), `ofis-${process.pid}.iconset`); mkdirSync(set, { recursive: true });
   try {
@@ -84,12 +136,25 @@ function winShortcut(lnk, target, icon) {
 
 function main() {
   const args = process.argv.slice(2), remove = args.includes('--remove'), login = args.includes('--login'), name = appName();
-  const made = [];
+  const made = []; let native = false;
   if (process.platform === 'darwin') {
     const dir = path.join(homedir(), 'Applications');
     if (remove) { for (const f of [path.join(dir, `${name}.app`), path.join(dir, 'Marketinq Ofisi.app'), AGENT]) rmSync(f, { recursive: true, force: true }); return console.log('Proqram ikonu və avtomatik başlama silindi.'); }
     mkdirSync(dir, { recursive: true });
-    const { app, res } = macApp({ dir, name }); macIcon(res); made.push(app);
+    const swiftc = findSwiftc();
+    if (swiftc) {
+      console.log('Proqram hazırlanır (bir dəqiqəyə qədər çəkə bilər)…');
+      try { made.push(macNativeApp({ dir, name, swiftc }).app); native = true; } catch (e) {
+        console.log(`Proqramı yığmaq olmadı: ${String(e.stderr || e.message).split('\n').find(Boolean) || 'naməlum xəta'}`);
+      }
+    }
+    if (!native) {
+      const { app, res } = macApp({ dir, name }); macIcon(res); made.push(app);
+      console.log('Qeyd: ofis Chrome pəncərəsində açılacaq və Dock-da öz ikonu olmayacaq.');
+      console.log(swiftc
+        ? '  Apple-ın Command Line Tools paketini yeniləyin (Sistem Ayarları → Proqram yeniləməsi), sonra «npm run install-app» əmrini yenidən işlədin.'
+        : '  Proqramın öz pəncərəsi və Dock ikonu olsun deyə Apple-ın Command Line Tools paketini qurun (terminalda: xcode-select --install), sonra «npm run install-app» əmrini yenidən işlədin.');
+    }
     if (login) { mkdirSync(path.dirname(AGENT), { recursive: true }); writeFileSync(AGENT, macLoginPlist({})); made.push(AGENT); }
   } else if (process.platform === 'win32') {
     const data = path.join(process.env.LOCALAPPDATA || homedir(), 'MarketinqOfisi'), menu = path.join(process.env.APPDATA || homedir(), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
@@ -108,7 +173,10 @@ function main() {
     writeFileSync(file, entry('')); made.push(file);
     if (login) { mkdirSync(path.dirname(auto), { recursive: true }); writeFileSync(auto, entry(' --no-open')); made.push(auto); }
   }
-  console.log(`Hazırdır: «${name}» ikonuna iki dəfə basın, ofis özü başlayıb açılacaq.`);
+  if (native) {
+    console.log(`Hazırdır: «${name}» ikonuna iki dəfə basın, ofis öz pəncərəsində açılacaq. Dock-da ikonun üstündə sağ klik → Seçimlər → «Dock-da saxla».`);
+    console.log('  Pəncərəni bağlasanız ofis arxa planda işləyir; Dock ikonuna basanda pəncərə qayıdır. Ofisi tam söndürmək: proqram menyusunda «Ofisi söndür».');
+  } else console.log(`Hazırdır: «${name}» ikonuna iki dəfə basın, ofis özü başlayıb açılacaq.`);
   for (const m of made) console.log(`  ${m}`);
   if (login) console.log('Kompüter açılanda ofis arxa planda özü başlayacaq.');
   console.log('Silmək üçün: npm run install-app -- --remove');

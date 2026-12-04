@@ -1,6 +1,7 @@
 // Proqram ikonunun işə saldığı başladıcı: ofis işləmirsə arxa planda başladır, sonra brauzerdə açır.
 //   node launch.mjs          → başlat (lazımdırsa) və aç
 //   node launch.mjs --stop   → arxa planda işləyən ofisi söndür
+//   node launch.mjs --no-open --print-url → başlat və ünvanı «OFIS_URL=...» sətri kimi yaz (macOS proqramı üçün)
 // Ayarlar layihə qovluğundakı .env faylından oxunur (varsa). Jurnal: outputs/server.log
 import { spawn } from 'node:child_process';
 import { openSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
@@ -56,5 +57,7 @@ async function main() {
     if (!up) { console.error(`Ofis başlamadı. Jurnal: ${path.join(out, 'server.log')}`); process.exitCode = 1; return; }
   }
   if (!process.argv.includes('--no-open')) openBrowser(`${BASE}/`);
+  // macOS proqramı (mac/OfisApp.swift) ünvanı buradan oxuyur: portu və .env-i özü hesablamır
+  if (process.argv.includes('--print-url')) console.log(`OFIS_URL=${BASE}/`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
