@@ -12,10 +12,12 @@ const OFFICE_Z = 13.3, FIRST_Z = 14.35, TURN_Z = 18.07, LANDING_Z = 18.57;
 const REST_X = -16.3, REST_Z = 13.35, REST_MIDDLE = REST_FLOOR_Y / 2;
 const xyz = (x, y, z) => Object.freeze({ x, y, z });
 export const STAIR_LANDINGS = Object.freeze({ office: xyz(STAIR_ENTRY_X, 0, OFFICE_Z), rest: xyz(REST_X, REST_FLOOR_Y, REST_Z) });
+// Pilləkən xətti pillələrin ortasından keçir (yarım pillə əvvəl qalxmağa başlayır): ayaq pilləyə girmir, havada da qalmır.
+const HALF_TREAD = (TURN_Z - FIRST_Z) / 13 / 2;
 export const STAIR_ROUTE = Object.freeze([
-  STAIR_LANDINGS.office, xyz(STAIR_ENTRY_X, 0, FIRST_Z), xyz(STAIR_ENTRY_X, REST_MIDDLE, TURN_Z),
+  STAIR_LANDINGS.office, xyz(STAIR_ENTRY_X, 0, FIRST_Z - HALF_TREAD), xyz(STAIR_ENTRY_X, REST_MIDDLE, TURN_Z - HALF_TREAD),
   xyz(STAIR_ENTRY_X, REST_MIDDLE, LANDING_Z), xyz(REST_X, REST_MIDDLE, LANDING_Z),
-  xyz(REST_X, REST_MIDDLE, TURN_Z), xyz(REST_X, REST_FLOOR_Y, FIRST_Z), STAIR_LANDINGS.rest,
+  xyz(REST_X, REST_MIDDLE, TURN_Z + HALF_TREAD), xyz(REST_X, REST_FLOOR_Y, FIRST_Z + HALF_TREAD), STAIR_LANDINGS.rest,
 ]);
 
 const AISLE_X = -12, AISLE_Z = 12.54, HALL_Z = 3.07, ROOM_FRONT = 2.17;
@@ -33,14 +35,17 @@ export const REST_BEDS = Object.freeze(QUIET_ROOMS.flatMap(roomX => [-1.18, 1.18
   return Object.freeze({ x, y: REST_FLOOR_Y + MATTRESS, z, rot: 0, approach, route });
 })));
 export const restBed = index => REST_BEDS[index];
-const kitchenStool = Object.freeze({ x: -15.78, z: 5.94, rot: -Math.PI / 2, height: 0.705, anim: 'drink' });
-const loungeChair = Object.freeze({ x: -10.12, z: 9.52, rot: Math.atan2(1.99, 1.31), height: 0.40, anim: 'idle' });
+// Yuxarı mərtəbənin oturacaqları. front: marşrutun bitdiyi dayanma nöqtəsinin oturacaqdan rot istiqamətində məsafəsi
+// (mənfi: arxada). Söykənəcəksiz stula arxadan, kresloya qabaqdan yaxınlaşılır; heç biri mebelin içindən keçmir.
+const kitchenStool = Object.freeze({ x: -15.78, z: 5.94, rot: -Math.PI / 2, height: 0.705, anim: 'drink', front: -0.42 });
+const loungeChair = Object.freeze({ x: -10.12, z: 9.52, rot: Math.atan2(1.99, 1.31), height: 0.40, anim: 'idle', front: 0.62 });
+const standAt = spot => upper(spot.x + Math.sin(spot.rot) * spot.front, spot.z + Math.cos(spot.rot) * spot.front);
 export const COMMONS_SPOTS = Object.freeze([
   Object.freeze({ ...kitchenStool, route: Object.freeze([
-    ...upperEntry, upper(AISLE_X, 8.36), upper(-14.90, 8.36), upper(-14.90, kitchenStool.z), upper(kitchenStool.x, kitchenStool.z),
+    ...upperEntry, upper(AISLE_X, 8.36), upper(-14.90, 8.36), upper(-14.90, kitchenStool.z), standAt(kitchenStool),
   ]) }),
   Object.freeze({ ...loungeChair, route: Object.freeze([
-    ...upperEntry, upper(AISLE_X, loungeChair.z), upper(loungeChair.x, loungeChair.z),
+    ...upperEntry, upper(AISLE_X, 10.75), upper(-10.75, 10.75), upper(-10.2, 10.45), standAt(loungeChair),
   ]) }),
 ]);
 
