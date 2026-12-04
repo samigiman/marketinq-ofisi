@@ -23,7 +23,7 @@ A 3D office in the browser. Each staff member is an AI agent that runs on the pe
    - **Never ask for, type or store their passwords, tokens or API keys.** They sign in themselves.
 5. **Make it start without a terminal.** Run `npm run install-app` (after the wizard, so the icon gets the company's name). It creates an app icon that starts the office in the background and opens it; tell the person where the icon is. Add `-- --login` only if they want it to start with the computer. After this they never need the terminal: stop the `npm run app` process you started and open the office once with the new icon to check it works.
 6. **Install as a browser app (optional).** In Chrome or Edge: menu → "Install app" (or the install icon in the address bar). In Safari on macOS: File → Add to Dock. After that it opens in its own window with the company's name.
-7. **Phone (optional).** See "Telefondan idarə" in README.md. Remote access is off by default and needs a password the person creates.
+7. **Phone (optional).** Recommend Tailscale for a stable address (README: "Telefonda proqram kimi"). The person installs Tailscale and signs in themselves on the computer and the phone; then they use "Telefondan giriş" in the office. Do not install Tailscale without asking, and never sign in for them. Remote access is off by default and needs a password the person creates.
 
 ## Updating later
 
