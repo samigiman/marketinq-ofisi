@@ -4,7 +4,7 @@
 // Koordinatlar naviqasiya ilə bağlıdır: oturacaq və fasilə yerləri buradan gəlir. Otaq: x -20..20, z -14..14.
 import { THREE, office, M, box, cyl, sph, canvasTex, basicPlane, FONT, geo, vcMat, lampMat, setLampAnchors, REDUCED, toonGrad, glowMats, setLightTone } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { block, unblock, addCost } from './nav.js';
+import { block, unblock, addCost, clearSoft, softBlock } from './nav.js';
 import { PI, pick, seeded, hash } from './util.js';
 import { TEAM, WORLD } from '../team.js';
 import { az, decorFor } from '../naming.js';
@@ -286,7 +286,11 @@ function monitor(p, x, y, z, rotY, w, screen) {
   const s = basicPlane(w - 0.04, 0.48, screen.tex); s.position.set(0, 0.56, -0.014); s.rotation.y = PI; g.add(s);
   return s;
 }
-function chair(x, z, rot, color = C.chair) { const c = taskChair(P, x, z, rot, color); mergeStatic(c); return c; }
+// Oturacaq mebeli personajların yolunda maneədir (nav.js soft qatı): yanından keçirlər, içindən yox. Masa stulları
+// adamla birlikdə yerini dəyişir, ona görə rebuildNav onları hər dəfə olduğu yerdən çəkir.
+const SEAT_FURNITURE = []; // { obj, stage, hx, hz }
+const seatFurniture = (obj, hx = 0.3, hz = hx) => { SEAT_FURNITURE.push({ obj, stage: BUILD_STAGE, hx, hz }); return obj; };
+function chair(x, z, rot, color = C.chair) { const c = taskChair(P, x, z, rot, color); mergeStatic(c); return seatFurniture(c, 0.4); }
 export function plant(x, z, s = 1, tall = false) {
   const m = planter(P, x, z, s, tall);
   B(x - 0.3 * s, z - 0.3 * s, x + 0.3 * s, z + 0.3 * s, 0.1);
@@ -408,7 +412,8 @@ export function setDesk(id, active) {
   const d = DESKS[id]; if (!d) return;
   d.items.visible = active; active ? d.on() : d.off(); d.scr.active = active;
   d.scr.revision = (d.scr.revision || 0) + 1;
-  if (d.work) { d.g.visible = active; d.chair.visible = active; }
+  if (d.work && d.chair.visible !== active) { d.g.visible = active; d.chair.visible = active; rebuildNav(); }
+  else if (d.work) d.g.visible = active;
 }
 
 
@@ -728,12 +733,12 @@ refrigerator(P, -19.55, 11.1);
 B(-20, 7.1, -19.05, 11.6, 0.05);
 pedestalTable(P, -16.6, 9.0, 0.69);
 B(-17.28, 8.40, -15.92, 9.60, 0.05);
-cafeChair(P, -17.50, 9.0, PI / 2, '#77887d');
-cafeChair(P, -15.70, 9.0, -PI / 2, '#77887d');
+seatFurniture(cafeChair(P, -17.50, 9.0, PI / 2, '#77887d'), 0.32);
+seatFurniture(cafeChair(P, -15.70, 9.0, -PI / 2, '#77887d'), 0.32);
 poi({ id: 'coffee', x: -18.9, z: 7.8, rot: -PI / 2, text: 'Qəhvə hazırlayır', anim: 'drink', status: 'break' });
 poi({ id: 'tea', x: -18.9, z: 9.5, rot: -PI / 2, text: 'Çay dəmləyir', anim: 'drink', status: 'break' });
-poi({ id: 'kt1', x: -17.5, z: 9.0, rot: PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Çay üstündə söhbət', anim: 'talk', status: 'break' });
-poi({ id: 'kt2', x: -15.7, z: 9.0, rot: -PI / 2, drop: SIT.cushion, front: 0.16, side: 0.5, text: 'Qısa fasilə', anim: 'drink', status: 'break' });
+poi({ id: 'kt1', x: -17.5, z: 9.0, rot: PI / 2, drop: SIT.cushion, front: 0.16, side: 0.58, text: 'Çay üstündə söhbət', anim: 'talk', status: 'break' });
+poi({ id: 'kt2', x: -15.7, z: 9.0, rot: -PI / 2, drop: SIT.cushion, front: 0.16, side: 0.58, text: 'Qısa fasilə', anim: 'drink', status: 'break' });
 // Elvinin şüşə otağı (1-ci mərhələnin şimal-şərq küncü)
 floorPatch(-6.75, 0.75, 5.15, 5.1, carpetTex, 1.6, P, '#a6a797');
 steelGlass(-9.5, -2, -9.5, 2.0, 3.36); steelGlass(-9.5, 3.5, -5.6, 3.5, 3.36);
@@ -784,13 +789,14 @@ table(-14.5, 3.2, 3, 1);
 }
 // Launjun mebeli görüş oturacaqlarının əvvəlki koordinatlarını saxlayır.
 floorPatch(-7.8, 11.58, 4.77, 3.71, linenSurface('#d3c3ad'), 0.82);
-sofa(-8.2, 13.1, 0, 3.6, '#b87759'); B(-10.1, 12.6, -6.3, 13.7, 0.05);
+sofa(-8.2, 13.1, 0, 3.6, '#b87759'); B(-10.1, 12.78, -6.3, 13.7, 0.05);
 loungeTable(P, -8.2, 11.5); B(-9.01, 10.98, -7.39, 12.02, 0.07);
 haloPendant(P, -8.2, 11.5, 2.65, 0.91);
 armchair(-5.2, 11.2, -PI / 2, '#d8c5ae');
-const SOFA1 = [[-9.25, 13.1], [-8.2, 13.1], [-7.15, 13.1]], ARM1 = [-5.2, 11.2];
-SOFA1.forEach(([x, z], i) => poi({ id: 'sofa' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Divanda fikirləşir', 'Telefonda trendlərə baxır', 'Podkast dinləyir'][i], anim: 'phone', status: 'break' }));
-poi({ id: 'arm1', x: ARM1[0], z: ARM1[1], rot: -PI / 2, drop: SIT.lounge, text: 'Jurnal vərəqləyir', anim: 'phone', status: 'break' });
+const SOFA_SEAT = 13.1 - 0.06; // divan z=13.1-də, üzü şimala: omba yastığın ön kənarından 0.2 m içəridə (studioSofa)
+const SOFA1 = [[-9.25, SOFA_SEAT], [-8.2, SOFA_SEAT], [-7.15, SOFA_SEAT]], ARM1 = [-5.2, 11.2];
+SOFA1.forEach(([x, z], i) => poi({ id: 'sofa' + i, x, z, rot: PI, drop: SIT.lounge, front: 0.42, text: ['Divanda fikirləşir', 'Telefonda trendlərə baxır', 'Podkast dinləyir'][i], anim: 'phone', status: 'break' }));
+poi({ id: 'arm1', x: ARM1[0], z: ARM1[1], rot: -PI / 2, drop: SIT.lounge, front: 0.58, text: 'Jurnal vərəqləyir', anim: 'phone', status: 'break' });
 // döşəmə lampası
 standingLight(P, -4.8, 13.3); B(-5.02, 13.08, -4.58, 13.52, 0.05);
 // pişik yatağı
@@ -798,6 +804,7 @@ export const CAT_BED = { x: -11.6, z: 12.9 };
 {
   const bed = new THREE.Mesh(TG(0.28, 0.1, 10, 24), M('#a5583a', { r: 1 })); bed.rotation.x = -PI / 2; bed.position.set(CAT_BED.x, 0.08, CAT_BED.z); bed.castShadow = true; P.add(bed);
   const pad = new THREE.Mesh(CG(0.26, 0.26, 0.04, 20), M('#e9dcc6', { r: 1 })); pad.position.set(CAT_BED.x, 0.03, CAT_BED.z); P.add(pad);
+  seatFurniture(pad, 0.38); // personajlar pişik yatağının üstündən keçmir (soft qat; pişiyin öz yolu hədəfə yenə çatır)
   cyl(P, 0.09, 0.08, 0.05, '#36546b', CAT_BED.x + 0.6, 0.025, CAT_BED.z - 0.1, 14);
 }
 // Girişin döşəkçəsi və qozdan hazırlanmış aşağı kandar.
@@ -868,7 +875,8 @@ const MEET2 = [];
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * PI * 2 + 0.2, x = -16.5 + Math.sin(a) * 1.8, z = -10.5 + Math.cos(a) * 1.8;
     const rot = Math.atan2(-16.5 - x, -10.5 - z);
-    MEET2.push({ x, z, rot, drop: SIT.chair }); chair(x, z, rot, '#6b5a48'); addCost(x, z, 0.45, 5);
+    // dəyirmi masa ilə stulların arası dardır: stula yanından (front/side) yaxınlaşılır, masa ilə stulun arasından yox
+    MEET2.push({ x, z, rot, drop: SIT.chair, front: 0.14, side: 0.6 }); chair(x, z, rot, '#6b5a48'); addCost(x, z, 0.45, 5);
   }
   const tv = basicPlane(3.0, 1.7, slideTex); tv.position.set(-19.97, 1.8, -10.5); tv.rotation.y = PI / 2; west2.add(tv);
   box(west2, 0.06, 1.8, 3.1, '#141514', -19.99, 1.8, -10.5, 0.01, false);
@@ -881,6 +889,7 @@ for (const [i, z] of [[0, -12.4], [1, -9.6]]) {
   const dg = new THREE.Mesh(BG(0.04, 2.3, 2.3), glass); dg.position.set(0.95, 1.15, 0); g.add(dg);
   B(5.95, z - 1.25, 7.85, z - 1.15, 0.05); B(5.95, z + 1.15, 7.85, z + 1.25, 0.05);
   // oturacaq qutusu x 7.2..7.7 (üstü 0.42): omba arxada, üz qapıya (qərbə)
+  { const seatBox = new THREE.Object3D(); seatBox.position.set(7.45, 0, z); P.add(seatBox); seatFurniture(seatBox, 0.25, 0.45); }
   poi({ id: 'booth' + i, x: 7.47, z, rot: -PI / 2, drop: SIT.booth, text: 'Kabinədə telefonla danışır', anim: 'phone', status: 'chat' });
 }
 // ikinci masa və rəflər
@@ -891,8 +900,8 @@ poi({ id: 'books', x: -8.5, z: -12.7, rot: PI, text: 'Rəfdən kitab götürür'
 poi({ id: 'win1', x: -3.5, z: -12.6, rot: PI, text: 'Pəncərədən baxır', anim: 'drink', status: 'break' });
 // ikinci divan küncü
 floorPatch(2.0, 11.95, 5.97, 4.1, oakFloorSurface, 2.42, P, undefined, 0.74);
-sofa(2.0, 13.1, 0, 3.6, C.greenSoft); B(0.1, 12.6, 3.9, 13.7, 0.05);
-[[0.95, 13.1], [2.0, 13.1], [3.05, 13.1]].forEach(([x, z], i) => poi({ id: 'sofb' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Kofe ilə dincəlir', 'Qeydlərinə baxır', 'Telefonda danışır'][i], anim: i === 2 ? 'phone' : 'drink', status: 'break' }));
+sofa(2.0, 13.1, 0, 3.6, C.greenSoft); B(0.1, 12.78, 3.9, 13.7, 0.05);
+[[0.95, SOFA_SEAT], [2.0, SOFA_SEAT], [3.05, SOFA_SEAT]].forEach(([x, z], i) => poi({ id: 'sofb' + i, x, z, rot: PI, drop: SIT.lounge, front: 0.42, text: ['Kofe ilə dincəlir', 'Qeydlərinə baxır', 'Telefonda danışır'][i], anim: i === 2 ? 'phone' : 'drink', status: 'break' }));
 P = west2;
 poster(-19.97, 2.0, -4.4, PI / 2, 0.8, 1.12, '#33423e', 'Tətbiq 2.0', 'mobil tətbiq · 2025', '#8fc7a6');
 P = S2;
@@ -946,14 +955,14 @@ floorPatch(18.6, -2.4, 2.8, 7.4, tileTex, 2.2);
   haloPendant(P, 16.5, 10.8, 2.65, 0.91);
   floorPatch(16.5, 10.5, 7, 7, oakFloorSurface, 2.42, P, undefined, 0.81);
   rug(16.5, 10.5, 5, 4, '#6d8f80');
-  sofa(16.5, 13.1, 0, 4.4, '#d3b896'); B(14.2, 12.6, 18.8, 13.7, 0.05);
+  sofa(16.5, 13.1, 0, 4.4, '#d3b896'); B(14.2, 12.78, 18.8, 13.7, 0.05);
   loungeTable(P, 16.5, 10.8); B(15.69, 10.28, 17.31, 11.32, 0.07);
   standingLight(P, 19.2, 12.8); B(19.0, 12.6, 19.4, 13.0, 0.05);
   K(P, 'televisionModern', 16.5, 8.1, PI, { y: 0 });
   studioStorage(P, 16.5, 8.1, PI, 2.36, 0.63, 52); B(15.32, 7.84, 17.68, 8.36, 0.07);
   armchair(13.6, 10.4, PI / 2); armchair(19.3, 10.4, -PI / 2);
-  [[15.35, 13.1], [16.5, 13.1], [17.65, 13.1]].forEach(([x, z], i) => poi({ id: 'sofc' + i, x, z, rot: PI, drop: SIT.lounge, text: ['Divanda yarı uzanıb', 'Telefonda trendlərə baxır', 'Kitab oxuyur'][i], anim: 'phone', status: 'break' }));
-  poi({ id: 'arm3', x: 13.6, z: 10.4, rot: PI / 2, drop: SIT.lounge, text: 'Eskiz dəftərinə çəkir', anim: 'think', status: 'break' });
+  [[15.35, SOFA_SEAT], [16.5, SOFA_SEAT], [17.65, SOFA_SEAT]].forEach(([x, z], i) => poi({ id: 'sofc' + i, x, z, rot: PI, drop: SIT.lounge, front: 0.42, text: ['Divanda yarı uzanıb', 'Telefonda trendlərə baxır', 'Kitab oxuyur'][i], anim: 'phone', status: 'break' }));
+  poi({ id: 'arm3', x: 13.6, z: 10.4, rot: PI / 2, drop: SIT.lounge, front: 0.58, text: 'Eskiz dəftərinə çəkir', anim: 'think', status: 'break' });
   shelf(19.8, 7.5, -PI / 2, 2.6, 51); B(19.4, 6.2, 20, 8.8, 0.05);
   // stolüstü tennis
   const pg = new THREE.Group(); pg.position.set(11.2, 0, 10.2); P.add(pg);
@@ -981,6 +990,12 @@ function rebuildNav() {
   unblock(-20, -14, 20, 14, 0.5);
   for (const b of BLOCKS) if (b.stage <= STAGE.cur && (!b.vis || b.vis())) block(...b.r);
   for (const r of VOID[STAGE.cur]) block(...r, 0);
+  clearSoft();
+  for (const f of SEAT_FURNITURE) {
+    if (f.stage > STAGE.cur || !f.obj.visible) continue;
+    const { x, z } = f.obj.position;
+    softBlock(x - f.hx, z - f.hz, x + f.hx, z + f.hz, 0.03);
+  }
 }
 const anims = [];
 function grow(g, on) {
@@ -1041,6 +1056,11 @@ export const tableState = () => TABLES.map(T => T.tg.visible);
 export function releaseSeat(id) {
   const slot = SLOTS.find(s => s.who === id); if (slot) slot.who = null;
   refreshTables(); rebuildNav();
+}
+// oturacağa necə yaxınlaşılır (front/side), çağıran bilməyəndə (scenarios.js görüş yerləri): görüş otağının stulları
+export function seatApproach(x, z) {
+  const near = s => s.drop != null && Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01;
+  return MEET2.find(near) || POIS.find(near) || null;
 }
 // görüş yerləri: kiçik ofisdə divan küncü, böyüyəndə dəyirmi görüş otağı
 export function meetingSpots() {
