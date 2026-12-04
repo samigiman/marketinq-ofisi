@@ -231,6 +231,8 @@ cloudflared tunnel --url http://localhost:5180        # if the link returns 530,
 
 Open the printed link and sign in with user `rehber` and that password. Without `SOCIAL_PASSWORD`, nothing is reachable from the internet.
 
+**Phone app with a stable address (Tailscale).** The temporary trycloudflare link changes on every restart, so a home-screen app stops working. Install Tailscale on the computer and the phone with the same account, then in the office use "Telefondan giriş" → "Sabit ünvanı aç": the office is served at `https://<computer>.<tailnet>.ts.net`, only to your own devices, and the address never changes. The office is now a proper installable app (service worker, icons, offline page). The desktop icon opens it in a separate app window when Chrome, Edge or Brave is installed.
+
 **Phone access from inside the office.** Open **Telefondan giriş** in the Ofis panel. You can add a named viewer or editor account and open a temporary link with `cloudflared`. Copy the generated password when it appears. Rotating a password or revoking an account ends that account's sessions. To use the legacy shared office password, leave the username field empty.
 
 **Study and skills.** In their free time staff research their own profession on their own computers (open-source projects, guides, examples), write notes into `bacariqlar/` and build skills with levels 1–5; studying again and doing related work raises the level. See the "Bacarıqlar" tab in a person's panel. Runs for staff on the Claude subscription; during study they cannot run commands, and page text is treated as data.

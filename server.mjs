@@ -21,6 +21,7 @@ import { createSocial } from './social.mjs';
 import { createDocs } from './docs.mjs';
 import { createImages, sanitizeSvg, isPng } from './images.mjs';
 import { createUpdater } from './update.mjs';
+import { createTailscale } from './tailscale.mjs';
 import { createRouter } from './router.mjs';
 import { stopAll, track } from './proc.mjs';
 import { createCost } from './cost.mjs';
@@ -1842,7 +1843,7 @@ const FORWARD_HEADERS = ['cf-connecting-ip', 'cf-ray', 'cf-visitor', 'x-forwarde
 const isLoopbackPeer = req => /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
 const isForwarded = req => FORWARD_HEADERS.some(h => req.headers[h] !== undefined);
 const isLocalRequest = req => isLocalHost(req) && isLoopbackPeer(req) && !isForwarded(req);
-const PUBLIC_OK = p => p === '/' || p === '/sosial.html' || p === '/sosial.js' || p === '/team.js' || p.startsWith('/api/social/') || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
+const PUBLIC_OK = p => p === '/' || p === '/sosial.html' || p === '/sosial.js' || p === '/team.js' || p.startsWith('/api/social/') || p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 
 // Başqa sayt brauzerdə localhost API-yə POST göndərməsin (CSRF): Origin / Sec-Fetch-Site yoxlanır.
 function crossSite(req) {
@@ -1884,7 +1885,8 @@ function tunnelStart() {
     p.on('close', () => { clearTimeout(timer); if (tunnel.proc === p) { tunnel.proc = null; tunnel.url = null; } fail('Link bağlandı'); });
   });
 }
-const remoteView = () => ({ social: socialOn(), office: remoteControl(), legacyOffice: legacyControl(),
+const tailscale = createTailscale({ port: +PORT || 5180, env: () => cleanEnv() });
+const remoteView = () => ({ tailscale: tailscale.view(), social: socialOn(), office: remoteControl(), legacyOffice: legacyControl(),
   accounts: Object.values(remoteCfg.accounts || {}).map(({ username, role }) => ({ username, role })),
   env: { social: !!SOCIAL_PASSWORD, office: ENV_CONTROL }, tunnel: { running: !!tunnel.url, url: tunnel.url, error: tunnel.error } });
 // Telefondan idarə (istəyə görə): REMOTE_CONTROL=1 və OFFICE_PASSWORD (ən az 12 simvol). Ulduzgram şifrəsindən ayrıdır:
@@ -1949,7 +1951,8 @@ function auditAccess(actor, method, route, status) {
   accessWrites = accessWrites.then(() => appendFile(REMOTE_AUDIT_FILE, JSON.stringify(entry) + '\n', { mode: 0o600 }))
     .catch(error => console.error('Giriş jurnalı yazılmadı:', error.message));
 }
-const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
+const PWA_ASSET = p => p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || p === '/css/tokens.css' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
+const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/task/retry', '/api/pc/file', '/api/team', '/api/team/retry', '/api/campaign', '/api/campaign/approve', '/api/campaign/discard', '/api/campaign/resume', '/api/campaign/control', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
   '/api/ideas/resolve', '/api/market/hire', '/api/market/career', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/study', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p);
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js' || (p.startsWith('/api/setup/') && p !== '/api/setup/logo') || p === '/api/access/audit';
@@ -2028,6 +2031,9 @@ function remoteGate(req, res, url) {
     if (crossSite(req)) { res.writeHead(403); res.end('Başqa saytdan sorğu qəbul edilmir'); return false; }
     return true;
   }
+  // Proqram kimi quraşdırmaq üçün lazım olan zərərsiz fayllar (manifest, ikonlar, service worker, oflayn səhifə) girişsiz verilir:
+  // telefon bunları kukisiz və şifrəsiz yükləyir, yoxsa əsas ekranda ikon görünmür. Yalnız biri giriş açıbsa (şifrə varsa).
+  if ((req.method === 'GET' || req.method === 'HEAD') && PWA_ASSET(url.pathname) && (socialOn() || remoteControl())) return true;
   if (remoteControl()) {
     const r = remoteControlGate(req, res, url);
     if (r !== null) return r;
@@ -2346,10 +2352,16 @@ const server = http.createServer(async (req, res) => {
     // Proqram kimi quraşdırma (PWA): ad ofisin adıdır, telefonda və kompüterdə ayrıca pəncərədə açılır
     if (url.pathname === '/manifest.webmanifest') {
       res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-cache' });
-      return res.end(JSON.stringify({ name: `${WORLD.company}: ofis`, short_name: WORLD.company.slice(0, 12), start_url: '/', scope: '/', display: 'standalone',
-        background_color: '#f3f1ec', theme_color: '#1f5f4a', lang: setup?.lang || 'az',
-        icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+      return res.end(JSON.stringify({ id: '/', name: `${WORLD.company}: ofis`, short_name: WORLD.company.slice(0, 12), description: `${WORLD.company} ofisi`,
+        start_url: '/', scope: '/', display: 'standalone', display_override: ['standalone', 'minimal-ui'], orientation: 'any',
+        background_color: '#f3f1ec', theme_color: '#1f5f4a', lang: setup?.lang || 'az', dir: 'ltr', categories: ['business', 'productivity'],
+        icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' }, { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+        shortcuts: [{ name: 'Komanda', url: '/?bax=komanda', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }, { name: 'Ulduzgram', url: '/?bax=sosial', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }] }));
+    }
+    if (url.pathname === '/sw.js') { // service worker: həmişə təzə, bütün sayt üçün
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' });
+      return res.end(await readFile(path.join(PUBLIC, 'sw.js')));
     }
     if (url.pathname === '/api/office-life') {
       if (req.method === 'GET') return json(res, 200, officeLife.view());
@@ -2997,7 +3009,7 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return json(res, e.code === 429 ? 429 : 502, { error: /connect|auth|denied|permission/i.test(e.message) ? 'Drive qoşulmayıb. Claude proqramında Google Drive bağlantısını açın, sonra yenidən yoxlayın' : e.message.slice(0, 200) }); }
     }
     // Telefondan giriş: şifrələr və müvəqqəti link ofisin özündən idarə olunur (yalnız bu kompüterdən)
-    if (url.pathname === '/api/setup/remote' && req.method === 'GET') return json(res, 200, remoteView());
+    if (url.pathname === '/api/setup/remote' && req.method === 'GET') { if (Date.now() - tailscale.view().checkedAt > 30000) await tailscale.status().catch(() => {}); return json(res, 200, remoteView()); }
     if (url.pathname === '/api/access/audit' && req.method === 'GET') {
       await accessWrites;
       res.setHeader('cache-control', 'no-store');
@@ -3014,6 +3026,14 @@ const server = http.createServer(async (req, res) => {
           return json(res, 200, remoteView());
         }
         if (action === 'tunnel-stop') { tunnelStop(); return json(res, 200, remoteView()); }
+        // Tailscale: sabit ünvan (yalnız Rəhbərin öz cihazları). Şifrəsiz açılmır: ünvan açılsa da ofisə yalnız girişlə daxil olmaq olur.
+        if (action === 'tailscale-status') { await tailscale.status(); return json(res, 200, remoteView()); }
+        if (action === 'tailscale-start') {
+          if (!socialOn() && !remoteControl()) return json(res, 409, { error: 'Əvvəl giriş şifrəsi yaradın', ...remoteView() });
+          try { await tailscale.start(); } catch (e) { return json(res, e.code || 502, { error: e.message, enableUrl: e.enableUrl || null, ...remoteView() }); }
+          return json(res, 200, remoteView());
+        }
+        if (action === 'tailscale-stop') { await tailscale.stop().catch(() => {}); return json(res, 200, remoteView()); }
         if (action === 'social-password' || action === 'clear-social') {
           if (SOCIAL_PASSWORD) return json(res, 409, { error: 'Bu şifrə mühit dəyişəni ilə verilib (SOCIAL_PASSWORD)' });
           if (action === 'social-password') { password = makePassword(); next.social = newSecret(password); }

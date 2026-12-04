@@ -21,8 +21,23 @@ export function readEnvFile(file) {
 const env = { ...readEnvFile(path.join(ROOT, '.env')), ...process.env };
 const PORT = +env.PORT || 5180, BASE = `http://localhost:${PORT}`;
 const health = async () => { try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1500) }); return r.ok ? await r.json() : null; } catch { return null; } };
+// Ofis ünvan sətri və tablar olmayan ayrıca proqram pəncərəsində açılır (Chrome, Edge, Brave və ya Chromium-un --app rejimi).
+// Belə brauzer yoxdursa adi brauzerdə açılır.
+const APP_BROWSERS = {
+  darwin: ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Arc'].map(n => ({ name: n, path: `/Applications/${n}.app` })),
+  win32: [
+    ['Google', 'Chrome', 'Application', 'chrome.exe'], ['Microsoft', 'Edge', 'Application', 'msedge.exe'], ['BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'],
+  ].flatMap(p => [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean).map(base => ({ path: path.join(base, ...p) }))),
+  linux: ['google-chrome', 'google-chrome-stable', 'microsoft-edge', 'brave-browser', 'chromium', 'chromium-browser'].flatMap(n => ['/usr/bin', '/usr/local/bin', '/snap/bin'].map(d => ({ path: path.join(d, n) }))),
+};
+export function appWindowCommand(url, { platform = process.platform, exists = existsSync } = {}) {
+  const found = (APP_BROWSERS[platform] || []).find(b => exists(b.path));
+  if (found && platform === 'darwin') return ['open', ['-na', found.path, '--args', `--app=${url}`, '--new-window']];
+  if (found) return [found.path, [`--app=${url}`, '--new-window']];
+  return platform === 'darwin' ? ['open', [url]] : platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+}
 function openBrowser(url) {
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const [cmd, args] = env.OFIS_BROWSER === 'default' ? appWindowCommand(url, { exists: () => false }) : appWindowCommand(url);
   try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { console.log(`Brauzerdə açın: ${url}`); }
 }
 
