@@ -20,6 +20,8 @@ import { officeText as l } from './locale.js';
 import { isWalking, stepWalking } from './scene-navigation.js';
 import { mountOfficeAudio, updateOfficeAudio } from './office-audio.js';
 import { openBook, bookSeen } from '../book.js';
+import { updateCampus } from './campus.js';
+import './campus-panel.js'; // «Tikinti»: yeni məkanlar (öz dünyası)
 
 let holdMin = null, clockOffset = 0, nightShiftEnabled = false, lastSecond = -1;
 function tickClock(immediate = false) {
@@ -237,7 +239,7 @@ function animate() {
     if (tm.t <= 0) { timers.delete(tm); if (tm.agent && tm.agent.progTimer === tm) tm.agent.progTimer = null; tm.res(); }
   }
   for (const a of AGENTS) if (a.inScene) a.update(dt);
-  updateCat(dt); updateOffice(rdt); updateBlobs();
+  updateCat(dt); updateOffice(rdt); updateBlobs(); updateCampus(rdt);
   stepWalking(rdt);
   stepCamera(REDUCED.on ? 1e6 : rdt); // hərəkət azaldılıbsa kamera keçidi bir kadrda tamamlanır
   nearT += rdt; if (nearT > 0.25) { nearT = 0; updateNear(); }
