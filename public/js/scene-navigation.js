@@ -1,9 +1,10 @@
 // Klaviatura ilə kamera. Ümumi görünüşdə W/A/S/D və oxlar kameranın hədəfini döşəmə boyunca sürüşdürür (kameranın baxdığı
 // istiqamətə görə, yumşaq sürətlənmə ilə, binanın sərhədində dayanır), Q/E fırladır, Shift sürətləndirir. Yaxınlaşma +/− ui.js-dədir.
 // Gəzinti rejimi (V) göz səviyyəsindədir: aşağı mərtəbədə personajların keçid xəritəsindən istifadə edir, Q/E başı döndərir.
+// Pilləkənlə işçilər kimi yuxarı qalxmaq olar: marşlarda göz hündürlüyü pillələrlə qalxır, meydançanın yarısını keçəndə mərtəbə dəyişir.
 // Düymələr e.code ilə tanınır: Azərbaycan və rus düzülüşündə də W/A/S/D yerində işləyir.
 import { THREE, camera, controls, renderer } from './kit.js';
-import { buildingView, STAIR_LANDINGS, walkableCommons } from './building.js';
+import { buildingView, REST_FLOOR_Y, STAIR_LANDINGS, STAIR_ROUTE, walkableCommons } from './building.js';
 import { walkable } from './nav.js';
 
 const canvas = renderer.domElement;
@@ -33,7 +34,33 @@ const FLOOR_BOUNDS = { office: [-20, 20, -14, 14], rest: [-20.2, -3.8, -2.2, 14.
 
 export const isWalking = () => walking;
 const usesCommons = () => buildingView() === 'rest';
-const canStand = (x, z) => usesCommons() ? walkableCommons(x, z) : walkable(x, z);
+
+// Pilləkən: iki marş və aralarında meydança. Ölçülər personajların marşrutundan (STAIR_ROUTE) götürülür, ona görə eyni pillələrlə gedirik.
+// R[1]→R[2]: birinci marş (aşağıdan meydançaya), R[3]-R[4]: meydança, R[5]→R[6]: ikinci marş (meydançadan yuxarı mərtəbəyə).
+const R = STAIR_ROUTE, HALF_WIDTH = 0.82, MIDDLE = R[2].y;
+const UP_X = R[1].x, DOWN_X = R[5].x;
+const lerp = (z, z0, z1, y0, y1) => y0 + (y1 - y0) * THREE.MathUtils.clamp((z - z0) / (z1 - z0), 0, 1);
+// (x, z) nöqtəsində pilləkənin hündürlüyü; pilləkəndə deyilsə null. Uclarda döşəmə ilə üst-üstə düşən qısa zolaq var ki, keçid kəsilməsin.
+export function stairHeight(x, z) {
+  const bottom = R[0].z, top = R[7].z, landingFar = R[3].z + 0.5;
+  if (Math.abs(x - UP_X) < HALF_WIDTH && z >= bottom && z <= R[2].z) return lerp(z, R[1].z, R[2].z, 0, MIDDLE);
+  if (Math.abs(x - DOWN_X) < HALF_WIDTH && z >= top && z <= R[5].z) return lerp(z, R[5].z, R[6].z, MIDDLE, REST_FLOOR_Y);
+  if (x > DOWN_X - HALF_WIDTH && x < UP_X + HALF_WIDTH && z >= Math.min(R[2].z, R[5].z) && z <= landingFar) return MIDDLE;
+  return null;
+}
+let ground = 0; // ayağın altındakı hündürlük
+const MAX_STEP = 0.55; // bir addımda qalxıb-enmək olan hündürlük (marşdan yan tərəfə tullanmaq olmur)
+// Ayaq bu nöqtədə hansı hündürlükdə olar; durmaq olmursa null.
+function groundAt(x, z) {
+  const stair = stairHeight(x, z);
+  if (stair !== null) return Math.abs(stair - ground) <= MAX_STEP ? stair : null;
+  if (ground > MIDDLE) return ground > REST_FLOOR_Y - MAX_STEP && walkableCommons(x, z) ? REST_FLOOR_Y : null;
+  return ground < MAX_STEP && walkable(x, z) ? 0 : null;
+}
+const canStand = (x, z) => groundAt(x, z) !== null;
+let floorChange = null;
+// ui.js mərtəbə düymələrini və personajların görünüşünü dəyişən funksiyanı verir (kamera tərpədilmir).
+export const onWalkFloorChange = fn => { floorChange = fn; };
 const held = direction => { for (const value of keys.values()) if (value === direction) return 1; return 0; };
 
 function applyLook() {
@@ -62,6 +89,7 @@ export function setWalking(on) {
 export function placeWalkCamera() {
   const landing = usesCommons() ? STAIR_LANDINGS.rest : STAIR_LANDINGS.office;
   const startZ = landing.z - 0.46;
+  ground = landing.y;
   camera.position.set(landing.x, landing.y + EYE_LEVEL, canStand(landing.x, startZ) ? startZ : landing.z);
   yaw = 0;
   pitch = -0.07;
@@ -74,8 +102,14 @@ function move(forward, sideways, dt) {
   const step = Math.min(dt, 0.07) * SPEED * (fast ? 1.8 : 1) / n;
   const nextX = camera.position.x + (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * step;
   const nextZ = camera.position.z + (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * step;
-  if (canStand(nextX, camera.position.z)) camera.position.x = nextX;
-  if (canStand(camera.position.x, nextZ)) camera.position.z = nextZ;
+  let y = groundAt(nextX, camera.position.z);
+  if (y !== null) { camera.position.x = nextX; ground = y; }
+  y = groundAt(camera.position.x, nextZ);
+  if (y !== null) { camera.position.z = nextZ; ground = y; }
+  camera.position.y = ground + EYE_LEVEL;
+  // meydançanın ortasından keçəndə görünən mərtəbə dəyişir: yuxarıda ofis gizlənir, istirahət mərtəbəsi görünür
+  const floor = ground > MIDDLE + 0.01 || (ground === MIDDLE && camera.position.x < (UP_X + DOWN_X) / 2) ? 'rest' : 'office';
+  if (floor !== buildingView()) floorChange?.(floor);
   applyLook();
 }
 
