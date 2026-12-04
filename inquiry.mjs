@@ -61,7 +61,7 @@ function makeInquiry(input, mode) {
 
 const DEMO_TOPICS = {
   perf: [
-    ['Kampaniyanın ölçülməsi', 'Reklam klikini satış yolunun hansı mərhələsindən ayırmaq lazımdır?', 'Bu məşqdə klik, sayt ziyarəti və sifariş ayrı mərhələlər kimi göstərilir.', 'Mən ayrıca ölçülən mərhələlər üzərindən hesabat verməyi seçərdim.', 'Kampaniyalar arasında müqayisə üçün hansı dövr eyni qalmalıdır?'],
+    ['Kampaniyanın ölçülməsi', 'Sayt ziyarətini satış yolunun hansı mərhələsindən ayırmaq lazımdır?', 'Bu məşqdə klik, sayt ziyarəti və sifariş ayrı mərhələlər kimi göstərilir.', 'Mən ayrıca ölçülən mərhələlər üzərindən hesabat verməyi seçərdim.', 'Kampaniyalar arasında müqayisə üçün hansı dövr eyni qalmalıdır?'],
     ['Müqayisəli hesabat', 'Kampaniyalar arasında müqayisə üçün hansı dövr eyni qalmalıdır?', 'Bu məşqdə bir kampaniyanın həftəsi eyni gün sayına malik başqa dövrlə müqayisə olunur.', 'Mən qısa müddətli dəyişikliklərə yekun nəticə kimi baxmazdım.', 'Təkrarlanan sifarişlər hesabatın hansı hissəsində göstərilməlidir?'],
   ],
   content: [

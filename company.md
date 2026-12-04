@@ -21,5 +21,5 @@
 
 # Kanallar və büdcə
 
-- Aktiv kanallar (Instagram, TikTok, Meta Ads, Google Ads…):
-- Aylıq reklam büdcəsi (təxmini):
+- Aktiv kanallar (Instagram, TikTok, sayt, e-poçt…):
+- Aylıq marketinq büdcəsi (təxmini):

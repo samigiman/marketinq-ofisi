@@ -1,12 +1,10 @@
 import { validReportDay } from './kpi.mjs';
 
 const currencyCodes = new Set(Intl.supportedValuesOf('currency'));
+// Yalnız orqanik mənbələr (sayt analitikası və Instagram hesabı). Reklam kabinetlərinə qoşulma yoxdur.
 export const kpiProviderDefinitions = {
   analytics: { label: 'Google Analytics 4', id: 'KPI_GA4_PROPERTY_ID', token: 'KPI_GA4_ACCESS_TOKEN' },
   instagram: { label: 'Instagram Professional', id: 'KPI_INSTAGRAM_USER_ID', token: 'KPI_INSTAGRAM_ACCESS_TOKEN' },
-  meta: { label: 'Meta Ads', id: 'KPI_META_ACCOUNT_ID', token: 'KPI_META_ACCESS_TOKEN' },
-  google: { label: 'Google Ads', id: 'KPI_GOOGLE_ADS_CUSTOMER_ID', token: 'KPI_GOOGLE_ADS_ACCESS_TOKEN', extra: 'KPI_GOOGLE_ADS_DEVELOPER_TOKEN' },
-  tiktok: { label: 'TikTok Ads', id: 'KPI_TIKTOK_ADVERTISER_ID', token: 'KPI_TIKTOK_ACCESS_TOKEN' },
 };
 const sources = kpiProviderDefinitions;
 const stats = value => {
@@ -68,48 +66,6 @@ export async function fetchKpiSource(input, { linked = false, env = process.env,
     metrics.reach = value('reach');
     metrics.views = value('views');
     metrics.interactions = value('total_interactions');
-  } else if (provider === 'meta') {
-    const version = env.KPI_META_API_VERSION;
-    if (!/^v\d+\.\d+$/.test(version || '')) throw error('KPI_META_API_VERSION təyin edilməlidir', 409);
-    const query = new URLSearchParams({ fields: 'reach,impressions,clicks,spend,account_currency,actions', level: scope ? 'campaign' : 'account',
-      time_range: JSON.stringify({ since: start, until: end }) });
-    const result = await send(`https://graph.facebook.com/${version}/${scope || 'act_' + id}/insights?${query}`, { headers: bearer });
-    const row = result.data?.[0] || {};
-    metrics.reach = stats(row.reach);
-    metrics.impressions = stats(row.impressions);
-    metrics.clicks = stats(row.clicks);
-    metrics.cost = stats(row.spend);
-    if (env.KPI_META_CONVERSION_ACTION) metrics.attributedConversions = stats(row.actions?.find(action => action.action_type === env.KPI_META_CONVERSION_ACTION)?.value);
-    currency = row.account_currency;
-  } else if (provider === 'google') {
-    const version = env.KPI_GOOGLE_ADS_API_VERSION || 'v26';
-    if (!/^v\d+$/.test(version)) throw error('Google Ads API versiyası yanlışdır');
-    const headers = { ...bearer, 'developer-token': env[source.extra] };
-    if (/^\d{1,24}$/.test(env.KPI_GOOGLE_ADS_MANAGER_ID || '')) headers['login-customer-id'] = env.KPI_GOOGLE_ADS_MANAGER_ID;
-    const where = `segments.date BETWEEN '${start}' AND '${end}'${scope ? ` AND campaign.id = ${scope}` : ''}`;
-    const query = `SELECT customer.currency_code, metrics.impressions, metrics.clicks, metrics.conversions, metrics.cost_micros FROM ${scope ? 'campaign' : 'customer'} WHERE ${where}`;
-    const response = await send(`https://googleads.googleapis.com/${version}/customers/${id}/googleAds:search`, { method: 'POST', headers, body: { query } });
-    const row = response.results?.[0];
-    metrics.impressions = stats(row?.metrics?.impressions);
-    metrics.clicks = stats(row?.metrics?.clicks);
-    metrics.attributedConversions = stats(row?.metrics?.conversions);
-    const micros = stats(row?.metrics?.costMicros);
-    metrics.cost = micros == null ? null : micros / 1e6;
-    currency = row?.customer?.currencyCode;
-  } else {
-    const query = new URLSearchParams({ advertiser_id: id, service_type: 'AUCTION', report_type: 'BASIC', data_level: scope ? 'AUCTION_CAMPAIGN' : 'AUCTION_ADVERTISER',
-      dimensions: JSON.stringify([scope ? 'campaign_id' : 'advertiser_id']), metrics: JSON.stringify(['spend', 'reach', 'impressions', 'clicks', 'conversion']),
-      start_date: start, end_date: end, page: '1', page_size: '1' });
-    if (scope) query.set('filtering', JSON.stringify([{ field_name: 'campaign_ids', filter_type: 'IN', filter_value: JSON.stringify([scope]) }]));
-    const result = await send(`https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?${query}`, { headers: { 'access-token': token } });
-    if (result.code !== 0) throw error('TikTok Ads hesabat sorğusunu qəbul etmədi', 502);
-    const row = result.data?.list?.[0]?.metrics || {};
-    metrics.reach = stats(row.reach);
-    metrics.impressions = stats(row.impressions);
-    metrics.clicks = stats(row.clicks);
-    metrics.attributedConversions = stats(row.conversion);
-    metrics.cost = stats(row.spend);
-    currency = env.KPI_TIKTOK_CURRENCY;
   }
   if ((metrics.cost !== null || metrics.revenue !== null) && !currencyCodes.has(currency)) {
     throw error(`${source.label} hesabatının valyuta kodu müəyyən edilmədi`, 422);

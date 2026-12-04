@@ -1,6 +1,6 @@
 # Marketinq HQ: canlı agentlərin yaşadığı 3D ofis
 
-> **Ulduz Marketinq**, Bakıda kiçik reklam agentliyi. Burada 21 nəfər işləyir, siz isə onun rəhbərisiniz.
+> **Ulduz Marketinq**, Bakıda kiçik marketinq agentliyi. Burada 21 nəfər işləyir, siz isə onun rəhbərisiniz.
 > Yaxınlaşıb danışırsınız, tapşırıq verirsiniz. Hər birinin öz həyatı, öz fikri və öz danışıq tərzi var.
 
 ![Marketinq HQ, gündüz](docs/screenshot-gunduz.jpg)
@@ -71,7 +71,7 @@ Bütün hekayə və bələdçi sağ paneldəki **İdarəetmə → Ayarlar → Of
 - **Kampaniya → Brifi yoxla.** Məqsədi, auditoriyanı, kanalları, son tarixi və materialları yazın. İlkin seçim heyətdəki icraçılara uyğun mərhələləri daxil edir. Mərhələləri və icraçıları dəyişmək, bir neçə qaralama saxlamaq, hər mərhələdən sonra insan təsdiqi istəmək, icraya fasilə vermək və davam etmək mümkündür. `MAX_ACTIVE_CAMPAIGNS` paralel icra sayını təyin edir (ilkin 2).
 - **İdarəetmə paneli → Kampaniyalar.** Mərhələnin nəticəsini açın, qəbul edin və ya iradla qaytarın. İraddan sonra asılı olan mərhələlər yeni nəticə əsasında yenidən işlənir. Motion mərhələsinin kadrlarından uyğun brauzerdə WebM, jingle mərhələsindən WAV faylı yükləmək olur.
 - **KPI hesabatı → CSV şablonu.** Hər mənbə və hesabat dövrü üçün ayrı sətir yükləyə bilərsiniz. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən xanaları boş saxlayın və hər sətirdə pul məbləğləri üçün bir valyuta kodundan istifadə edin. Tarixçədə eyni mənbənin dövrlərini müqayisə etmək və hesabatı kampaniyaya bağlamaq olur. Divar ekranı ən son hesabatı göstərir.
-- **KPI və mənbələr → Mənbə ayarları.** Google Analytics 4, Instagram Professional, Meta Ads, Google Ads və TikTok Ads üçün yalnız oxuma icazəli bağlantı saxlamaq olur. GA4 üçün davamlı bağlantı OAuth müştəri məlumatları və yeniləmə tokenindən istifadə edir. Instagram hesab üzrə hesabat verir. Digər mənbələrdə ofis kampaniyasına bağlamaq üçün platformadakı kampaniya ID-sini, GA4 üçün kampaniya adını yazın. Canlı avtonom növbədə gündəlik oxunu ayrıca aktivləşdirmək və ya seçilmiş hesabatı agentə vermək mümkündür.
+- **KPI və mənbələr → Mənbə ayarları.** Google Analytics 4, Instagram Professional üçün yalnız oxuma icazəli bağlantı saxlamaq olur. GA4 üçün davamlı bağlantı OAuth müştəri məlumatları və yeniləmə tokenindən istifadə edir. Instagram hesab üzrə hesabat verir. Digər mənbələrdə ofis kampaniyasına bağlamaq üçün platformadakı kampaniya ID-sini, GA4 üçün kampaniya adını yazın. Canlı avtonom növbədə gündəlik oxunu ayrıca aktivləşdirmək və ya seçilmiş hesabatı agentə vermək mümkündür.
 
 ## Ekran görüntüləri
 
@@ -140,7 +140,7 @@ Bundan sonra ofis adi proqram kimi açılır: **macOS**-da `~/Applications` qovl
 
 ## Yeniləmə
 
-Yeni versiya çıxanda sağ panelin **Ayarlar** bölməsində **Yeniləmə var** görünür. Üstünə basanda nələrin dəyişdiyi yazılır. **Yenilə** düyməsi kodu endirir və `npm start` və ya `npm run app` ilə işə salınmış ofisi yenidən başladır. Jurnalın sonunda cari versiya və **Yeniləməni yoxla** düyməsi var.
+Yeni versiya çıxanda ofisin yuxarı sol küncündə **Yeniləmə var** görünür. Üstünə basanda nələrin dəyişdiyi yazılır. **Yenilə** düyməsi kodu endirir və `npm start` və ya `npm run app` ilə işə salınmış ofisi yenidən başladır. Jurnalın sonunda cari versiya və **Yeniləməni yoxla** düyməsi var.
 
 - **Nə qalır:** ayarlarınız, işçiləriniz, yaddaş, işlər və şəkillər (`outputs/` və `yaddas/` qovluqları) yeniləmədən təsirlənmir.
 - **Nə vaxt işləmir:** ofis git ilə yüklənməyibsə (zip), kodda yerli dəyişiklik varsa və ya iş gedirsə. Səbəb dialoqda yazılır, heç nə silinmir.
@@ -300,7 +300,7 @@ Komanda Mərkəzində hər işçinin son 30 gündə qeydə alınmış tokenləri
 
 ### Canlı ofis və gecə növbəsi
 
-Sol kənar və ya **B** düyməsi binanın çölünü və mərtəbələri açır. Ofis birinci mərtəbədədir. İkinci mərtəbədə açıq mətbəx, yemək masası, söhbət sahəsi və üç sakit otaq var. Sağ kənar və ya **M** düyməsi idarəetməni açır. **Esc** paneli bağlayır. Telefon ekranında boş yerə toxunmaq seçimləri qısa müddətə göstərir.
+Solda həmişə görünən **Bina və komanda** düyməsi (və ya **B**) binanın çölünü və mərtəbələri açır. Ofis birinci mərtəbədədir. İkinci mərtəbədə açıq mətbəx, yemək masası, söhbət sahəsi və üç sakit otaq var. Sağdakı **İdarəetmə** düyməsi (və ya **M**) idarəetməni açır. **Esc** paneli bağlayır. Telefonda da bu iki düymə və aşağıdakı kamera alətləri həmişə görünür.
 
 Saat Bakı vaxtı ilə işləyir. Adi növbə iş günləri 09:00–19:00 arasındadır. 21:00–06:00 aralığında sakit otaqlarda altı əməkdaş dincələ bilir. Yerlər dolanda qalan əməkdaşlar ofisdən çıxır. Gecə növbəsində işə çağırılan əməkdaş masasına qayıdır, iş bitəndə isə dincəlməyə gedir. Ayarlardan gecə səhnəsini önizləmək olur. Server işlədiyi müddətdə brauzeri bağlamaq olar. Fəaliyyət tarixçəsi diskdə qalır.
 
@@ -559,7 +559,6 @@ marketinq-ofisi/
 ## Hüdudlar
 
 - Kampaniya media faylları ilkin kreativ variantlardır. Animasiya ixracı WebM dəstəkləyən brauzer tələb edir.
-- Ödənişli media planı rəhbər üçün hazırlanır. Reklam dərc etmək və xərci təsdiqləmək platformanın özündə aparılır.
 - Brauzer tabı gizlənəndə animasiya dayanır, server isə işləməyə davam edir.
 - `index.html` birbaşa fayl kimi (`file://`) açılmır; modullar server tələb edir.
 - Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.

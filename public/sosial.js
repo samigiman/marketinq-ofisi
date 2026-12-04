@@ -67,7 +67,7 @@ async function renderChat() {
 async function renderReport() {
   const { people, usage } = await get('/api/social/report');
   const max = Math.max(1, ...people.map(p => p.total.minutes));
-  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Model çağırışları son saatda: ${usage.llmLastHour}/${usage.max}.</p>
+  $('#view').innerHTML = `<div class="panel tbl" style="padding:var(--s4)"><p class="note">Kim sosial şəbəkədə nə qədər vaxt keçirir: hər post ~5 dəq, şərh ~2, mesaj ~1, bəyənmə yarım dəqiqə sayılır. Abunəliyə sorğular son saatda: ${usage.llmLastHour}/${usage.max}.</p>
     <table><thead><tr><th>Ad</th><th>Bu gün</th><th>Cəmi vaxt</th><th></th><th>Post</th><th>Şərh</th><th>Mesaj</th><th>Bəyənmə</th><th>Son aktivlik</th></tr></thead><tbody>
     ${people.map(p => `<tr class="${p.hired ? '' : 'off'}"><td>${esc(p.name)}<br><small>${esc(p.role)}${p.hired ? '' : ' · işləmir'}</small></td>
       <td class="num">${Math.round(p.today.minutes)} dəq</td><td class="num">${p.total.minutes} dəq</td><td><span class="bar"><i style="width:${Math.round(p.total.minutes / max * 100)}%"></i></span></td>

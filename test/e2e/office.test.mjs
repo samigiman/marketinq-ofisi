@@ -67,6 +67,13 @@ async function waitForValue(read, message) {
   throw new Error(message);
 }
 
+// The welcome book opens by itself on a fresh profile; these flows start as a returning visitor.
+async function newOfficePage(options) {
+  const page = await browser.newPage(options);
+  await page.addInitScript(() => globalThis.localStorage.setItem('ofis-book-seen', '1'));
+  return page;
+}
+
 async function capture(page, name) {
   const folder = process.env.PLAYWRIGHT_SCREENSHOTS;
   if (!folder) return;
@@ -75,7 +82,7 @@ async function capture(page, name) {
 }
 
 test('desktop office moves between floors, saves a lesson and shows independent research', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const page = await newOfficePage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const stage = page.locator('#stage');
@@ -245,7 +252,7 @@ test('desktop office moves between floors, saves a lesson and shows independent 
 
 test('mobile scene reaches the second floor and management with edge taps', async () => {
   const viewport = { width: 390, height: 844 };
-  const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const page = await newOfficePage({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
@@ -281,7 +288,7 @@ test('mobile scene reaches the second floor and management with edge taps', asyn
 });
 
 test('mobile fallback opens Operations, runs a reviewed campaign and compares imported KPI reports', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await newOfficePage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -340,7 +347,7 @@ test('mobile fallback opens Operations, runs a reviewed campaign and compares im
 });
 
 test('staff use the stairs to sleep, wake for one night task, and descend together in the morning', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, reducedMotion: 'no-preference' });
+  const page = await newOfficePage({ viewport: { width: 1280, height: 820 }, reducedMotion: 'no-preference' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const enter = async floor => {
@@ -414,7 +421,7 @@ test('staff use the stairs to sleep, wake for one night task, and descend togeth
 });
 
 test('the mobile job market posts a vacancy and completes a simulated talent deal', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const page = await newOfficePage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const worker = 'designer';
   try {
     await page.goto(base);
@@ -461,7 +468,7 @@ test('the mobile job market posts a vacancy and completes a simulated talent dea
 });
 
 test('office audio follows controls, nearby work and sleep, and a desk shows a real task', async () => {
-  const page = await browser.newPage({ viewport: { width: 1120, height: 760 }, reducedMotion: 'reduce' });
+  const page = await newOfficePage({ viewport: { width: 1120, height: 760 }, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {

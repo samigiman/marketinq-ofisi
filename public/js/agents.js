@@ -7,7 +7,7 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { findPath, walkable } from './nav.js';
 import { SEATS, POIS, DESKS, setDesk, assignSeat, releaseSeat, poiOpen, setStage, stageFor, STAGE } from './office.js';
 import { COMMONS_SPOTS, REST_BEDS, REST_FLOOR_Y, STAIR_ROUTE } from './building.js';
-import { PI, rand, pick, lerp, clamp, wrapA, hash, esc, clockStr, hooks, fileLink, shuffle } from './util.js';
+import { PI, rand, pick, lerp, clamp, wrapA, hash, esc, clockStr, hooks, fileLink, shuffle, plainText } from './util.js';
 import { TEAM, DEPTS, PERSONAS } from '../team.js';
 import { buildCute, LEG_RIG } from './cute.js';
 import { officeText as l } from './locale.js';
@@ -328,8 +328,9 @@ export class Agent {
     if (this.restProgress === travel.goal) { this.restTravel = null; travel.res(); }
     return true;
   }
-  say(t) { this.bubbleText = t; }
-  flash(t, sec = 3) { this.flashText = t; this.flashT = sec; }
+  // Balon və status sətri düz mətndir: markdown işarələri (_(demo)_, **qalın**) görünməsin.
+  say(t) { this.bubbleText = plainText(t); }
+  flash(t, sec = 3) { this.flashText = plainText(t); this.flashT = sec; }
   completed(task, loud = false, file = null) {
     const tm = clockStr();
     this.history.unshift(file ? { s: `${tm} · ${task}`, file, title: `${this.def.name}: ${task}` } : `${tm} · ${task}`); if (this.history.length > 12) this.history.pop();

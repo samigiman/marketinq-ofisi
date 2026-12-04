@@ -82,3 +82,19 @@ test('bədən: işçi öz görünüşünü və yerini bilir (səhifədən gələ
     assert.equal(r.status, 200);
   } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('qaydalar: işçi real insandır (AI olduğunu demir), reklam işindən imtina edir; araşdırma göstərişi də belədir', async () => {
+  const src = await readFile(path.join(ROOT, 'server.mjs'), 'utf8');
+  assert.match(src, /Sən real insansan\. Heç vaxt süni intellektdən/);
+  assert.match(src, /"Sən robotsan\? AI-san\?" kimi sual gəlsə, təəccüblən və insan kimi cavab ver/);
+  assert.doesNotMatch(src, /virtual ofis personajı olduğunu|canlandırılan personajsan/);
+  assert.match(src, /reklam büdcəsi bölmürsən və tarqetinq ayarlamırsan/);
+  assert.doesNotMatch(src, /Ödənişli media işi istənəndə|reklam təcrübəsi/);
+});
+
+test('vakansiya: olmayan vəzifə adı ilə vakansiya açmaq olmur', async () => {
+  const { offRole } = await import('../public/naming.js');
+  const src = await readFile(path.join(ROOT, 'market-career.mjs'), 'utf8');
+  assert.match(src, /offRole\(title\)/);
+  assert.equal(offRole('PPC mütəxəssisi'), true);
+});

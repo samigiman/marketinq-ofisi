@@ -118,7 +118,7 @@ export function createMessaging({ file, mode, agents, reply, fetcher = globalThi
     && Boolean(provider === 'telegram' ? config.ownerId : config.ownerUserId || config.ownerNumber);
   const agentFor = (config, id) => {
     const agent = id || config.agentId ? available(id || config.agentId) : agents()[0];
-    if (!agent) throw serviceError('Bu kanal üçün ofisdə işləyən agent seçin.');
+    if (!agent) throw serviceError('Bu kanal üçün ofisdə işləyən işçi seçin.');
     return agent;
   };
   function persist(edit) {
@@ -288,7 +288,7 @@ export function createMessaging({ file, mode, agents, reply, fetcher = globalThi
       const history = data.journal.filter(item => item.provider === provider && item.status === 'done' && item.agentId === agent.id && item.source === 'inbound')
         .slice(-5).flatMap(item => [{ role: 'me', text: item.text }, { role: 'agent', text: item.response }]);
       const answer = row.source === 'command' ? row.text : textOf(await reply({ provider, agent, text: row.text, source: row.source, history }));
-      if (!answer) throw serviceError('Agent boş cavab qaytardı.');
+      if (!answer) throw serviceError('İşçi cavab vermədi.');
       if (!running || !live() || !targetUnchanged(provider, cfg) || !data.config[provider].enabled || !available(agent.id)
         || (provider === 'whatsapp' && !windowOpen(data.config[provider]))) {
         await setStatus(id, { status: 'closed' });
@@ -327,7 +327,7 @@ export function createMessaging({ file, mode, agents, reply, fetcher = globalThi
     if (!agents().length) return false;
     if (/^\/agents(?:@\w+)?$/i.test(text) || (command && !available(command[1]))) {
       const options = agents().map(({ id, name }) => `${id} · ${name}`).join('\n');
-      return enqueue(provider, ref, 'Agent seçmək üçün /agent ID yazın.\n' + options, config.agentId, 'command', expected, at);
+      return enqueue(provider, ref, 'İşçi seçmək üçün /agent ID yazın.\n' + options, config.agentId, 'command', expected, at);
     }
     if (command) {
       const member = available(command[1]);
@@ -478,7 +478,7 @@ export function createMessaging({ file, mode, agents, reply, fetcher = globalThi
 
   async function send(input) {
     const provider = input?.provider, cfg = known(provider), text = textOf(input?.text);
-    if (!text) throw serviceError('Agent üçün mesaj yazın.', 400);
+    if (!text) throw serviceError('İşçi üçün mesaj yazın.', 400);
     if (!live() || !ready(provider, cfg)) throw serviceError('Canlı və qoşulmuş mesaj kanalı lazımdır.');
     if (provider === 'telegram' && !cfg.lastInboundAt) throw serviceError('Əvvəl Telegram botuna şəxsi söhbətdən mesaj yazın.');
     if (provider === 'whatsapp' && !windowOpen(cfg)) throw serviceError('Əvvəl WhatsApp-dan ofis nömrəsinə bir mesaj yazın. Cavab pəncərəsi 24 saat açıqdır.');

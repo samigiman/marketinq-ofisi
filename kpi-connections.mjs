@@ -10,18 +10,8 @@ const fields = {
     { name: 'refreshToken', label: 'OAuth Refresh Token', secret: true },
   ],
   instagram: [{ name: 'version', label: 'Graph API', env: 'KPI_INSTAGRAM_API_VERSION', fallback: 'v27.0', pattern: /^v\d+\.\d+$/ }],
-  meta: [
-    { name: 'version', label: 'Graph API', env: 'KPI_META_API_VERSION', fallback: 'v27.0', pattern: /^v\d+\.\d+$/ },
-    { name: 'action', label: 'Conversion action', env: 'KPI_META_CONVERSION_ACTION', pattern: /^[\w.:-]{1,80}$/ },
-  ],
-  google: [
-    { name: 'developerToken', label: 'Developer Token', env: 'KPI_GOOGLE_ADS_DEVELOPER_TOKEN', secret: true },
-    { name: 'managerId', label: 'Manager account ID', env: 'KPI_GOOGLE_ADS_MANAGER_ID', pattern: /^\d{1,24}$/ },
-    { name: 'version', label: 'Google Ads API', env: 'KPI_GOOGLE_ADS_API_VERSION', fallback: 'v26', pattern: /^v\d+$/ },
-  ],
-  tiktok: [{ name: 'currency', label: 'Currency (ISO)', env: 'KPI_TIKTOK_CURRENCY', pattern: /^[A-Z]{3}$/ }],
 };
-const accountLabels = { analytics: 'GA4 Property ID', instagram: 'Instagram User ID', meta: 'Ad Account ID', google: 'Customer ID', tiktok: 'Advertiser ID' };
+const accountLabels = { analytics: 'GA4 Property ID', instagram: 'Instagram User ID' };
 const acceptableSecret = value => value && value.length <= 4096 && !/[\s\u0000-\u001f]/.test(value);
 const bakuDay = timestamp => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Baku', dateStyle: 'short' }).format(timestamp);
 const SYNC_RETRY_MS = 30 * 60_000;
@@ -85,8 +75,6 @@ export function createKpiConnections(file, { env = process.env, fetchImpl = fetc
         }
         if (!token && !(provider === 'analytics' && hasRefresh(entry))) throw fail('Giriş tokeni və ya GA4 yeniləmə məlumatları lazımdır');
         if (provider === 'analytics' && [entry.clientId, entry.clientSecret, entry.refreshToken].some(Boolean) && !hasRefresh(entry)) throw fail('GA4 yeniləməsi üçün bütün OAuth sahələrini doldurun');
-        if (provider === 'google' && !entry.developerToken) throw fail('Google Ads Developer Token tələb edir');
-        if (provider === 'tiktok' && !entry.currency) throw fail('TikTok hesabatı üçün hesaba aid valyuta kodunu yazın');
         values[provider] = entry;
       }
       const temp = file + '.' + randomUUID() + '.tmp';

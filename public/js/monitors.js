@@ -8,6 +8,8 @@ import { TEAM } from '../team.js';
 export const JOURNAL = {};
 const listeners = new Set(), pcRuns = new Map(), jobStarts = new Map(), studyStarts = new Map();
 const completed = new Map(), drawn = new Map();
+// Son işin ekranda görünən addımları: iş bitəndə «Hazırdır» ekranında da qalır.
+const runStarts = new Map(), lastEvents = new Map();
 let nextDraw = 0, cursor = 0;
 export const onJournal = fn => listeners.add(fn);
 
@@ -34,11 +36,21 @@ function classify({ kind, text = '' }) {
 export function push(id, line) {
   const arr = (JOURNAL[id] ||= []); arr.push(line); if (arr.length > 200) arr.shift();
   if (line.kind === 'note') {
-    if (line.text.startsWith('iş başladı')) pcRuns.set(id, line.at);
+    if (line.text.startsWith('iş başladı')) { pcRuns.set(id, line.at); markRun(id, line.at); }
     else if (line.text === 'iş bitdi') pcRuns.delete(id);
   }
   listeners.forEach(fn => fn(id, line));
 }
+
+function markRun(agentId, at) {
+  if (!Number.isFinite(at)) return;
+  runStarts.set(agentId, at);
+  lastEvents.delete(agentId);
+}
+const eventsSince = (id, start) => (JOURNAL[id] || []).filter(line => line.at >= start).flatMap(line => {
+  const type = classify(line);
+  return type ? [type] : [];
+});
 
 function appFor(kind, type) {
   if (kind === 'research') return { label: l('Tədqiqat paneli', 'Research workspace'), icon: 'browser', ink: '#89c8ee' };
@@ -58,11 +70,9 @@ function statusFor(agent, now) {
   const study = studyStarts.get(id);
   const studyAt = study?.topic === real?.id ? study?.at : null;
   const start = jobStarts.get(real?.id) ?? real?.at ?? studyAt ?? busyAt;
-  const events = active && real?.kind !== 'social' && Number.isFinite(start) ? (JOURNAL[id] || []).filter(line => line.at >= start).flatMap(line => {
-    const type = classify(line);
-    return type ? [type] : [];
-  }) : [];
   const ended = !active && recent && now - recent.at < 14000;
+  const events = active && real?.kind !== 'social' && Number.isFinite(start) ? eventsSince(id, start)
+    : ended ? recent.events || [] : [];
   return {
     kind: real?.kind ?? (active ? 'work' : ended ? recent.kind : ''),
     stage: active ? 'working' : ended ? recent.ok ? 'done' : 'error' : agent.status === 'sleeping' ? 'sleeping' : 'ready',
@@ -178,6 +188,7 @@ export function flush(agents, floor = 'office') {
     const screen = SCREENS[agent.id];
     if (!screen || screen.active === false) continue;
     const view = statusFor(agent, now);
+    if (view.stage === 'working' && view.events.length) lastEvents.set(agent.id, view.events);
     const key = [screen.revision, live.mode, view.kind, view.stage, view.events.length, ...view.events.slice(-3), view.chars].join('|');
     if (drawn.get(agent.id) === key) continue;
     drawn.set(agent.id, key);
@@ -190,23 +201,27 @@ export function flush(agents, floor = 'office') {
 
 live.sub('pc', ev => push(ev.agentId, { at: ev.at, kind: ev.kind, text: ev.text }));
 function finish(agentId, phase, kind) {
-  completed.set(agentId, { at: performance.now(), ok: phase === 'done', kind });
+  const start = runStarts.get(agentId);
+  const logged = kind !== 'social' && Number.isFinite(start) ? eventsSince(agentId, start) : [];
+  const shown = lastEvents.get(agentId) || [];
+  completed.set(agentId, { at: performance.now(), ok: phase === 'done', kind, events: logged.length >= shown.length ? logged : shown });
 }
 live.sub('job', ({ phase, jobId, agentId, at }) => {
-  if (phase === 'start') jobStarts.set(jobId, at);
+  if (phase === 'start') { jobStarts.set(jobId, at); markRun(agentId, at); }
   if (phase === 'done' || phase === 'error') {
     jobStarts.delete(jobId);
     finish(agentId, phase, 'work');
   }
 });
 live.sub('study', ({ phase, agentId, topic, at }) => {
-  if (phase === 'start') studyStarts.set(agentId, { topic, at });
+  if (phase === 'start') { studyStarts.set(agentId, { topic, at }); markRun(agentId, at); }
   if (phase === 'done' || phase === 'error') {
     studyStarts.delete(agentId);
     finish(agentId, phase, 'research');
   }
 });
 live.sub('office-life', ({ phase, activity }) => {
+  if (activity && phase === 'running') markRun(activity.agentId, activity.at);
   if (activity && (phase === 'done' || phase === 'error')) finish(activity.agentId, phase, activity.kind);
 });
 

@@ -25,11 +25,12 @@ body.su{background:var(--workspace-surface)}
   --side-gap:12px;
 }
 .office-workspace #stage{inset:0}
-.office-workspace:not(.all-names) .lbl:not(.sel):not(.near) .tag:not(:hover):not(:focus){opacity:0}
+/* Adlar ilkin halda görünür; «Adları göstər» düyməsi onları gizlədə bilər (seçilmiş və yaxındakı işçi qalır). */
+.office-workspace.hide-names .lbl:not(.sel):not(.near) .tag:not(:hover):not(:focus){opacity:0}
 .office-workspace .lbl .tag{transition:opacity .14s}
 .scene-edge{
   position:fixed;z-index:11;inset-block-start:50%;translate:0 -50%;display:flex;align-items:center;
-  width:44px;height:58px;border:0;background:transparent;padding:0;opacity:0;transition:opacity .16s
+  width:max-content;min-height:58px;border:0;background:transparent;padding:0;transition:opacity .16s
 }
 #btnNavigate{inset-inline-start:var(--sa-l);justify-content:flex-start}
 #btnManage{inset-inline-end:var(--sa-r);justify-content:flex-end}
@@ -38,7 +39,8 @@ body.su{background:var(--workspace-surface)}
   border-radius:12px;background:var(--glass);box-shadow:var(--glass-shadow);font-size:13px;font-weight:650;
   color:var(--workspace-ink);backdrop-filter:blur(16px) saturate(130%);white-space:nowrap
 }
-.scene-edge[aria-expanded=false]:is(:hover,:focus-visible),.reveal-scene-controls .scene-edge[aria-expanded=false]{opacity:1;width:max-content}
+.scene-edge[aria-expanded=true]{opacity:0;pointer-events:none}
+.scene-edge:is(:hover,:focus-visible) span{background:var(--workspace-surface)}
 #btnNavigate span{margin-inline-start:8px}
 #btnManage span{margin-inline-end:8px}
 .scene-edge span{pointer-events:none}
@@ -51,12 +53,13 @@ body.su{background:var(--workspace-surface)}
   border:1px solid var(--glass-border);border-radius:14px;background:var(--glass);
   box-shadow:var(--glass-shadow);backdrop-filter:blur(16px) saturate(130%)
 }
-.scene-tools{
-  inset-inline-start:50%;translate:-50%;display:flex;opacity:0;pointer-events:none;transition:opacity .16s
-}
-.reveal-scene-controls .scene-tools,.walking .scene-tools,.immersive-office .scene-tools,.scene-tools:focus-within{opacity:1;pointer-events:auto}
-:fullscreen .scene-tools{opacity:1;pointer-events:auto}
-.immersive-office .scene-edge,.immersive-office .scene-hint{display:none}
+.scene-tools{inset-inline-start:50%;translate:-50%;display:flex}
+/* Yeniləmə nişanı yuxarı solda, yalnız yeniləmə olanda görünür. */
+.update-corner{position:fixed;z-index:11;inset-block-start:calc(12px + var(--sa-t));inset-inline-start:calc(12px + var(--sa-l))}
+.update-corner:empty{display:none}
+.update-corner .upd-chip .chip{min-height:42px;padding:0 12px;border:1px solid var(--glass-border);border-radius:12px;background:var(--glass);box-shadow:var(--glass-shadow);font-size:13px;font-weight:650}
+.immersive-office .scene-edge,.immersive-office .scene-hint,.immersive-office .update-corner{display:none}
+.scene-unavailable :is(.scene-edge,.scene-tools,.walk-pad,.scene-hint,.update-corner){display:none}
 .scene-tools .iconbtn,.walk-pad .iconbtn{width:44px;height:44px;border-radius:10px;color:var(--workspace-ink)}
 .scene-tools .iconbtn[aria-pressed=true],.walk-pad button[data-moving]{background:var(--acc-soft);color:var(--acc)}
 .walk-pad{

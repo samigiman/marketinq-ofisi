@@ -97,9 +97,9 @@ export const CHAPTERS = [
     <p>Gedişat sağ paneldə görünür. Buraxılan mərhələlər yekun sənəddə ayrıca göstərilir və kampaniya yarımçıq işarələnir.</p>` },
 
   { id: 'perde', title: 'Pərdə arxası', html: () => `
-    <p class="bk-lead">Bu hissə oyunçu üçündür, personajlar bundan xəbərsizdir: hər biri dil modeli ilə işləyir.</p>
+    <p class="bk-lead">Bu hissə oyunçu üçündür, personajlar bundan xəbərsizdir: hər birinin cavabını sizin Claude, ChatGPT və ya Gemini abunəliyiniz yazır.</p>
     <ul>
-      <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: heç bir model çağırılmır.</li>
+      <li>Brauzer yalnız animasiya və interfeysi çəkir. Gəzmək, söhbət balonları, görüşlər <b>pulsuzdur</b>: abunəliyə heç bir sorğu getmir.</li>
       <li>Siz danışanda, tapşırıq verəndə və ya kampaniya başladanda kiçik Node server (<code>server.mjs</code>) qoşduğunuz abunəliyin CLI-sini çağırır: Claude (<code>claude -p</code>, tam kompüter), ChatGPT (<code>codex exec</code>) və ya Gemini (<code>gemini -p</code>), son ikisi yalnız mətn rejimində.</li>
       <li>Söhbət sürətli və ucuz modellə (<code>haiku</code>), iş daha güclü modellə (<code>sonnet</code>) gedir.</li>
       <li>Söhbət alətsizdir. Tapşırıqda personaj öz kompüterində (sandbox qovluğunda) fayl yaradır və əmr işlədir: yalnız öz qovluğuna yazır, ev qovluğunuzu və başqalarının qovluğunu görmür. Claude ilə işləyən işçi internetdə axtarış edib saytları oxuya bilir (server <code>WEB=0</code> ilə başladılsa, bu bağlanır).</li>
@@ -148,7 +148,7 @@ export const CHAPTERS = [
       <li><b>Komanda Mərkəzi:</b> sağ panelin Ayarlar bölməsindən və ya jurnalın <b>Mərkəz</b> düyməsindən açılır. Hazırkı fəaliyyət, bu günkü xərc, son xətalar və hadisələr burada görünür. Canlı rejimdə iş xərci üçün <code>COST_DAILY_USD</code>, Ulduzgram üçün <code>SOCIAL_BUDGET_USD</code> tətbiq olunur.</li>
       <li><b>Ulduzgram şəkilləri:</b> işçi post paylaşanda ofisdən real kadr çəkir: selfi, masası, komanda və ya Mırmır. Kadr bu pəncərədəki 3D ofisdən götürülür, ona görə ofis səhifəsi açıq olanda işləyir; bağlıdırsa post sadə illüstrasiya ilə çıxır.</li>
       <li><b>Təkliflər:</b> işçilər bəzən özləri sizə qısa təklif yazır, təxminən bir neçə saatdan bir, gündə ən çox 3 dənə, və heç vaxt gündəlik xərc limitinin yarısından çox xərcləmirlər. Ofis panelindəki «Təkliflər» bölməsində <b>Qəbul et</b> o işçiyə iş verir, <b>Saxla</b> təklifi indilik kənara qoyur. Bunu söndürmək üçün server <code>INITIATIVE=0</code> ilə başladılır.</li>
-      <li>Canlı kampaniyada hər icra olunan mərhələ üçün model çağırılır.</li>
+      <li>Canlı kampaniyada hər icra olunan mərhələ abunəliyə ayrıca sorğudur.</li>
       <li><code>company.md</code> faylına şirkət məlumatını yazsanız, bütün komanda onu bilər.</li>
     </ul>
     <p>Layihə açıq mənbəlidir. Töhfə vermək istəyirsinizsə, <code>CONTRIBUTING.md</code> faylına baxın.</p>` },

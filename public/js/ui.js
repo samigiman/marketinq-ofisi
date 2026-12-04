@@ -47,7 +47,7 @@ function nextToast() {
 }
 const gripHtml = open => `<button type="button" class="grip" aria-expanded="${open}" aria-label="${open ? 'Paneli kiçilt' : 'Paneli böyüt'}"><i></i></button>`;
 // simulyasiya / demo işarəsi: yalnız model və ya server cavabı olmayan, özümüzün yaratdığı məlumat üçün
-const simTag = () => live.mode === 'live' ? '' : `<span class="chip sim" title="${live.mode === 'mock' ? 'Demo: model çağırılmır, cavablar nümunədir' : 'Server qoşulu deyil: yalnız animasiya'}">${live.mode === 'mock' ? 'demo' : 'simulyasiya'}</span>`;
+const simTag = () => live.mode === 'live' ? '' : `<span class="chip sim" title="${live.mode === 'mock' ? 'Demo: cavablar nümunədir, abunəlik işlənmir' : 'Server qoşulu deyil: yalnız animasiya'}">${live.mode === 'mock' ? 'demo' : 'simulyasiya'}</span>`;
 
 /* ---------------- istəyə görə açılan kənar panellər ---------------- */
 $('officeStatus').innerHTML = `<span class="office-time"><span>${l('Bakı', 'Baku')}</span> <time id="clock">–:–</time></span><span id="liveBadge" class="mode off"><i></i>${l('Simulyasiya', 'Simulation')}</span>`;
@@ -66,7 +66,7 @@ let immersiveMode = false, fullscreenChanging = false;
 $('sceneTools').innerHTML = [
   ['btnFit', 'expand', l('Kameranı mərkəzlə', 'Center camera')], ['btnCam', 'video', cameraLabel],
   ['btnFull', 'expand', openSceneViewLabel, 'aria-pressed="false"'],
-  ['btnNames', 'tag', namesLabel, 'aria-pressed="false"'],
+  ['btnNames', 'tag', namesLabel, 'aria-pressed="true"'],
   ['btnDay', 'sun', l('Gündüz önizləməsi', 'Preview daylight'), 'aria-pressed="false"'],
   ['btnNight', 'moon', l('Gecə önizləməsi', 'Preview nighttime'), 'aria-pressed="false"'],
   ['btnCenter', 'gauge', centerLabel], ['btnBook', 'book', bookLabel],
@@ -675,7 +675,7 @@ hooks.select = select;
 
 function renderPerson(a) {
   const d = a.def, p = PERSONAS[a.id] || {};
-  const modeHint = live.mode === 'live' ? `Tapşırıq ${d.name}-ın kompüterində real agentlə gedir.` : live.mode === 'mock' ? 'Demo rejim: model çağırılmır, nəticə nümunədir.' : 'Server qoşulu deyil: yalnız animasiya gedir.';
+  const modeHint = live.mode === 'live' ? `Tapşırıq ${d.name}-ın kompüterində real agentlə gedir.` : live.mode === 'mock' ? 'Demo rejim: nəticə nümunədir, abunəlik işlənmir.' : 'Server qoşulu deyil: yalnız animasiya gedir.';
   right.innerHTML = `${gripHtml(!right.classList.contains('peek'))}
     <div class="p-head"><span class="av lg" style="--c:${a.color}">${esc(initials(d.name))}</span>
       <div class="who"><h2>${esc(d.name)}</h2><div class="role">${esc(d.role)} · ${p.age}, ${esc(p.from || '')}</div><p class="p-bio">${esc(p.view || '')}</p></div>
@@ -1199,13 +1199,18 @@ export function updateNear() {
 export let camAnim = null;
 export const setCamAnim = v => { camAnim = v; };
 function tweenCam(toP, toT, dur = 1.1) { camAnim = { fp: camera.position.clone(), ft: controls.target.clone(), tp: toP, tt: toT, t: 0, dur }; }
+// Yaxın kamera masada: hədəf baş ilə monitor arasındadır, kamera çiyindən geniş bucaqla baxır ki, baş monitoru örtməsin.
+// followOffset izləmə zamanı (stepCamera) hədəfin personaja nisbətən bu sürüşməsini saxlayır.
+const followOffset = new THREE.Vector3();
 function focusOn(a, dist = 7.7, deskAngle = false) {
-  const tt = new THREE.Vector3(a.pos.x, (a.pos.y || 0) + 1, a.pos.z);
+  followOffset.set(0, 0, 0);
   const dir = camera.position.clone().sub(controls.target).normalize();
   if (deskAngle && a.sitAt?.home) {
-    const shoulder = a.rot + Math.PI + 0.43;
-    dir.set(Math.sin(shoulder), 0.55, Math.cos(shoulder)).normalize();
+    followOffset.set(Math.sin(a.rot) * 0.55, 0, Math.cos(a.rot) * 0.55);
+    const shoulder = a.rot + Math.PI + 1.05;
+    dir.set(Math.sin(shoulder), 0.62, Math.cos(shoulder)).normalize();
   }
+  const tt = new THREE.Vector3(a.pos.x, (a.pos.y || 0) + 1, a.pos.z).add(followOffset);
   if (dir.y < 0.42) { dir.y = 0.42; dir.normalize(); }
   tweenCam(tt.clone().add(dir.multiplyScalar(dist)), tt);
 }
@@ -1544,28 +1549,40 @@ $('btnOut').onclick = async e => {
 /* ---------------- Komanda Mərkəzi: indi nə gedir, nə qədər xərcləndi, nə pozuldu, nə baş verdi ----------------
    Məlumat yalnız oxunur: /api/center və /api/log. Açıq olanda canlı hadisələrdən (500 ms gecikmə ilə) və hər 10 san-dən təzələnir. */
 const SRC = { task: 'Tapşırıqlar', chat: 'Söhbət', social: 'Ulduzgram', plan: 'Komanda planı', docs: 'Ortaq qovluq' };
-const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir' };
-const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı' };
-const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz', talk: 'Ofis', drive: 'Drive' };
-const nameOf = id => byId(id)?.def.name || (id ? String(id) : '');
+const TST = { planning: 'bölünür', running: 'işlənir', merging: 'birləşdirilir', done: 'hazırdır', partial: 'yarımçıqdır', interrupted: 'kəsilib', error: 'alınmadı' };
+const PST = { running: 'işləyir', done: 'hazırdır', error: 'alınmadı', waiting: 'gözləyir' };
+const WHO = { team: 'Komanda', campaign: 'Kampaniya', feedback: 'Siz', chat: 'Siz', talk: 'Ofis', drive: 'Drive', order: 'Ofis', staff: 'Heyət', idea: 'Ofis' };
+// Tanınmayan işçi id-si ekranda xam görünməsin (məs. çıxarılmış və ya birjadan gələn işçi).
+const nameOf = id => byId(id)?.def.name || (id ? 'Keçmiş işçi' : '');
 let ccType = '', ccSeq = 0, ccSoonT = null, ccPoll = null, ccTick = null, ccPrev = null;
 const ccOpen = () => $('ccDlg').open;
 const dayMs = d => { const [y, m, dd] = String(d).split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 
+// Server hadisələrinin (server.mjs emit) hamısı üçün Azərbaycanca ifadə. Tanınmayan növ və ya mərhələ xam id kimi yox,
+// ümumi ifadə ilə görünür.
+const EV_PHRASES = {
+  job: { start: 'tapşırığa başladı', execution: 'tapşırığı icraya götürdü', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
+  team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: 'hissələri birləşdirir', done: 'işi hazırdır', partial: 'işi yarımçıq bitirdi', interrupted: 'işi yarımçıq qaldı', error: 'işi alınmadı' },
+  campaign: { start: 'başladı', rejoin: 'davam edir', running: 'gedir', 'step-start': 'addıma başladı', 'step-done': 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır',
+    review: 'təsdiqinizi gözləyir', paused: 'dayandırıldı', cancelled: 'ləğv edildi', interrupted: 'yarımçıq qaldı', done: 'bitdi', partial: 'yarımçıq bitdi', error: 'dayandı' },
+  staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi', resign: 'istefa ərizəsi yazdı', kept: 'işdə qaldı' },
+  order: { started: 'göstərişinizi icraya götürdü', confirm: 'göstərişinizi təsdiqinizə verdi', answer: 'soruşulana cavab verdi', invalid: 'göstərişi başa düşmədi',
+    'not-lead': 'bu göstəriş üçün səlahiyyəti yoxdur', 'not-hired': 'göstərişi ötürə bilmədi: işçi ofisdə deyil', none: 'göstərişi qeyd etdi', error: 'göstərişi icra edə bilmədi' },
+  idea: { new: 'Rəhbərə təklif yazdı' },
+};
+const EV_FALLBACK = { job: 'tapşırıqda yenilik', team: 'komanda işində yenilik', campaign: 'kampaniyada yenilik', staff: 'heyətdə dəyişiklik', order: 'göstərişdə yenilik', idea: 'təklifdə yenilik' };
 function evPhrase(e) {
-  const M = {
-    job: { start: 'tapşırığa başladı', done: 'tapşırığı bitirdi', error: 'tapşırığı bacarmadı' },
-    team: { start: 'işi qəbul etdi', plan: 'işi hissələrə böldü', merging: e.again ? 'yekunu yenidən birləşdirir' : 'hissələri birləşdirir', done: e.again ? 'yekunu yenilədi' : 'işi hazırdır', error: 'işi alınmadı' },
-    campaign: { start: 'başladı', 'step-start': 'addıma başladı', 'step-done': e.skipped ? 'mərhələ buraxıldı' : 'addımı bitirdi', 'step-retry': 'addımı yenidən sınayır', done: 'bitdi', partial: 'yarımçıq bitdi', error: 'dayandı' },
-    staff: { hire: 'işə götürüldü', fire: 'işdən çıxarıldı', market: 'başqa şirkətə keçdi' },
-  };
+  if (e.type === 'team' && e.again && e.phase === 'merging') return 'yekunu yenidən birləşdirir';
+  if (e.type === 'team' && e.again && e.phase === 'done') return 'yekunu yenilədi';
+  if (e.type === 'campaign' && e.phase === 'step-done' && e.skipped) return 'mərhələ buraxıldı';
   if (e.type === 'feedback') return e.verdict === 'ok' ? 'işi bəyəndiniz' : 'işi geri qaytardınız';
   if (e.type === 'chat') return 'sizdən mesaj aldı';
-  if (e.type === 'idea') return 'Rəhbərə təklif yazdı';
   if (e.type === 'talk') return 'söhbəti';
   if (e.type === 'drive') return e.kind === 'sheet' ? 'cədvəl yaradıldı' : 'sənəd yaradıldı';
-  return M[e.type]?.[e.phase] || [e.type, e.phase].filter(Boolean).join(' ');
+  return EV_PHRASES[e.type]?.[e.phase] || EV_FALLBACK[e.type] || 'ofisdə hadisə';
 }
+// Zaman xəttində göstərilməyən xidməti hadisələr: əhval yenilənməsi (staff, mərhələsiz) və axın parçaları.
+const evShown = e => !(e.type === 'staff' && !e.phase) && e.phase !== 'delta';
 // Təklif cavabları cümlənin əvvəlində "Rəhbər" ilə başlayır: "Rəhbər Leylanın təklifini qəbul etdi".
 const evWho = e => e.type === 'idea' && (e.phase === 'accepted' || e.phase === 'dismissed')
   ? `Rəhbər <b>${esc(nameCase(nameOf(e.agentId), 'gen'))}</b> təklifini ${e.phase === 'accepted' ? 'qəbul etdi' : 'saxladı'}`
@@ -1611,7 +1628,7 @@ function usagePanel(usage = []) {
 function ccCost(c) {
   const { used, limits, today, recent, reservations, callsUsed, callLimits, agents } = c.cost, demo = live.mode !== 'live';
   const spent = today.total || today.calls || recent.some(d => d.total || d.calls);
-  if (demo && !spent && !agents?.length) { $('ccCost').innerHTML = `<p class="cc-demo">Demo rejimində xərc qeyd olunmur: model çağırılmır. Canlı rejimdə burada bu günkü xərc, limitlər və son 7 gün görünəcək.</p>`; return; }
+  if (demo && !spent && !agents?.length) { $('ccCost').innerHTML = `<p class="cc-demo">Demo rejimində xərc qeyd olunmur: cavablar nümunədir. Canlı rejimdə burada bu günkü xərc, limitlər və son 7 gün görünəcək.</p>`; return; }
   const ag = Object.entries(today.byAgent || {}), so = Object.entries(today.bySource || {});
   const tbl = (head, rows) => rows.length ? `<table class="cc-tbl"><thead><tr><th scope="col">${head}</th><th scope="col">Xərc</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${usd(v)}</td></tr>`).join('')}</tbody></table>` : '';
   const max = Math.max(...recent.map(d => d.total), 0), today0 = dayKey(Date.now());
@@ -1632,6 +1649,7 @@ function ccErr(c) {
     : '<p class="empty">Qeydə alınmış xəta yoxdur.</p>';
 }
 function ccTimeline(list) {
+  list = list.filter(evShown);
   if (!list.length) { $('ccLog').innerHTML = `<p class="empty cc-gap">${ccType ? 'Bu növdə hadisə yoxdur.' : 'Hələ hadisə yoxdur. Tapşırıq verin, burada görünəcək.'}</p>`; return; }
   let html = '', day = '', now = Date.now();
   for (const e of list.slice().reverse()) {
@@ -1656,6 +1674,8 @@ function openCenter(opener = document.activeElement) {
   ccPrev = null; ccType = '';
   $('ccDlg').querySelectorAll('[data-cct]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cct === ''));
   for (const id of ['ccNow', 'ccCost', 'ccErr', 'ccLog']) $(id).innerHTML = '<div class="empty">Yüklənir…</div>';
+  // Mərkəz açılanda arxada başqa panel qalmasın (idarəetmə, bina menyusu, yan panellər).
+  setManagement(false); setSceneMenu(false); setLeft(false); setRight(false);
   openDialog($('ccDlg'), opener);
   ccLoad(); refreshKpi(); clearInterval(ccPoll); clearInterval(ccTick);
   ccPoll = setInterval(ccLoad, 10000);
@@ -1673,9 +1693,11 @@ $('btnCenter').onclick = e => openCenter(e.currentTarget);
 for (const t of ['job', 'team', 'campaign', 'feedback', 'staff', 'chat', 'idea']) live.sub(t, ev => { if (ev.phase !== 'delta') ccSoon(); });
 $('btnBook').onclick = e => openBook('xos', e.currentTarget);
 $('btnSocial').onclick = () => window.open('/sosial.html', '_blank', 'noopener');
+// Adlar əvvəlcədən görünür; düymə onları gizlədir (seçilmiş və yaxındakı işçinin adı yenə görünür).
 $('btnNames').onclick = e => {
-  const on = document.body.classList.toggle('all-names');
-  e.currentTarget.setAttribute('aria-pressed', String(on));
+  const hidden = document.body.classList.toggle('hide-names');
+  e.currentTarget.classList.toggle('on', !hidden);
+  e.currentTarget.setAttribute('aria-pressed', String(!hidden));
 };
 $('btnCam').onclick = () => {
   updateWalkMode(false);
@@ -1751,7 +1773,7 @@ export function stepCamera(rdt) {
     camera.position.lerpVectors(camAnim.fp, camAnim.tp, e); controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
     if (camAnim.t >= 1) camAnim = null;
   } else if (follow && selected) {
-    const want = new THREE.Vector3(selected.pos.x, (selected.pos.y || 0) + 1, selected.pos.z), d = want.sub(controls.target).multiplyScalar(Math.min(1, rdt * 3));
+    const want = new THREE.Vector3(selected.pos.x, (selected.pos.y || 0) + 1, selected.pos.z).add(followOffset), d = want.sub(controls.target).multiplyScalar(Math.min(1, rdt * 3));
     controls.target.add(d); camera.position.add(d);
   }
   selRingFollow();

@@ -14,7 +14,7 @@ const signals = key => ({
 const skillNames = () => ({
   strategy: l('Strategiya', 'Strategy'), brand: l('Brendinq', 'Branding'), design: l('Dizayn', 'Design'), video: l('Video', 'Video'),
   copy: l('Mətn', 'Copywriting'), social: l('Sosial media', 'Social media'), measurement: l('Ölçmə', 'Measurement'),
-  acquisition: l('Reklam və SEO', 'Acquisition and SEO'), crm: 'CRM', audio: l('Səs', 'Audio'),
+  acquisition: l('SEO və analitika', 'SEO and analytics'), crm: 'CRM', audio: l('Səs', 'Audio'),
 });
 const nf = options => new Intl.NumberFormat(officeLocale() === 'en' ? 'en-US' : 'az-AZ', options);
 const azn = value => nf({ style: 'currency', currency: 'AZN', maximumFractionDigits: 0 }).format(value);

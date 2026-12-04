@@ -9,6 +9,15 @@ export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--)
 export const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const seeded = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+// Qısa düz mətn: markdown vurğularını, kodu, başlıq və keçid işarələrini götürür (balon və status sətri üçün).
+export const plainText = s => String(s ?? '')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__)(.+?)\1/g, '$2')
+  .replace(/(^|[\s(\[«"“])([*_])(?!\s)([^*_\n]+?)\2(?=$|[\s).,!?:;»"”\]])/g, '$1$3')
+  .replace(/`+([^`]*)`+/g, '$1')
+  .replace(/^\s{0,3}(#{1,6}|>|[-*+])\s+/gm, '')
+  .replace(/(^|\s)_(?=\()/g, '$1').replace(/\)_(?=$|[\s.,!?])/g, ')') // axın yarımçıqdırsa: «_(demo»
+  .replace(/[ \t]{2,}/g, ' ');
 export const initials = name => String(name).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
 // Ofis saatı (simulyasiya vaxtı, dəqiqə).

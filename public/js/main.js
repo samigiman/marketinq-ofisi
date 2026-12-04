@@ -19,6 +19,7 @@ import { live } from '../live.js';
 import { officeText as l } from './locale.js';
 import { isWalking, stepWalking } from './scene-navigation.js';
 import { mountOfficeAudio, updateOfficeAudio } from './office-audio.js';
+import { openBook, bookSeen } from '../book.js';
 
 let holdMin = null, clockOffset = 0, nightShiftEnabled = false, lastSecond = -1;
 function tickClock(immediate = false) {
@@ -128,7 +129,7 @@ live.sub('campaign', ev => {
 });
 live.init().then(async () => {
   if (live.mode === 'live') log(null, 'Canlı rejim: tapşırıqlar personajların kompüterində real agentlə gedir.');
-  else if (live.mode === 'mock') log(null, 'Demo rejim: server işləyir, model çağırılmır.');
+  else if (live.mode === 'mock') log(null, 'Demo rejim: server işləyir, cavablar nümunədir.');
   if (!live.on) return;
   loadAll();
   const st = await live.staff().catch(() => null);
@@ -219,13 +220,9 @@ document.addEventListener('visibilitychange', () => {
 setTimeout(() => {
   const loading = document.getElementById('loading'); loading.style.opacity = 0;
   setTimeout(() => loading.remove(), 400);
-  try {
-    if (!sessionStorage.getItem('office-edges-seen')) {
-      revealSceneControls(true);
-      sessionStorage.setItem('office-edges-seen', '1');
-    }
-  } catch { revealSceneControls(true); }
 }, 150);
+// İlk açılışda ofisin kitabı özü açılır (sonra ? düyməsi və ya İdarəetmə → Ayarlar → Ofisin kitabı ilə).
+if (!bookSeen()) setTimeout(() => { if (!document.querySelector('dialog[open]')) openBook('xos'); }, 900);
 
 function animate() {
   requestAnimationFrame(animate);

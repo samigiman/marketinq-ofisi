@@ -32,7 +32,7 @@ Each character has a history. Murad came from a newspaper that closed and is wri
 - **Operations panel.** Open `/operations.html` to manage campaigns, tasks, KPI reports and the results archive without WebGL. The campaign panel runs in Azerbaijani or English. Its motion and jingle stages can produce WebM and WAV drafts.
 - **Team work:** the CMO splits a big task into 2 to 4 parts, several people work in parallel, and the CMO merges the result.
 - **Suggestions (Təkliflər):** staff sometimes write the boss a short suggestion based on their recent work. You accept it from the "Təkliflər" section of the office panel (that person gets a task) or set it aside. At most 3 a day, and only while less than half of the daily work budget is spent. `INITIATIVE=0` turns it off.
-- **KPI reports.** Import CSV reports or configure Google Analytics 4, Instagram Professional, Meta Ads, Google Ads and TikTok Ads with read-only credentials in **KPIs and sources** on the local computer. Schedule daily reads during autonomous operation or assign a selected report to an agent. The wall shows the latest overall report.
+- **KPI reports.** Import CSV reports or configure Google Analytics 4 and Instagram Professional with read-only credentials in **KPIs and sources** on the local computer. Schedule daily reads during autonomous operation or assign a selected report to an agent. The wall shows the latest overall report.
 - **Development.** The Skills tab accepts lessons with references and shows the character's progress. Simulated monthly pay uses role, verified skills and accepted live work from the past 30 days.
 - **Memory:** each character remembers what happened in the office; the **Yaddaş** tab on the card shows it.
 - **Outputs:** every result is saved as Markdown in `outputs/`.
@@ -258,7 +258,6 @@ Open the printed link and sign in with user `rehber` and that password. Without 
 ## Limitations
 
 - The motion and audio exports are creative drafts. WebM export requires a compatible browser.
-- Paid media plans are written for review. Ad publishing and spending approvals happen in the ad platform.
 - The page doesn't open from `file://`; modules need the server. When the browser tab is hidden the animation pauses and the server keeps working.
 - A live campaign makes a model call for each step it runs. The daily limit counts calls started by this server.
 

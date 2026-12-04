@@ -36,13 +36,14 @@ if (s?.needsSetup && !new URLSearchParams(location.search).has('skip')) {
   const showFallback = () => {
     loading.hidden = true;
     fallback.hidden = false;
+    document.body.classList.add('scene-unavailable');
     if (document.activeElement === document.body || document.activeElement?.tagName === 'CANVAS') fallbackTitle.focus();
   };
   try {
     await import('./main.js');
     const canvas = document.querySelector('#stage canvas');
     canvas?.addEventListener('webglcontextlost', showFallback);
-    canvas?.addEventListener('webglcontextrestored', () => { fallback.hidden = true; });
+    canvas?.addEventListener('webglcontextrestored', () => { fallback.hidden = true; document.body.classList.remove('scene-unavailable'); });
   } catch (error) {
     console.warn('3D office unavailable', error);
     showFallback();

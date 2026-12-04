@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { skillLevel } from './growth.mjs';
+import { offRole } from './public/naming.js';
 
 const DAY = 86_400_000;
 const QUIET_PERIOD = 3 * DAY;
@@ -13,7 +14,7 @@ const SKILL_FAMILIES = {
   copy: /kopirayt|caption|ssenar|sloqan|storytell|ux.yazı/iu,
   social: /smm|instagram|tiktok|kontent|moderasiya|icma|influens/iu,
   measurement: /analiti|ölçmə|ölçüm|kpi|ga4|looker|sql|hesabat/iu,
-  acquisition: /seo|reklam|google ads|meta ads|ppc|ahrefs|search console/iu,
+  acquisition: /seo|ahrefs|search console|açar söz|keyword/iu,
   crm: /crm|email|seqment|loyallıq/iu,
   audio: /səs|musiqi|audio|mix|master|jingle/iu,
 };
@@ -147,7 +148,7 @@ export function createCareerMarket({ file, getAgent, now = Date.now }) {
     await change(draft => {
       if (input?.action === 'create') {
         const title = text(input.title, 60), { area, monthlyAzn, licenseAzn = 0 } = input;
-        if (title.length < 3 || !AREAS.has(area) || !amount(monthlyAzn, 25_000, 100) || !amount(licenseAzn, 100_000)) {
+        if (title.length < 3 || offRole(title) || !AREAS.has(area) || !amount(monthlyAzn, 25_000, 100) || !amount(licenseAzn, 100_000)) {
           throw marketError('Vəzifəni, şöbəni və 100–25 000 AZN aylıq təklifi yazın. Virtual lisenziya qiyməti 0–100 000 AZN ola bilər.', 400);
         }
         if (draft.vacancies.filter(row => row.status === 'open').length >= 24) throw marketError('Əvvəl açıq vakansiyalardan birini bağlayın');

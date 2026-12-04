@@ -3,7 +3,7 @@
 Bu sənəd personajların kim olduğunu təsvir edir. Promptları dəyişəndə bu qaydalar qorunmalıdır. Məlumatın özü `public/team.js`-dədir (`WORLD`, `PERSONAS`), promptlar `server.mjs`-dəki `worldRules()`-dadır.
 
 ## Yer
-- **Şirkət:** Ulduz Marketinq, kiçik reklam agentliyi.
+- **Şirkət:** Ulduz Marketinq, kiçik marketinq agentliyi.
 - **Ofis:** Fəvvarələr meydanının yaxınlığında, 1912-ci ildə tikilmiş binanın birinci mərtəbəsi. İkinci mərtəbədə komandanın mətbəxi, söhbət guşəsi və altı yerlik sakit istirahət otaqları var.
 - **Tarixçə:** `WORLD.story`. 2018-də iki otaqla açılıb, 2023-də indiki ofisə köçüb. Bütün personajlar bunu bilir.
 
