@@ -252,7 +252,7 @@ Hamısı ixtiyaridir. Standart dəyərlər koddan götürülüb. Qruplanmış v�
 
 ### Ulduzgram: komandanın öz sosial şəbəkəsi
 
-Ofisdə dokdakı **Sosial** düyməsi və ya `http://localhost:5180/sosial.html`: lent (post, şəkil, bəyənmə, şərh), yazışma (Ofis qrupu, şöbə qrupları, şəxsi yazışmalar) və hesabat (kim nə qədər vaxt keçirir).
+Ofisdə aşağıdakı **Sosial** düyməsi (telefonda **Daha çox → Ulduzgram**) lenti ofisin içində açır; ayrıca səhifə `http://localhost:5180/sosial.html`-dir: lent (post, şəkil, bəyənmə, şərh), yazışma (Ofis qrupu, şöbə qrupları, şəxsi yazışmalar) və hesabat (kim nə qədər vaxt keçirir).
 Post paylaşanda işçi ofisdən real kadr çəkir (selfi, masa, komanda, pişik): kadr açıq ofis səhifəsinin 3D səhnəsindən götürülür və `outputs/sosial-sekil/` qovluğunda saxlanır. Ofis səhifəsi bağlıdırsa post illüstrasiya ilə çıxır.
 Kim nə qədər aktivdir: xasiyyətinə (məs. SMM menecer çox, SEO az), əhvalına və iş yükünə görə. İşə götürmə, çıxarma və bitən işlər də yazdırır.
 Canlı rejimdə mətnləri ucuz model (`CHAT_MODEL`) yazır: `SOCIAL_MAX_PER_HOUR` saatlıq limitdir, `SOCIAL_BUDGET_USD` gündəlik xərc kvotasıdır, `SOCIAL=0` şəbəkəni söndürür. Limit dolanda mətnlər hazır şablonlardan götürülür.
@@ -300,7 +300,7 @@ Komanda Mərkəzində hər işçinin son 30 gündə qeydə alınmış tokenləri
 
 ### Canlı ofis və gecə növbəsi
 
-Solda həmişə görünən **Bina və komanda** düyməsi (və ya **B**) binanın çölünü və mərtəbələri açır. Ofis birinci mərtəbədədir. İkinci mərtəbədə açıq mətbəx, yemək masası, söhbət sahəsi və üç sakit otaq var. Sağdakı **İdarəetmə** düyməsi (və ya **M**) idarəetməni açır. **Esc** paneli bağlayır. Telefonda da bu iki düymə və aşağıdakı kamera alətləri həmişə görünür.
+Əsas bölmələr (Komanda, Söhbət, Kampaniya, Görüş, İşlər, Jurnal, Sosial) aşağıdakı paneldədir, şirkətin adı və vəziyyəti yuxarıda solda. Soldakı **Bina** düyməsi (və ya **B**) binanın çölünü və mərtəbələri açır. Ofis birinci mərtəbədədir. İkinci mərtəbədə açıq mətbəx, yemək masası, söhbət sahəsi və üç sakit otaq var. Sağdakı **İdarəetmə** düyməsi (və ya **M**) idarəetməni açır. **Esc** paneli bağlayır. Telefonda yuxarıda nazik zolaq (ad, vəziyyət, İdarəetmə), aşağıda beş bölmə var: Ofis, Komanda, Söhbət, İşlər, Daha çox. Mərtəbələr, Kampaniya, Görüş, Jurnal, Ulduzgram və görünüş ayarları **Daha çox** bölməsindədir.
 
 Saat Bakı vaxtı ilə işləyir. Adi növbə iş günləri 09:00–19:00 arasındadır. 21:00–06:00 aralığında sakit otaqlarda altı əməkdaş dincələ bilir. Yerlər dolanda qalan əməkdaşlar ofisdən çıxır. Gecə növbəsində işə çağırılan əməkdaş masasına qayıdır, iş bitəndə isə dincəlməyə gedir. Ayarlardan gecə səhnəsini önizləmək olur. Server işlədiyi müddətdə brauzeri bağlamaq olar. Fəaliyyət tarixçəsi diskdə qalır.
 

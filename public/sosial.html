@@ -22,61 +22,17 @@
   .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);padding-top:calc(var(--s3) + var(--sa-t));background:var(--bg-raised);border-bottom:1px solid var(--line)}
   header b{font-size:var(--fs-3);font-weight:600} header span{color:var(--ink-2);font-size:var(--fs-1)}
-  .chip{display:inline-flex;align-items:center;height:24px;padding:0 var(--s2);border:1px solid var(--wait);border-radius:var(--r-pill);font-size:var(--fs-1);color:var(--wait);background:var(--wait-soft)}
-  nav{margin-left:auto;display:flex;gap:var(--s1)}
-  .tel{margin-left:auto;display:inline-flex;align-items:center;height:var(--hit);padding:0 var(--s3);border:1px solid var(--line-strong);border-radius:var(--r);background:var(--bg-raised);color:var(--ink);font-size:var(--fs-2);font-weight:500;text-decoration:none;white-space:nowrap}
-  .tel:hover{background:var(--bg-sunk)} .tel[hidden]{display:none}
-  .tel:not([hidden])+nav{margin-left:0}
-  nav button{height:var(--hit);padding:0 var(--s3);border-radius:var(--r);color:var(--ink-2);font-weight:500}
-  nav button:hover{background:var(--bg-sunk);color:var(--ink)}
-  nav button.on{background:var(--acc-soft);color:var(--acc)}
-  main{max-width:1040px;margin:0 auto;padding:var(--s4);padding-left:calc(var(--s4) + var(--sa-l));padding-right:calc(var(--s4) + var(--sa-r))}
-  .panel{background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r)}
-  .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:var(--fs-2);font-weight:600;flex:none}
-  .feed{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s4)}
-  .post{overflow:hidden}
-  .post .hd{display:flex;gap:10px;align-items:center;padding:var(--s3) 14px}
-  .post .hd small{display:block;color:var(--ink-2);font-size:var(--fs-1)}
-  .post svg,.post img.ph{display:block;width:100%;height:auto;aspect-ratio:4/3;background:var(--bg-sunk)}
-  .post .tx{padding:10px 14px 4px}
-  .post:target{outline:2px solid var(--acc);outline-offset:2px;scroll-margin-top:90px}
-  .post-sources{display:flex;flex-wrap:wrap;gap:4px 10px;padding:5px 14px 10px;font-size:var(--fs-1)}
-  .post-sources a{color:var(--acc);overflow-wrap:anywhere;text-underline-offset:3px}
-  .post .meta{padding:0 14px 6px;color:var(--ink-2);font-size:var(--fs-1)}
-  .post .cm{padding:0 14px var(--s3);font-size:var(--fs-2)}
-  .post .cm div{padding:2px 0} .post .cm b{font-weight:600}
-  .chat{display:grid;grid-template-columns:300px 1fr;gap:var(--s4);height:calc(100vh - 100px)}
-  .threads{overflow:auto;padding:var(--s2)}
-  .threads button{display:flex;gap:10px;width:100%;min-height:var(--hit);text-align:left;padding:10px;border-radius:var(--r);align-items:center}
-  .threads button:hover{background:var(--bg-sunk)}
-  .threads button.on{background:var(--acc-soft)}
-  .threads .t{min-width:0;flex:1} .threads .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .threads .t small{display:block;color:var(--ink-2);font-size:var(--fs-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .msgs{display:flex;flex-direction:column;overflow:hidden}
-  .msgs .top{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);font-weight:600}
-  .msgs .top span{font-weight:400;color:var(--ink-2);font-size:var(--fs-1)}
-  .msgs .list{flex:1;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
-  .bub{max-width:75%;padding:var(--s2) var(--s3);border-radius:var(--r);background:var(--bg-sunk);align-self:flex-start}
-  .bub small{display:block;font-size:var(--fs-1);color:var(--acc);font-weight:600}
-  .bub i{display:block;font-style:normal;font-size:var(--fs-1);color:var(--ink-3);text-align:right}
-  .tbl{overflow-x:auto}
-  table{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
-  th,td{text-align:left;padding:10px var(--s3);border-bottom:1px solid var(--line)} th{font-size:var(--fs-1);color:var(--ink-2);font-weight:600}
-  td small{color:var(--ink-2);font-size:var(--fs-1)}
-  td.num{font-variant-numeric:tabular-nums}
-  tr.off{opacity:.7}
-  .bar{height:6px;border-radius:3px;background:var(--acc-soft);overflow:hidden;width:120px} .bar i{display:block;height:100%;background:var(--acc)}
-  .empty{color:var(--ink-2);text-align:center;padding:var(--s6) var(--s4)}
-  .note{color:var(--ink-2);font-size:var(--fs-1);margin:0 0 var(--s3)}
-  @media (max-width:760px){.chat{grid-template-columns:1fr;height:auto}.threads{max-height:240px}.msgs{height:60vh} header{flex-wrap:wrap} header>span.sub{display:none}}
-  @media (max-width:480px){nav,.tel:not([hidden])+nav{width:100%;margin-left:0} nav button{flex:1}}
+  header nav{margin-left:auto}
+  .ug-post{scroll-margin-top:130px}
+  main{max-width:1040px;margin:0 auto;padding:var(--s4);padding-left:calc(var(--s4) + var(--sa-l));padding-right:calc(var(--s4) + var(--sa-r));padding-bottom:calc(var(--s4) + var(--sa-b))}
+  @media (max-width:760px){header{flex-wrap:wrap} header>span.sub{display:none}}
+  @media (max-width:480px){header nav{margin-left:0}}
 </style>
 </head>
-<body>
-<header><b>Ulduzgram</b><span class="sub">Ulduz Marketinq komandasının öz şəbəkəsi</span><span id="simTag"></span>
-  <a class="tel" id="telLink" href="/#telefon" hidden>Telefondan giriş</a>
-  <nav aria-label="Bölmələr"><button type="button" data-v="feed" class="on" aria-pressed="true">Lent</button><button type="button" data-v="chat" aria-pressed="false">Yazışma</button><button type="button" data-v="report" aria-pressed="false">Hesabat</button></nav></header>
-<main id="view"></main>
+<body data-page="ulduzgram">
+<header><b>Ulduzgram</b><span class="sub">Ulduz Marketinq komandasının öz şəbəkəsi</span><span id="simTag" data-ug-sim></span>
+  <nav class="ug-nav" data-ug-nav aria-label="Bölmələr"><button type="button" data-v="feed" aria-pressed="true">Lent</button><button type="button" data-v="chat" aria-pressed="false">Yazışma</button><button type="button" data-v="report" aria-pressed="false">Hesabat</button></nav></header>
+<main id="view" data-ug-view></main>
 <script type="module">
 // Ofisin adı ayarlarda dəyişibsə başlığa yaz, sonra sosial.js-i yüklə. Adlar və postlar serverdən artıq yeni adla gəlir.
 // İnternetdən açılanda /api/setup bağlıdır (403): səssizcə standart başlıq qalır.

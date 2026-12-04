@@ -170,6 +170,7 @@ export function mountOfficeAudio() {
   for (const [containerId, buttonId, showText] of [
     ['sceneViewTools', 'btnOfficeAudioQuick', false],
     ['sceneTools', 'btnOfficeAudio', true],
+    ['moreView', 'btnOfficeAudioMore', true], // telefonda «Daha çox» vərəqi
   ]) {
     const container = document.getElementById(containerId);
     if (!container) continue;

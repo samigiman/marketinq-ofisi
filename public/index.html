@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-180.png">
@@ -32,21 +32,31 @@
   <a class="btn primary" id="sceneFallbackLink" href="/operations.html">İdarəetmə panelini aç</a>
 </section>
 <main id="stage" aria-label="Ofisin 3D görünüşü"></main>
-<button class="scene-edge" id="btnNavigate" type="button" aria-controls="sceneMenu" aria-expanded="false">Bina və komanda</button>
+<header id="officeBar" class="office-bar">
+  <div class="bar-brand"><span class="office-monogram" id="barLogo" aria-hidden="true"></span><b id="barName"></b><span id="barMode" class="mode off"><i></i><span></span></span></div>
+  <div id="officeUpdate" class="update-corner"></div>
+  <button class="iconbtn bar-manage" id="barManage" type="button" aria-controls="officeManage" aria-expanded="false"></button>
+</header>
+<button class="scene-edge" id="btnNavigate" type="button" aria-controls="sceneMenu" aria-expanded="false">Bina</button>
 <button class="scene-edge" id="btnManage" type="button" aria-controls="officeManage" aria-expanded="false">İdarəetmə</button>
-<div id="officeUpdate" class="update-corner"></div>
-<div id="sceneViewTools" class="scene-tools" role="group" aria-label="Kamera alətləri" hidden></div>
+<div id="commandBar" class="command-bar">
+  <nav id="dock" aria-label="Bölmələr"></nav>
+  <div id="sceneViewTools" class="scene-tools" role="group" aria-label="Kamera alətləri" hidden></div>
+</div>
 <div id="walkPad" class="walk-pad" role="group" aria-label="İstiqamət" hidden></div>
 <p id="sceneHint" class="scene-hint" hidden></p>
 <aside id="sceneMenu" aria-labelledby="sceneMenuH" hidden>
   <div class="management-heading"><h2 id="sceneMenuH">Bina</h2><button id="sceneMenuClose" class="iconbtn" type="button" aria-label="Bağla">×</button></div>
   <div class="management-body">
+    <nav class="more-nav ph-only" id="moreNav" aria-label="Bölmələr"></nav>
+    <h3 class="more-h ph-only" id="floorH">Mərtəbələr</h3>
     <nav class="floor-nav" id="floorNav" aria-label="Mərtəbələr">
       <button type="button" data-floor="building" aria-pressed="false">Binanın çölü</button>
       <button type="button" data-floor="office" aria-pressed="true">1-ci mərtəbə · Ofis</button>
       <button type="button" data-floor="rest" aria-pressed="false">2-ci mərtəbə · Mətbəx və istirahət</button>
     </nav>
-    <nav id="dock" aria-label="Ofis bölmələri"></nav>
+    <h3 class="more-h ph-only" id="moreViewH">Görünüş</h3>
+    <div class="more-nav ph-only" id="moreView" role="group" aria-labelledby="moreViewH"></div>
   </div>
 </aside>
 <aside id="officeManage" aria-labelledby="officeManageH" hidden>

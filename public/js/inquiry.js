@@ -32,7 +32,7 @@ function detailsContent(row) {
   ].filter(([, value]) => value);
   const mode = row.mode === 'live' ? l('Canlı araşdırma', 'Live research') : l('Demo qeydi', 'Demo entry');
   const shared = Number.isFinite(row.publishedAt)
-    ? `<a class="inquiry-share" href="/sosial.html${/^[\w-]{1,64}$/.test(row.postId || '') ? '#post-' + row.postId : ''}">${l('Ulduzgram-da paylaşılıb', 'Shared on Ulduzgram')} ${icon('external', 12)}</a>` : '';
+    ? `<a class="inquiry-share" href="/sosial.html${/^[\w-]{1,64}$/.test(row.postId || '') ? '#post-' + row.postId : ''}">${l('Ulduzgram-da paylaşılıb', 'Shared on Ulduzgram')}</a>` : '';
   return `<p class="inquiry-meta">${esc([mode, dateLabel(row.at)].filter(Boolean).join(' · '))}</p>
     <dl class="inquiry-notes">${notes.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
     ${inquirySources(row.sources)}${shared}`;

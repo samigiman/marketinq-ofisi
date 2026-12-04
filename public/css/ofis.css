@@ -64,11 +64,6 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);opacity:1}
 .mode{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:500;color:var(--ink-2)}
 .mode i{width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
 .mode.live i{background:var(--acc)} .mode.mock i{background:var(--wait)}
-#dock{position:fixed;left:50%;bottom:calc(16px + var(--sa-b));transform:translateX(-50%);z-index:10;display:flex;gap:var(--s1);padding:var(--s2)}
-#dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:76px;min-height:52px;padding:6px var(--s3);border-radius:var(--r);font-size:var(--fs-1);font-weight:500;color:var(--ink-2);transition:background .15s,color .15s}
-#dock button:hover{background:var(--bg-sunk);color:var(--ink)}
-#dock button.on{background:var(--acc-soft);color:var(--acc)}
-#dock .sep{width:1px;margin:var(--s2) var(--s1);background:var(--line)}
 
 /* üzən panellər */
 #left,#right{position:fixed;top:calc(76px + var(--sa-t));bottom:calc(96px + var(--sa-b));z-index:9;display:flex;flex-direction:column;min-height:0;overflow:hidden;opacity:0;pointer-events:none;visibility:hidden;transition:opacity .18s,transform .18s,height .2s,visibility 0s .18s}
@@ -378,9 +373,6 @@ dialog#book[open]{flex-direction:row}
   .brand span,#clock,.desk-only{display:none!important}
   .mode{font-size:0;gap:0} .mode i{width:10px;height:10px}
   #campChip{top:calc(60px + var(--sa-t));height:40px;max-width:calc(100% - 16px)}
-  #dock{bottom:calc(8px + var(--sa-b));left:calc(8px + var(--sa-l));right:calc(8px + var(--sa-r));transform:none;justify-content:space-around}
-  #dock button{min-width:0;flex:1;padding:6px 2px}
-  #dock .sep{display:none}
   #left,#right{left:calc(8px + var(--sa-l));right:calc(8px + var(--sa-r));width:auto;top:auto;bottom:calc(76px + var(--sa-b));height:min(62vh,540px);transform:translateY(12px)}
   #near{bottom:calc(84px + var(--sa-b))}
   #pcDlg .bd{grid-template-columns:1fr;grid-template-rows:160px 1fr 160px}
@@ -402,11 +394,7 @@ dialog#book[open]{flex-direction:row}
   #right.peek .p-head .role,#right.peek .p-head .p-bio{display:none}
   #right.peek .side-h,#left.peek .side-h{padding-top:0}
 }
-/* dar telefon: dokda yalnız ikon (ad ekran oxuyucu üçün qalır) */
 @media (max-width:520px){
-  #dock button{min-height:var(--hit);padding:0}
-  #dock button .dl{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  #dock .ic{width:22px;height:22px}
   #book .bk-foot{flex-direction:column}
   #book .bk-foot .btn{width:100%}
   #book .bk-foot span{display:block}
@@ -418,10 +406,6 @@ dialog#book[open]{flex-direction:row}
   #hud-l,#hud-r{top:calc(6px + var(--sa-t));height:40px}
   #hud-l{left:calc(8px + var(--sa-l))} #hud-r{right:calc(8px + var(--sa-r))}
   #campChip{top:calc(6px + var(--sa-t));height:40px;max-width:36%}
-  #dock{bottom:calc(6px + var(--sa-b));left:50%;right:auto;transform:translateX(-50%);padding:var(--s1);gap:2px}
-  #dock button{flex:none;min-width:var(--hit);min-height:var(--hit);padding:0 var(--s3);flex-direction:row}
-  #dock button .dl{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  #dock .sep{display:block;margin:var(--s1)}
   #left,#right{top:calc(54px + var(--sa-t));bottom:calc(58px + var(--sa-b));height:auto;width:min(340px,44vw);transform:translateX(12px)}
   #left{left:calc(8px + var(--sa-l));right:auto;transform:translateX(-12px)}
   #right{right:calc(8px + var(--sa-r));left:auto}
@@ -457,7 +441,6 @@ dialog#book[open]{flex-direction:row}
 .idea-a .btn{flex:1}
 .nbadge{position:absolute;top:2px;right:2px;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--acc);color:var(--acc-ink);font-size:11px;font-weight:600;line-height:1;pointer-events:none}
 #hud-r .iconbtn,#dock button{position:relative}
-#dock .nbadge{top:2px;right:calc(50% - 22px)}
 .cc-ideas{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--acc);border-radius:var(--r);background:var(--acc-soft);font-size:var(--fs-2)}
 
 /* Ayarlar səhifəsi (setup.html) öz stilini css/setup.css-dən alır. Aşağıdakılar ofis və sehrbaz üçün ortaqdır. */
