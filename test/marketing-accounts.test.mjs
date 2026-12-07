@@ -361,6 +361,50 @@ test('OAuth reklamı, Meta və TikTok yalnız oxunur; təsdiqdən əvvəl büdc�
   } finally { await h.stop(); }
 });
 
+test('yazma açıqdırsa Search Console girişi yazma icazəsini də istəyir', async () => {
+  const h = await harness();
+  const oauth = {
+    clientId: '123-abc.apps.googleusercontent.com', clientSecret: 'GOCSPX-testsecret', services: ['gsc'],
+    redirectUri: 'http://127.0.0.1:5180/api/connections/oauth/callback',
+  };
+  const scopesOf = url => new URL(url).searchParams.get('scope').split(' ');
+  try {
+    const quiet = await h.accounts.beginOAuth(oauth);
+    const quietScopes = scopesOf(quiet.url);
+    assert.equal(quietScopes.includes('https://www.googleapis.com/auth/webmasters'), false);
+    assert.ok(quietScopes.includes('https://www.googleapis.com/auth/webmasters.readonly'));
+    await h.accounts.saveSettings({ writes: true });
+    const loud = await h.accounts.beginOAuth(oauth);
+    const loudScopes = scopesOf(loud.url);
+    assert.ok(loudScopes.includes('https://www.googleapis.com/auth/webmasters'));
+    assert.ok(loudScopes.includes('https://www.googleapis.com/auth/webmasters.readonly'));
+  } finally { await h.stop(); }
+});
+
+test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', async () => {
+  const h = await harness();
+  try {
+    h.routes.push({ test: hit => hit.url.includes('graph.facebook.com'), body: () => ({ data: [{ campaign_name: 'Yay' }] }) });
+    const team = [{ id: 'buyer', name: 'Aysel', role: 'Meta ads', skills: [] }, { id: 'seo', name: 'Nicat', role: 'SEO' }];
+    const selected = await h.accounts.handle({
+      method: 'POST', pathname: '/api/connections/select', local: true, team,
+      body: { gsc: ['sc-domain:telehome.az'], ga4: [], ads: [] },
+    });
+    assert.equal(selected.body.access.find(row => row.id === 'buyer').providers.includes('meta'), true);
+    await h.accounts.saveMeta({ accessToken: 'EAABtesttoken', adAccountId: '12345' });
+    const again = await h.accounts.view();
+    assert.equal(again.access.find(row => row.id === 'seo').providers.includes('gsc'), true);
+    const token = h.accounts.issueToken('buyer');
+    const tool = await h.accounts.handle({
+      method: 'POST', pathname: '/api/connections/tool', local: true,
+      authorization: 'Bearer ' + token,
+      body: { name: 'meta_campaigns', arguments: { start: '2026-11-01', end: '2026-11-07' } },
+    });
+    assert.equal(tool.status, 200, JSON.stringify(tool.body));
+    assert.equal(tool.body.rows[0].campaign_name, 'Yay');
+  } finally { await h.stop(); }
+});
+
 test('cli: hesab yoxdursa not configured yazır və 0 ilə çıxır', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-cli-'));
   try {

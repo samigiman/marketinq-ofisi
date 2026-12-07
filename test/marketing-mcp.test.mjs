@@ -70,15 +70,22 @@ test('ofisə gedən sorğu bearer daşıyır və kənar ünvana getmir', async (
   } finally { await office.close(); }
 });
 
-test('mesajlar Content-Length və sətir şəklində parçalanır', () => {
+test('cavab bir sətir JSON-dur, köhnə Content-Length də oxunur', () => {
+  const encoded = encodeMessage({ jsonrpc: '2.0', id: 1, method: 'ping', result: { text: 'sətir\niçi' } });
+  assert.equal(encoded.endsWith('\n'), true);
+  assert.equal(encoded.includes('Content-Length'), false);
+  assert.equal(encoded.slice(0, -1).includes('\n'), false);
   const got = [];
   const push = createParser(message => got.push(message));
-  const encoded = Buffer.from(encodeMessage({ jsonrpc: '2.0', id: 1, method: 'ping' }));
-  push(encoded.subarray(0, 10));
+  const raw = Buffer.from(encoded);
+  push(raw.subarray(0, 8));
   assert.equal(got.length, 0);
-  push(encoded.subarray(10));
-  push(Buffer.from('{"jsonrpc":"2.0","id":2,"method":"ping"}\n'));
-  assert.equal(got.length, 2);
+  push(raw.subarray(8));
   assert.equal(got[0].method, 'ping');
+  const json = JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' });
+  const framed = Buffer.from(`Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`);
+  push(framed.subarray(0, 12));
+  assert.equal(got.length, 1);
+  push(framed.subarray(12));
   assert.equal(got[1].id, 2);
 });

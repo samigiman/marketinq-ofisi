@@ -11,7 +11,7 @@
 
 import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
-import { mkdir, readdir, stat, lstat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
+import { mkdir, readdir, stat, lstat, readFile, writeFile, appendFile, realpath, rename, unlink, chmod } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
@@ -22,8 +22,8 @@ const inputError = (message, code = 400) => Object.assign(new Error(message), { 
 const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
 const defaultRoot = () => (process.platform === 'darwin' ? '/Users/Shared/marketinq-ofisi/kompyuterler' : path.join('/var/tmp', 'marketinq-ofisi', 'kompyuterler'));
 
-export function createComputers({ team, projectRoot, emit }) {
-  const root = path.resolve(process.env.PC_DIR || defaultRoot());
+export function createComputers({ team, projectRoot, emit, root: rootOverride }) {
+  const root = path.resolve(rootOverride || process.env.PC_DIR || defaultRoot());
   const journalDir = path.join(root, '.jurnal'); // agentin öz qovluğundan kənarda: jurnalı dəyişə bilməz
   const codexOn = process.env.CODEX === '1';
   // Siyahı canlı oxunur: ayarlardan sonra əlavə olunan yeni işçilər də tanınır (bir dəfəlik xəritə köhnə qalırdı)
@@ -262,6 +262,7 @@ export function createComputers({ team, projectRoot, emit }) {
   }
 
   // Real hesabat mətnini işçinin öz qovluğuna yazır. Açar yoxdur: agent Read ilə oxuyur.
+  // son.md simlinkdirsə, rename hədəfə yazmır: bağın özünü adi faylla əvəz edir.
   async function saveReport(id, markdown) {
     await ensure(id);
     const base = await realpath(dirOf(id));
@@ -269,7 +270,18 @@ export function createComputers({ team, projectRoot, emit }) {
     await mkdir(dir, { recursive: true });
     const folder = await realpath(dir);
     if (!inside(folder, base)) throw inputError('Hesabat qovluğu etibarlı deyil.', 409);
-    await writeFile(path.join(folder, 'son.md'), String(markdown).slice(0, 20000), { mode: 0o600 });
+    const text = String(markdown).slice(0, 20000);
+    const dest = path.join(folder, 'son.md');
+    const temp = path.join(folder, `.son-${randomUUID()}.tmp`);
+    try {
+      await writeFile(temp, text, { mode: 0o600, flag: 'wx' });
+      await chmod(temp, 0o600);
+      await rename(temp, dest);
+      await chmod(dest, 0o600);
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
   }
 
   const status = id => ({ engine: byId[id]?.engine || 'claude', runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });

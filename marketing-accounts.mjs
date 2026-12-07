@@ -164,6 +164,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   const toolHits = new Map();
   let writing = Promise.resolve();
   let lastProbe = null;
+  let roster = [];
 
   const read = async () => {
     try { return JSON.parse(await readFile(file, 'utf8')); }
@@ -367,7 +368,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     return { checkedAt: lastProbe.at, writes: data.writes === true, items };
   }
 
-  function publicView(data, team = []) {
+  function publicView(data, team = roster) {
     const g = data.google || {};
     return {
       writes: data.writes === true,
@@ -720,9 +721,10 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     const challenge = sha256(verifier);
     const state = randomBytes(24).toString('hex');
     pendingOauth.set(state, { verifier, services: wanted, redirectUri: redirect.toString(), exp: now() + 10 * 60_000 });
-    const scopes = wanted.map(id => SCOPES[id]);
     return update(async data => {
       data.google = { ...(data.google || {}), clientId, clientSecret, method: 'oauth' };
+      const scopes = wanted.map(id => SCOPES[id]);
+      if (data.writes === true && wanted.includes('gsc')) scopes.push(GSC_WRITE_SCOPE);
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirect.toString());
@@ -919,6 +921,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri }) {
     if (!pathname.startsWith('/api/connections')) return null;
     if (!local) return { status: 403, body: { error: 'Hesabları yalnız ofisin kompüterindən qoşmaq olar' } };
+    if (Array.isArray(team)) roster = team;
     try {
       if (pathname === '/api/connections/oauth/callback' && method === 'GET') {
         await finishOAuth({ code: query.get('code'), state: query.get('state'), error: query.get('error') });
@@ -929,7 +932,8 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
         if (!agentId) return { status: 401, body: { error: 'Hesabat icazəsinin vaxtı bitib' } };
         const name = String(input?.name || '');
         const args = input?.arguments && typeof input.arguments === 'object' ? input.arguments : {};
-        const result = await tool({ id: agentId }, name, args);
+        const member = roster.find(row => row.id === agentId);
+        const result = await tool(member ? { id: member.id, role: member.role, skills: member.skills } : { id: agentId }, name, args);
         return { status: 200, body: result, pending: result.approval === 'pending' ? { id: result.id, agentId, action: result.action } : null };
       }
       if (method === 'GET' && pathname === '/api/connections') {

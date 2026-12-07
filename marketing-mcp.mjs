@@ -91,9 +91,9 @@ export async function callOffice(url, token, name, args, fetchImpl = fetch) {
   return payload;
 }
 
+// stdio nəqliyyatı: hər mesaj bir sətir JSON. İçində xam sətir sonu olmur.
 export function encodeMessage(message) {
-  const json = JSON.stringify(message);
-  return `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`;
+  return JSON.stringify(message) + '\n';
 }
 
 export function createParser(onMessage) {
