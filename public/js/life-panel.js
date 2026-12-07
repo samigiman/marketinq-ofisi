@@ -37,7 +37,7 @@ export function mountLifePanel(host, { names = id => id } = {}) {
       <span class="life-icon">${icon(activityIcon[key], 17)}</span><span>${esc(title)}</span>
       <input type="checkbox" role="switch" class="life-switch" data-life-key="${key}" disabled>
     </label>`).join('')}</div>
-    <button class="btn life-action" type="button" data-life-run disabled>${icon('refresh', 16)} ${l('İndi yoxla', 'Run a check now')}</button>
+    <button class="btn primary life-action" type="button" data-life-run disabled>${icon('refresh', 16)} ${l('İndi yoxla', 'Run a check now')}</button>
     <p class="life-result" role="status" data-life-result></p>
     <div class="life-history"><h3>${l('Son fəaliyyət', 'Recent activity')}</h3><div data-life-recent></div></div>`;
   const fields = [...host.querySelectorAll('[data-life-key]')];

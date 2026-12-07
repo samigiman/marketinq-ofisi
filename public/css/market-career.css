@@ -6,11 +6,12 @@
 #career-market h4{margin:0 0 8px;font-size:var(--fs-3)}
 .career-create,.career-card{border:1px solid var(--line);border-radius:12px;padding:11px;background:var(--bg-raised)}
 .career-create{margin-bottom:10px}
-.career-create summary{cursor:pointer;min-height:28px;align-content:center;font-weight:650;color:var(--acc)}
+.career-create summary{cursor:pointer;min-height:var(--hit);align-content:center;font-weight:600;color:var(--acc)}
 .career-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .career-form label{display:grid;align-content:start;gap:3px;font-size:var(--fs-1)}
 .career-form label:first-child,.career-form button{grid-column:1/-1}
-.career-form :is(input,select){width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.career-form :is(input,select){width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background-color:var(--bg);color:var(--ink);font-family:inherit}
+.career-form select{padding-right:36px}
 .career-card{display:grid;gap:7px;margin:0 0 8px;overflow-wrap:anywhere}
 .career-card :is(header,.career-applications>div){display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .career-card :is(p,small),.career-empty{color:var(--ink-2);font-size:var(--fs-1)}

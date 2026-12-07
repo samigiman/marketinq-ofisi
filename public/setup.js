@@ -546,7 +546,7 @@ function paintChrome() {
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === L));
   $('suStepsNav').setAttribute('aria-label', t('stepsNav'));
   const back = $('suToOffice'); back.hidden = !!view?.needsSetup; back.textContent = t('toOffice');
-  const accountsBtn = $('suAccounts'); if (accountsBtn) { accountsBtn.hidden = !view; accountsBtn.textContent = t('accounts'); }
+  const accountsBtn = $('suAccounts'); if (accountsBtn) { accountsBtn.hidden = !view; accountsBtn.textContent = t('accounts'); accountsBtn.setAttribute('aria-pressed', String(st.panel === 'accounts')); }
   if (!view) { $('suSteps').innerHTML = ''; return; }
   const bad = new Set(Object.keys(st.errors).map(stepOfKey));
   const cur = i => !st.home && i === st.step;
@@ -588,11 +588,11 @@ function rerender(fallback) {
 }
 // Aşağı düymələr. Əsas düymə həmişə növbəti nə olacağını deyir. İlk açılışda ad yazılan kimi «Sonra tamamlayaram» yolu açılır.
 function nav() {
-  const i = st.step, last = i === STEPS.length - 1, first = view.needsSetup, named = !!st.company.trim(), dis = st.busy ? ' disabled' : '';
+  const i = st.step, last = i === STEPS.length - 1, first = view.needsSetup, named = !!st.company.trim(), dis = st.busy ? ' disabled aria-busy="true"' : '';
   const prev = i > 0 ? `<button type="button" class="btn" data-go="-1">${icon('arrowl', 16)}${t('back')}</button>` : '';
   const side = last ? '' : first
-    ? `<button type="button" class="btn su-ghost" id="suLater" data-save aria-describedby="suLaterH"${named && !st.busy ? '' : ' disabled'}>${t('later')}</button>`
-    : `<button type="button" class="btn su-ghost" data-save${dis}>${t('saveNow')}</button>`;
+    ? `<button type="button" class="btn ghost" id="suLater" data-save aria-describedby="suLaterH"${named && !st.busy ? '' : ' disabled'}>${t('later')}</button>`
+    : `<button type="button" class="btn ghost" data-save${dis}>${t('saveNow')}</button>`;
   const next = last
     ? `<button type="button" class="btn primary su-cta" id="suSave"${dis}>${st.busy ? t('saving') : first ? t('open') : t('saveNow')}${st.busy ? '' : icon('arrowr', 18)}</button>`
     : `<button type="button" class="btn primary" data-go="1">${t('nextTo', t('steps')[i + 1])}${icon('arrowr', 16)}</button>`;
@@ -628,7 +628,7 @@ function home() {
       <span class="su-hrow-t"><b>${esc(t('steps')[i])}</b><span class="small muted">${esc(a)}</span>${b ? `<span class="small muted">${esc(b)}</span>` : ''}</span>
       <span class="su-hrow-a" aria-hidden="true">${t('homeEdit')}${icon('arrowr', 16)}</span></button></li>`).join('')}</ul>
     <div class="su-nav"><div class="su-nav-l"><a class="btn" href="/">${icon('arrowl', 16)}${t('toOffice')}</a></div>
-      <div class="su-nav-r">${dirty ? `<span class="small muted">${t('homeDirty')}</span>` : ''}<button type="button" class="btn primary su-cta" id="suSave"${st.busy ? ' disabled' : ''}>${st.busy ? t('saving') : t('saveNow')}${st.busy ? '' : icon('arrowr', 18)}</button></div></div>
+      <div class="su-nav-r">${dirty ? `<span class="small muted">${t('homeDirty')}</span>` : ''}<button type="button" class="btn primary su-cta" id="suSave"${st.busy ? ' disabled aria-busy="true"' : ''}>${st.busy ? t('saving') : t('saveNow')}${st.busy ? '' : icon('arrowr', 18)}</button></div></div>
     <p class="su-status" id="suMsg" role="status">${esc(st.msg)}</p>`;
 }
 

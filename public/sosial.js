@@ -146,10 +146,11 @@ const STYLE = `
 .ug-num{font-variant-numeric:tabular-nums}
 .ug-off{opacity:.7}
 .ug-bar{display:block;height:6px;border-radius:3px;background:var(--acc-soft);overflow:hidden;width:120px} .ug-bar i{display:block;height:100%;background:var(--acc)}
-.ug-empty{color:var(--ink-2);text-align:center;padding:var(--s6) var(--s4)}
+.ug-empty{color:var(--ink-2);text-align:start;padding:var(--s5) var(--s4);border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised)}
 .ug-note{color:var(--ink-2);font-size:var(--fs-1);margin:0 0 var(--s3)}
 .ug-nav{display:flex;gap:var(--s1)}
-.ug-nav button{height:var(--hit);padding:0 var(--s3);border-radius:var(--r);color:var(--ink-2);font-weight:500}
+.ug-nav button{min-height:var(--hit);padding:0 var(--s3);border-radius:var(--r);color:var(--ink-2);font-weight:600}
+.ug-nav button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .ug-nav button:hover{background:var(--bg-sunk);color:var(--ink)}
 .ug-nav button[aria-pressed=true]{background:var(--acc-soft);color:var(--acc)}
 @media (max-width:760px){

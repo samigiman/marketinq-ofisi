@@ -5,13 +5,14 @@ import { esc } from './js/util.js';
 const COPY = {
   az: {
     title: 'Hesablar', back: 'Ayarlara qayıt',
-    lead: 'İşçilər real rəqəmi buradan oxuyur: Nicat Search Console, Zaur Analytics, Elvin və Kamran isə reklam hesabatı. Yazmaq (büdcə, dayandırma, sitemap) bağlıdır, siz təsdiq etməyincə heç nə dəyişmir.',
-    check: 'Yoxla', checking: 'Yoxlanır…',
+    lead: 'İşçilər rəqəmi bu hesablardan oxuyur. Büdcə, dayandırma və sitemap yalnız siz təsdiq edəndə dəyişir.',
+    statusH: 'Vəziyyət',
+    check: 'Yenidən yoxla', checking: 'Yoxlanır…',
     ok: 'Qoşulub', missing: 'Qoşulmayıb', bad: 'Xəta',
-    recommend: 'Ən etibarlı yol (Search Console və Analytics): Google Cloud-dan servis hesabı açarı endirin və həmin e-poçtu Search Console və GA4-də istifadəçi kimi əlavə edin. Addımlar: docs/HESABLAR.md.',
-    sa: 'Servis hesabı JSON', saPick: 'Açar faylını seç', saOk: 'Servis hesabı saxlandı. İndi bu e-poçtu saytlara əlavə edin.',
+    recommend: 'Search Console və Analytics üçün JSON açarını seçin. Sonra göstərilən e-poçtu sayta istifadəçi kimi əlavə edin. Addımlar: docs/HESABLAR.md.',
+    sa: 'Servis hesabı', saPick: 'Açar faylını seç', saOk: 'Servis hesabı saxlandı. İndi bu e-poçtu saytlara əlavə edin.',
     email: 'Servis hesabının e-poçtu', copy: 'Köçür', copied: 'Köçürüldü', copyFail: 'Buferə köçürülmədi. E-poçtu seçib özünüz köçürün.',
-    oauth: 'Google girişi (reklam və ya servis hesabı əvəzinə)',
+    oauth: 'Google girişi',
     oauthHint: 'Google Cloud-da client növü Desktop app olsun, Web application yox. Web client yaratmısınızsa, bu ünvanı redirect siyahısına əlavə edin:',
     clientId: 'Client ID', secret: 'Client Secret',
     gsc: 'Search Console', ga4: 'Analytics', ads: 'Google Ads', meta: 'Meta', tiktok: 'TikTok',
@@ -28,6 +29,7 @@ const COPY = {
     saveMeta: 'Meta-nı saxla', saveTt: 'TikTok-u saxla',
     off: 'Ayır',
     who: 'Kim nə görür',
+    defaultsNote: 'İşarələr rolun ilkin seçimidir. Dəyişiklik «İcazələri saxla» ilə yazılır.',
     writes: 'Yazmağa icazə ver (yenə də hər əməliyyat sizin təsdiqinizi gözləyir)',
     writesWarn: 'Bunu açsanız işçi sizdən təsdiq istəyə bilər. Saxlama və təsdiq kompüterdə ayrıca pəncərə açır: orada İcazə ver seçilməyincə heç nə yazılmır.',
     saveAccess: 'İcazələri saxla',
@@ -39,8 +41,9 @@ const COPY = {
   },
   en: {
     title: 'Accounts', back: 'Back to settings',
-    lead: 'Staff read real numbers from here. Writes (budget, pause, sitemap) stay off until you approve each one.',
-    check: 'Check', checking: 'Checking…',
+    lead: 'Staff read numbers from these accounts. Budget, pause and sitemap changes wait until you approve them.',
+    statusH: 'Status',
+    check: 'Check again', checking: 'Checking…',
     ok: 'Connected', missing: 'Not configured', bad: 'Error',
     recommend: 'Most reliable for Search Console and Analytics: a Google Cloud service-account key. Add its email as a user in Search Console and GA4. Steps: docs/HESABLAR.md.',
     sa: 'Service account JSON', saPick: 'Choose key file', saOk: 'Service account saved. Add this email to the sites.',
@@ -62,6 +65,7 @@ const COPY = {
     saveMeta: 'Save Meta', saveTt: 'Save TikTok',
     off: 'Disconnect',
     who: 'Who can read what',
+    defaultsNote: 'Checks start from each role. Save access writes any change.',
     writes: 'Allow writes (each action still waits for your approval)',
     writesWarn: 'Staff can ask for a sitemap, a pause or a budget change. Saving and approving opens a window on this computer. Nothing is written until you choose Allow.',
     saveAccess: 'Save access',
@@ -73,6 +77,28 @@ const COPY = {
   },
 };
 const STATUS = { ok: 'ok', not_configured: 'missing', error: 'bad' };
+const SOURCES = ['gsc', 'ga4', 'ads', 'meta', 'tiktok'];
+const ARG_KEYS = ['customerId', 'campaignId', 'status', 'amount', 'sitemapUrl'];
+
+function pendingLine(row) {
+  const args = row.args && typeof row.args === 'object' ? row.args : {};
+  const bits = [row.agentId, row.action];
+  for (const key of ARG_KEYS) if (args[key] != null && args[key] !== '') bits.push(String(args[key]));
+  for (const [key, value] of Object.entries(args)) {
+    if (ARG_KEYS.includes(key) || value == null || typeof value === 'object') continue;
+    bits.push(`${key}: ${value}`);
+  }
+  return bits.map(part => esc(part)).join(' · ');
+}
+
+function accessMatrix(agents, t) {
+  const heads = SOURCES.map(id => `<span>${esc(t[id] || id)}</span>`).join('');
+  const rows = agents.map(agent => `<div class="cn-row">
+    <span class="cn-who"><b>${esc(agent.name)}</b><small>${esc(agent.role || '')}</small></span>
+    <div class="cn-cells">${SOURCES.map(id => `<label class="cn-cell"><input type="checkbox" data-agent="${esc(agent.id)}" value="${id}"${agent.providers?.includes(id) ? ' checked' : ''} aria-label="${esc(agent.name)}, ${esc(t[id] || id)}"><span aria-hidden="true">${esc(t[id] || id)}</span></label>`).join('')}</div>
+  </div>`).join('');
+  return `<div class="cn-matrix-h" aria-hidden="true"><span></span><div class="cn-heads">${heads}</div></div>${rows}`;
+}
 
 let opened = Promise.resolve();
 async function api(path, body) {
@@ -123,51 +149,63 @@ export function mountConnections(root, { lang = 'az', onBack }) {
   function paint() {
     const items = view?.items || [];
     const email = view?.google?.email || '';
-    root.innerHTML = `<h1 tabindex="-1">${esc(t.title)}</h1>
-      <p class="su-lead">${esc(t.lead)}</p>
+    const chip = item => `<span class="chip ${esc(STATUS[item.status] || '')}">${esc(t[STATUS[item.status]] || item.status)}</span>`;
+    root.innerHTML = `<div class="cn-page">
+      <div class="cn-intro"><h1 tabindex="-1">${esc(t.title)}</h1><p class="su-lead">${esc(t.lead)}</p></div>
       ${msg ? `<p class="su-note ${bad ? 'warn' : 'ok'}" role="status">${esc(msg)}</p>` : ''}
-      <p><button type="button" class="btn" id="cnCheck">${esc(t.check)}</button></p>
-      <ul class="cn-list">${items.map(item => `<li><b>${esc(item.label)}</b> <span class="chip">${esc(t[STATUS[item.status]] || item.status)}</span><span class="small muted">${esc(item.reason || '')}</span></li>`).join('')}</ul>
-      ${(view?.pending || []).length ? `<h2>${esc(t.pending)}</h2><ul class="cn-list">${view.pending.map(row => `<li><span>${esc(row.agentId)} · ${esc(row.action)} · ${esc(JSON.stringify(row.args))}</span>
-        <button type="button" class="btn sm" data-yes="${esc(row.id)}">${esc(t.approve)}</button>
-        <button type="button" class="btn sm" data-no="${esc(row.id)}">${esc(t.reject)}</button></li>`).join('')}</ul>` : ''}
-      <h2>${esc(t.sa)}</h2>
-      <p class="small muted">${esc(t.recommend)}</p>
-      ${email ? `<p><span class="small">${esc(t.email)}</span><br><code id="cnEmail">${esc(email)}</code> <button type="button" class="btn sm" id="cnCopy">${esc(t.copy)}</button></p>` : ''}
-      <p><input type="file" id="cnSa" accept="application/json,.json" class="sr-only"><label for="cnSa" class="btn">${esc(t.saPick)}</label></p>
-      <h2>${esc(t.oauth)}</h2>
-      <p class="small muted">${esc(t.oauthHint)} <code>${esc(redirect)}</code></p>
-      ${field('cnId', t.clientId)}
-      ${field('cnSecret', t.secret, 'password')}
-      <p class="su-check"><label><input type="checkbox" id="cnGsc" checked> ${esc(t.gsc)}</label>
-        <label><input type="checkbox" id="cnGa4" checked> ${esc(t.ga4)}</label>
-        <label><input type="checkbox" id="cnAds"> ${esc(t.ads)}</label></p>
-      <p><button type="button" class="btn primary" id="cnGo">${esc(t.connect)}</button>
-        ${view?.google?.connected ? `<button type="button" class="btn" id="cnOff">${esc(t.disconnect)}</button>` : ''}</p>
-      <h2>${esc(t.discover)}</h2>
-      <p><button type="button" class="btn" id="cnFind">${esc(t.discover)}</button></p>
-      <div id="cnFound"></div>
-      ${field('cnDev', t.devToken, 'password')}
-      <p class="small muted">${esc(t.tokenHint)}</p>
-      ${view?.ads?.developerToken ? `<p class="small">${esc(t.tokenSaved)}</p>` : ''}
-      ${field('cnLogin', t.login)}
-      <p><button type="button" class="btn" id="cnDevSave">${esc(t.saveToken)}</button></p>
-      <details><summary>${esc(t.more)}</summary>
+      <section class="card cn-card" aria-labelledby="cnStatH">
+        <div class="cn-card-h"><h2 id="cnStatH">${esc(t.statusH)}</h2><button type="button" class="btn" id="cnCheck">${esc(t.check)}</button></div>
+        <ul class="cn-list">${items.map(item => `<li><div><b>${esc(item.label)}</b>${item.reason ? `<span class="small muted">${esc(item.reason)}</span>` : ''}</div>${chip(item)}</li>`).join('')}</ul>
+        ${(view?.pending || []).length ? `<h3>${esc(t.pending)}</h3><ul class="cn-list">${view.pending.map(row => `<li class="cn-pending"><span>${pendingLine(row)}</span>
+          <span class="cn-actions"><button type="button" class="btn sm primary" data-yes="${esc(row.id)}">${esc(t.approve)}</button>
+          <button type="button" class="btn sm danger" data-no="${esc(row.id)}">${esc(t.reject)}</button></span></li>`).join('')}</ul>` : ''}
+      </section>
+      <section class="card cn-card" aria-labelledby="cnSaH">
+        <h2 id="cnSaH"><span class="cn-step">1</span>${esc(t.sa)}</h2>
+        <p class="small muted">${esc(t.recommend)}</p>
+        ${email ? `<p><span class="small">${esc(t.email)}</span><br><code id="cnEmail">${esc(email)}</code> <button type="button" class="btn sm" id="cnCopy">${esc(t.copy)}</button></p>` : ''}
+        <p class="cn-actions"><span class="su-file"><input type="file" id="cnSa" accept="application/json,.json" class="sr-only"><label for="cnSa" class="btn primary">${esc(t.saPick)}</label></span></p>
+      </section>
+      <section class="card cn-card" aria-labelledby="cnGoH">
+        <h2 id="cnGoH"><span class="cn-step">2</span>${esc(t.oauth)}</h2>
+        <p class="small muted">${esc(t.oauthHint)} <code>${esc(redirect)}</code></p>
+        ${field('cnId', t.clientId)}
+        ${field('cnSecret', t.secret, 'password')}
+        <div class="cn-checks"><label class="check"><input type="checkbox" id="cnGsc" checked> ${esc(t.gsc)}</label>
+          <label class="check"><input type="checkbox" id="cnGa4" checked> ${esc(t.ga4)}</label>
+          <label class="check"><input type="checkbox" id="cnAds"> ${esc(t.ads)}</label></div>
+        <p class="cn-actions"><button type="button" class="btn primary" id="cnGo">${esc(t.connect)}</button>
+          ${view?.google?.connected ? `<button type="button" class="btn danger" id="cnOff">${esc(t.disconnect)}</button>` : ''}</p>
+        <h3>${esc(t.devToken)}</h3>
+        ${field('cnDev', t.devToken, 'password')}
+        <p class="small muted">${esc(t.tokenHint)}</p>
+        ${view?.ads?.developerToken ? `<p class="small">${esc(t.tokenSaved)}</p>` : ''}
+        ${field('cnLogin', t.login)}
+        <p class="cn-actions"><button type="button" class="btn" id="cnDevSave">${esc(t.saveToken)}</button></p>
+      </section>
+      <section class="card cn-card" aria-labelledby="cnFindH">
+        <h2 id="cnFindH"><span class="cn-step">3</span>${esc(t.discover)}</h2>
+        <p class="cn-actions"><button type="button" class="btn" id="cnFind">${esc(t.discover)}</button></p>
+        <div id="cnFound"></div>
+      </section>
+      <details class="card cn-card"><summary>${esc(t.more)}</summary>
         ${field('cnMetaTok', t.metaToken, 'password')}
         ${field('cnMetaAct', t.metaAct)}
-        <p><button type="button" class="btn sm" id="cnMeta">${esc(t.saveMeta)}</button> <button type="button" class="btn sm" id="cnMetaOff">${esc(t.off)}</button></p>
+        <p class="cn-actions"><button type="button" class="btn sm" id="cnMeta">${esc(t.saveMeta)}</button> <button type="button" class="btn sm danger" id="cnMetaOff">${esc(t.off)}</button></p>
         ${field('cnTtTok', t.ttToken, 'password')}
         ${field('cnTtId', t.ttId)}
-        <p><button type="button" class="btn sm" id="cnTt">${esc(t.saveTt)}</button> <button type="button" class="btn sm" id="cnTtOff">${esc(t.off)}</button></p>
+        <p class="cn-actions"><button type="button" class="btn sm" id="cnTt">${esc(t.saveTt)}</button> <button type="button" class="btn sm danger" id="cnTtOff">${esc(t.off)}</button></p>
       </details>
-      <h2>${esc(t.who)}</h2>
-      <div class="cn-access">${(view?.access || []).map(agent => `<fieldset><legend>${esc(agent.name)} · ${esc(agent.role)}</legend>
-        ${['gsc', 'ga4', 'ads', 'meta', 'tiktok'].map(id => `<label><input type="checkbox" data-agent="${esc(agent.id)}" value="${id}"${agent.providers.includes(id) ? ' checked' : ''}> ${esc(t[id] || id)}</label>`).join(' ')}
-      </fieldset>`).join('')}</div>
-      <p class="su-note warn">${esc(t.writesWarn)}</p>
-      <label class="su-check"><input type="checkbox" id="cnWrites"${view?.writes ? ' checked' : ''}> ${esc(t.writes)}</label>
-      <p><button type="button" class="btn" id="cnAccess">${esc(t.saveAccess)}</button></p>
-      <p><button type="button" class="btn" id="cnBack">${esc(t.back)}</button></p>`;
+      <details class="card cn-card">
+        <summary id="cnWhoH">${esc(t.who)}</summary>
+        <p class="small muted">${esc(t.defaultsNote)}</p>
+        <div class="cn-matrix">${accessMatrix(view?.access || [], t)}</div>
+        <p class="su-note warn">${esc(t.writesWarn)}</p>
+        <label class="check"><input type="checkbox" id="cnWrites"${view?.writes ? ' checked' : ''}> ${esc(t.writes)}</label>
+        <p class="cn-actions"><button type="button" class="btn primary" id="cnAccess">${esc(t.saveAccess)}</button></p>
+      </details>
+      <p class="cn-actions"><button type="button" class="btn ghost" id="cnBack">${esc(t.back)}</button></p>
+    </div>`;
     const login = (view?.selected?.ads || []).find(row => row.loginCustomerId)?.loginCustomerId || '';
     const loginInput = root.querySelector('#cnLogin');
     if (loginInput && !draft?.cnLogin) loginInput.value = login;
@@ -210,7 +248,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
         ${(found.ads || []).map(row => `<label><input type="checkbox" data-pick="ads" value="${esc(row.customerId)}" data-label="${esc(row.label)}"${ticked('ads', row.customerId, ads.has(row.customerId)) ? ' checked' : ''}> ${esc(row.label || row.customerId)}</label>`).join('')}
       </div>
       ${!(found.gsc || []).length && !(found.ga4 || []).length && !(found.ads || []).length ? `<p class="small muted">${esc(t.none)}</p>` : ''}
-      <p><button type="button" class="btn primary" id="cnSavePick">${esc(t.savePick)}</button></p>`;
+      <p class="cn-actions"><button type="button" class="btn primary" id="cnSavePick">${esc(t.savePick)}</button></p>`;
     box.querySelector('#cnSavePick')?.addEventListener('click', savePick);
   }
 
@@ -218,6 +256,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     root.querySelector('#cnBack')?.addEventListener('click', () => onBack?.());
     root.querySelector('#cnCheck')?.addEventListener('click', async event => {
       event.currentTarget.disabled = true;
+      event.currentTarget.setAttribute('aria-busy', 'true');
       try { view = await api('/api/connections?probe=1'); say(''); }
       catch (error) { say(error.message, true); }
     });
@@ -239,6 +278,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     });
     root.querySelector('#cnGo')?.addEventListener('click', async event => {
       event.currentTarget.disabled = true;
+      event.currentTarget.setAttribute('aria-busy', 'true');
       const services = ['gsc', 'ga4', 'ads'].filter(id => root.querySelector('#cn' + (id === 'gsc' ? 'Gsc' : id === 'ga4' ? 'Ga4' : 'Ads'))?.checked);
       try {
         const data = await api('/api/connections/google/start', {
@@ -255,6 +295,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     });
     root.querySelector('#cnFind')?.addEventListener('click', async event => {
       event.currentTarget.disabled = true;
+      event.currentTarget.setAttribute('aria-busy', 'true');
       try { found = await api('/api/connections/discover', {}); say(''); }
       catch (error) { say(error.message, true); }
     });

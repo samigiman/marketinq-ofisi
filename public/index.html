@@ -14,6 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Ulduz Marketinq: ofis</title>
 <link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/ofis.css">
 <link rel="stylesheet" href="css/workspace.css">
 <link rel="stylesheet" href="css/market-career.css">
@@ -38,8 +39,10 @@
   <div id="officeUpdate" class="update-corner"></div>
   <button class="iconbtn bar-manage" id="barManage" type="button" aria-controls="officeManage" aria-expanded="false"></button>
 </header>
-<button class="scene-edge" id="btnNavigate" type="button" aria-controls="sceneMenu" aria-expanded="false">Bina</button>
-<button class="scene-edge" id="btnManage" type="button" aria-controls="officeManage" aria-expanded="false">İdarəetmə</button>
+<div class="scene-edges">
+  <button class="scene-edge" id="btnNavigate" type="button" aria-controls="sceneMenu" aria-expanded="false">Bina</button>
+  <button class="scene-edge" id="btnManage" type="button" aria-controls="officeManage" aria-expanded="false">İdarəetmə</button>
+</div>
 <div id="commandBar" class="command-bar">
   <nav id="dock" aria-label="Bölmələr"></nav>
   <div id="sceneViewTools" class="scene-tools" role="group" aria-label="Kamera alətləri" hidden></div>
@@ -75,7 +78,7 @@
     <section id="messagingPage" hidden></section>
     <section id="settingsPage" hidden>
       <div id="sceneTools"></div>
-      <a class="btn workspace-link local-workspace" id="manageSettings" href="/setup.html">Ofis ayarlarını aç</a>
+      <a class="btn primary workspace-link local-workspace" id="manageSettings" href="/setup.html">Ofis ayarlarını aç</a>
     </section>
     <a class="btn workspace-link" id="operationsLink" href="/operations.html">İdarəetmə panelini aç</a>
   </div>
