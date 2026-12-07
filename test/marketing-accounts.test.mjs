@@ -473,17 +473,19 @@ test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', as
   } finally { await h.stop(); }
 });
 
-function fakeSpawn({ code = 0, out = '', error = false } = {}) {
+function fakeSpawn({ code = 0, out = '', error = false, exitFirst = false } = {}) {
   return () => {
     const handlers = {};
     const child = {
-      stdout: { on(event, fn) { if (event === 'data' && out) fn(out); } },
+      stdout: { on(event, fn) { if (event === 'data') handlers.data = fn; } },
       on(event, fn) { handlers[event] = fn; },
       kill() {},
     };
     queueMicrotask(() => {
-      if (error) handlers.error?.(new Error('yoxdur'));
-      else handlers.exit?.(code);
+      if (error) { handlers.error?.(new Error('yoxdur')); return; }
+      if (exitFirst) handlers.exit?.(code);
+      if (out) handlers.data?.(out);
+      handlers.close?.(code);
     });
     return child;
   };
@@ -507,6 +509,31 @@ test('ekran təsdiqi başlıqla açılmır: ləğv, vaxt və əskik pəncərə y
   assert.equal(await decideOwner('/api/connections/approve', {
     platform: 'linux', tty: false, lock, spawnImpl: fakeSpawn({ code: 0 }),
   }), false);
+  assert.equal(await decideOwner('/api/connections/approve', {
+    platform: 'darwin', tty: true, lock: { held: false },
+    spawnImpl: fakeSpawn({ out: 'button returned:İcazə ver, gave up:false', exitFirst: true }),
+  }), true);
+  assert.equal(await decideOwner('/api/connections/approve', {
+    platform: 'darwin', tty: true, lock: { held: false }, spawnImpl: fakeSpawn({ code: null }),
+  }), false);
+  const seen = [];
+  const capture = platform => (cmd, args) => { seen.push([platform, cmd, args]); return fakeSpawn({ code: 1 })(); };
+  await decideOwner('/api/connections/settings', { platform: 'win32', tty: false, lock: { held: false }, spawnImpl: capture('win32') });
+  await decideOwner('/api/connections/settings', { platform: 'linux', tty: false, lock: { held: false }, spawnImpl: capture('linux') });
+  assert.match(seen.find(row => row[0] === 'win32')[2].at(-1), /MessageBoxDefaultButton\]::Button2/);
+  assert.ok(seen.find(row => row[0] === 'linux')[2].includes('--default-cancel'));
+  const previous = process.env.OFIS_OWNER_CONFIRM;
+  process.env.OFIS_OWNER_CONFIRM = 'deny';
+  try {
+    let opened = false;
+    assert.equal(await decideOwner('/api/connections/approve', {
+      platform: 'darwin', tty: false, lock: { held: false }, spawnImpl: () => { opened = true; return fakeSpawn({ code: 0 })(); },
+    }), false);
+    assert.equal(opened, false);
+  } finally {
+    if (previous === undefined) delete process.env.OFIS_OWNER_CONFIRM;
+    else process.env.OFIS_OWNER_CONFIRM = previous;
+  }
 });
 
 test('cli: hesab yoxdursa not configured yazır və 0 ilə çıxır', async () => {

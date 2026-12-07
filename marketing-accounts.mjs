@@ -179,6 +179,7 @@ export function ownerQuestion(action) {
 
 // Başlıq təqlidi kifayət deyil. Ofis prosesi ekranda pəncərə açır; yerli HTTP müştərisi onu basa bilməz.
 export function decideOwner(action, { spawnImpl = spawn, platform = process.platform, tty = process.stdin.isTTY, lock = ownerLock } = {}) {
+  if (process.env.OFIS_OWNER_CONFIRM === 'deny') return Promise.resolve(false);
   if (lock.held) return Promise.resolve(false);
   lock.held = true;
   const question = ownerQuestion(action);
@@ -198,10 +199,10 @@ function askGui(question, spawnImpl, platform) {
     args = ['-e', `display dialog ${JSON.stringify(question)} buttons {"Ləğv et", "İcazə ver"} default button "Ləğv et" cancel button "Ləğv et" with title "Marketinq ofisi" giving up after 45`];
   } else if (platform === 'win32') {
     cmd = 'powershell.exe';
-    args = ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show('${question.replace(/'/g, "''")}','Marketinq ofisi','YesNo','Warning'); if ($r -ne 'Yes') { exit 1 }`];
+    args = ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show('${question.replace(/'/g, "''")}','Marketinq ofisi',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Warning,[System.Windows.Forms.MessageBoxDefaultButton]::Button2); if ($r -ne 'Yes') { exit 1 }`];
   } else {
     cmd = 'zenity';
-    args = ['--question', '--title=Marketinq ofisi', `--text=${question}`, '--timeout=45', '--ok-label=İcazə ver', '--cancel-label=Ləğv et'];
+    args = ['--question', '--default-cancel', '--title=Marketinq ofisi', `--text=${question}`, '--timeout=45', '--ok-label=İcazə ver', '--cancel-label=Ləğv et'];
   }
   if (platform !== 'darwin' && platform !== 'win32' && spawnImpl === spawn && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
     return Promise.resolve('missing');
@@ -218,10 +219,10 @@ function askGui(question, spawnImpl, platform) {
     timer = setTimeout(() => { child.kill?.(); finish('no'); }, 50_000);
     child.stdout?.on?.('data', chunk => { out += chunk; });
     child.on('error', () => finish('missing'));
-    child.on('exit', code => {
-      if (code == null) return finish('missing');
-      if (platform === 'darwin') finish(code === 0 && out.includes('İcazə ver') && !out.includes('gave up:true') ? 'yes' : 'no');
-      else finish(code === 0 ? 'yes' : 'no');
+    child.on('close', code => {
+      if (code !== 0) return finish('no');
+      if (platform === 'darwin') finish(out.includes('İcazə ver') && !out.includes('gave up:true') ? 'yes' : 'no');
+      else finish('yes');
     });
   });
 }
