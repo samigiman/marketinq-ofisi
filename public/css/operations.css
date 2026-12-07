@@ -24,7 +24,8 @@ html:has(body.operations),body.operations{height:auto;min-height:100%;overflow:a
 .ops-toolbar input{width:100%}
 #campaignSearch label,#archiveSearch label{flex:1;max-width:590px}
 #newTask label:nth-child(2){flex:1;min-width:min(100%,220px)}
-.ops-empty{margin:0;padding:var(--s3) var(--s4);max-width:46ch;border:1px solid var(--line);border-radius:var(--r);background:var(--field);color:var(--ink)}
+.ops-empty{display:grid;justify-items:center;gap:var(--s3);margin:var(--s5) auto;padding:var(--s5) var(--s4);max-width:36ch;border:1px solid var(--line);border-radius:var(--r);background:var(--field);color:var(--ink);text-align:center}
+.ops-empty p{margin:0}
 .ops-form{display:grid;gap:12px;align-content:start}.ops-form label:not(.ops-check){display:grid;gap:4px}
 .operations dialog.dlg{width:min(560px,calc(100dvw - 32px))}
 .operations dialog .ops-form>.btn.primary{position:sticky;bottom:0;z-index:1;box-shadow:0 -16px 0 var(--bg-raised)}

@@ -2349,7 +2349,7 @@ async function body(req) {
   const s = Buffer.concat(parts).toString('utf8'); // baytlar sonda birləşir: Azərbaycan hərfləri bölünmür
   try { return s ? JSON.parse(s) : {}; } catch { throw Object.assign(new Error('JSON oxunmadı'), { code: 400 }); }
 }
-// Hər cavaba: MIME-sniffing və iframe qadağan, istinad göndərilmir. CSP yalnız HTML-ə: three.js yerli (public/vendor), şriftlər sistem şriftləridir, kənar sorğu yoxdur.
+// Hər cavaba: MIME-sniffing və iframe qadağan, istinad göndərilmir. CSP yalnız HTML-ə: three.js və IBM Plex yerlidir (public/vendor), kənar sorğu yoxdur.
 const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' };
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 

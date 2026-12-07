@@ -25,7 +25,7 @@ const text = {
   accept: ['Mərhələni qəbul et', 'Accept stage'], pause: ['Fasilə ver', 'Pause'], cancel: ['Ləğv et', 'Cancel'],
   resume: ['Davam et', 'Resume'], output: ['Nəticəni aç', 'Open result'], retry: ['Təkrar başlat', 'Retry'],
   empty: ['Nəticə tapılmadı', 'No results'],
-  emptyCampaign: ['Hələ kampaniya yoxdur. «Yeni kampaniya» ilə başlayın.', 'No campaigns yet. Start with New campaign.'],
+  emptyCampaign: ['Hələ kampaniya yoxdur. Birincisini buradan başladın.', 'No campaigns yet. Start the first one here.'],
   emptySearch: ['Bu axtarışa uyğun nəticə yoxdur.', 'Nothing matches this search.'],
   emptyWork: ['Hələ tapşırıq yoxdur. Yuxarıdan birini göndərin.', 'No tasks yet. Send one from the form above.'],
   emptyArchive: ['Arxiv boşdur. Bitən işlərin sənədləri burada görünəcək.', 'The archive is empty. Finished documents will show up here.'],
@@ -163,7 +163,13 @@ async function loadCampaigns(append = false) {
   const { body, total } = await read('/api/campaigns?' + params);
   campaignList.rows = append ? campaignList.rows.concat(body) : body;
   campaignList.total = total;
-  $('campaigns').innerHTML = campaignList.rows.map(campaignCard).join('') || `<p class="ops-empty">${campaignList.q ? t('emptySearch') : t('emptyCampaign')}</p>`;
+  const noCampaigns = !campaignList.q && campaignList.rows.length === 0;
+  $('campaignSearch').hidden = noCampaigns;
+  $('newCampaign').hidden = readOnly || noCampaigns;
+  $('campaigns').innerHTML = campaignList.rows.map(campaignCard).join('') || (campaignList.q
+    ? `<p class="ops-empty">${t('emptySearch')}</p>`
+    : `<div class="ops-empty"><p>${t('emptyCampaign')}</p>${readOnly ? '' : `<button type="button" class="btn primary" id="emptyCampaign">${t('newCampaign')}</button>`}</div>`);
+  $('emptyCampaign')?.addEventListener('click', () => $('newCampaign').click());
   for (const [id, marked] of old) {
     const item = $('campaigns').querySelector(`[data-campaign="${CSS.escape(id)}"]`);
     if (!item) continue;

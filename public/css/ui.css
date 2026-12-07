@@ -31,6 +31,8 @@
 .btn.primary:disabled:hover,.btn.primary[disabled]:hover{background:#d5dbd7;border-color:#d5dbd7;color:#3d4743}
 .btn.ghost:disabled:hover,.btn.danger:disabled:hover{background:transparent}
 a.btn.primary,a.btn.primary:hover{color:var(--acc-ink)}
+.su-file{display:inline-flex}
+.su-file:focus-within .btn{outline:2px solid var(--ink);outline-offset:2px}
 .btn[aria-busy="true"]{cursor:progress;pointer-events:none}
 .btn[aria-busy="true"]::after{
   content:"";width:14px;height:14px;flex:none;border-radius:50%;

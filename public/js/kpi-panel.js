@@ -15,7 +15,7 @@ const labels = {
   title: ['KPI hesabatı', 'KPI report'], campaign: ['Kampaniya', 'Campaign'],
   all: ['Hamısı', 'All campaigns'], report: ['Hesabat', 'Report'],
   more: ['Daha əvvəlki hesabatlar', 'Older reports'], loading: ['Yüklənir…', 'Loading…'],
-  csv: ['KPI hesabatı (CSV)', 'KPI report (CSV)'], upload: ['CSV-ni yüklə', 'Upload CSV'],
+  csv: ['KPI hesabatı (CSV)', 'KPI report (CSV)'], choose: ['CSV seç', 'Choose CSV'], upload: ['CSV-ni yüklə', 'Upload CSV'],
   template: ['CSV şablonu', 'CSV template'],
   analyze: ['Agentə təhlil etdir', 'Have an agent analyze'],
   hint: ['Hər mənbə və dövr üçün bir sətir. Seçilmiş kampaniya yeni hesabatlara bağlanır.', 'Use one row per source and period. New reports are linked to the selected campaign.'],
@@ -42,9 +42,9 @@ export const kpiPanel = `<section class="wide" aria-labelledby="kpiH">
     <span id="kpiAnalysisResult"></span>
   </div>
   <form id="kpiImport" class="kpi-import" hidden>
-    <div class="kpi-input"><label for="kpiFile" data-kpi-label="csv">${labels.csv[0]}</label>
-      <input type="file" id="kpiFile" accept=".csv,text/csv" required></div>
-    <button type="submit" class="btn sm" data-kpi-label="upload">${labels.upload[0]}</button>
+    <div class="kpi-input"><span class="su-file"><input type="file" id="kpiFile" class="sr-only" accept=".csv,text/csv"><label for="kpiFile" class="btn" id="kpiFileBtn" data-kpi-label="choose">${labels.choose[0]}</label></span>
+      <span id="kpiFileName" class="small muted"></span></div>
+    <button type="submit" class="btn primary" data-kpi-label="upload">${labels.upload[0]}</button>
     <a class="flink small" href="/api/kpi/template" download data-kpi-label="template">${labels.template[0]}</a>
     <p class="hint" data-kpi-label="hint">${labels.hint[0]}</p>
   </form>
@@ -165,6 +165,10 @@ export function wireKpiPanel(callback = () => {}, { analysis = false } = {}) {
   element('kpiHistory').onchange = event => { selectedId = event.target.value; paint(); };
   element('kpiMore').onclick = () => refreshKpi({ append: true });
   element('kpiAnalyze').onclick = analyzeReport;
+  element('kpiFile').onchange = () => {
+    const named = element('kpiFileName');
+    if (named) named.textContent = element('kpiFile').files?.[0]?.name || '';
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     const input = element('kpiFile'), submit = form.querySelector('button');
@@ -175,6 +179,8 @@ export function wireKpiPanel(callback = () => {}, { analysis = false } = {}) {
     try {
       const result = await live.importKpi(file, element('kpiFilter').value);
       input.value = '';
+      const named = element('kpiFileName');
+      if (named) named.textContent = '';
       selectedId = result.report.id;
       await refreshKpi();
       message(l(`${result.imported} hesabat yükləndi.`,

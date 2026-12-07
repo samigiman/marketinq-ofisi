@@ -21,12 +21,15 @@ body.su{background:var(--workspace-surface)}
 /* Adlar ilkin halda görünür; «Adları göstər» düyməsi onları gizlədə bilər (seçilmiş və yaxındakı işçi qalır). */
 .office-workspace.hide-names .lbl:not(.sel):not(.near) .tag:not(:hover):not(:focus){opacity:0}
 .office-workspace .lbl .tag{transition:opacity .14s}
-.scene-edge{
-  position:fixed;z-index:11;inset-block-start:calc(12px + var(--sa-t));inset-inline-end:calc(12px + var(--sa-r));inset-inline-start:auto;
-  display:flex;align-items:center;width:max-content;min-height:var(--hit);border:0;background:transparent;padding:0;transition:opacity .16s
+.scene-edges{
+  position:fixed;z-index:11;top:calc(12px + var(--sa-t));right:calc(12px + var(--sa-r));
+  display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;
+  max-width:calc(100vw - 24px - var(--sa-l) - var(--sa-r))
 }
-#btnNavigate{translate:calc(-100% - 8px)}
-#btnManage{translate:none}
+.scene-edge{
+  position:static;inset:auto;translate:none;display:flex;align-items:center;width:auto;min-height:var(--hit);
+  border:0;background:transparent;padding:0;transition:opacity .16s
+}
 .scene-edge span,.scene-hint{
   display:flex;align-items:center;gap:8px;padding:0 12px;min-height:var(--hit);border:1px solid var(--line);
   border-radius:var(--r);background:var(--bg-raised);box-shadow:none;font-size:var(--fs-2);font-weight:600;
@@ -48,8 +51,8 @@ body.su{background:var(--workspace-surface)}
 .update-corner{position:fixed;z-index:11;inset-block-start:calc(12px + var(--sa-t));inset-inline-start:calc(12px + var(--sa-l))}
 .update-corner:empty{display:none}
 .update-corner .upd-chip .chip{min-height:var(--hit);padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised);box-shadow:none;font-size:var(--fs-2);font-weight:600}
-.immersive-office :is(.scene-edge,.scene-hint,.office-bar,#dock){display:none}
-.scene-unavailable :is(.scene-edge,.scene-tools,.walk-pad,.scene-hint,.office-bar,.command-bar){display:none}
+.immersive-office :is(.scene-edges,.scene-hint,.office-bar,#dock){display:none}
+.scene-unavailable :is(.scene-edges,.scene-tools,.walk-pad,.scene-hint,.office-bar,.command-bar){display:none}
 .scene-tools .iconbtn,.walk-pad .iconbtn{width:var(--hit);height:var(--hit);border-radius:var(--r);color:var(--ink)}
 .scene-tools .iconbtn[aria-pressed=true],.walk-pad button[data-moving]{background:var(--acc-soft);color:var(--acc)}
 .walk-pad{
@@ -161,8 +164,6 @@ body.su{background:var(--workspace-surface)}
 }
 @media(max-width:620px){
   .office-monogram{flex-basis:28px;width:28px;height:28px;font-size:13px}
-  .scene-edge span{width:44px;height:44px;overflow:hidden;gap:30px;padding:0 12px}
-  .scene-edge span svg{flex-shrink:0}
 }
 @media(prefers-reduced-motion:reduce){
   .scene-edge,.scene-tools,.office-workspace .lbl .tag,.life-switch::after{transition:none}
@@ -301,7 +302,8 @@ dialog.social-dlg{width:min(640px,calc(100% - 32px));height:calc(100% - 48px);ma
 @media(max-width:900px){
   :root{--bar-top:calc(56px + var(--sa-t));--bar-bot:calc(64px + var(--sa-b));--kb:0px;--sheet-gap:8px}
   .office-workspace #stage{inset:var(--bar-top) 0 var(--bar-bot) 0}
-  .office-workspace .scene-edge{display:none}
+  .scene-edges{top:calc(var(--bar-top) + 8px);right:calc(8px + var(--sa-r));z-index:12}
+  .office-workspace .scene-edge{display:flex}
   .office-bar{
     top:0;left:0;right:0;max-width:none;min-height:var(--bar-top);gap:6px;
     padding:var(--sa-t) calc(4px + var(--sa-r)) 0 calc(12px + var(--sa-l));
@@ -311,7 +313,7 @@ dialog.social-dlg{width:min(640px,calc(100% - 32px));height:calc(100% - 48px);ma
   .bar-brand b{font-size:16px}
   #barLogo{flex-basis:30px;width:30px;height:30px;font-size:14px}
   #barMode{padding-left:8px}
-  .bar-manage{display:inline-grid;flex:none;width:44px;height:44px;color:var(--workspace-ink)}
+  .bar-manage{display:none}
   .office-bar .update-corner .upd-chip{min-width:44px;min-height:44px;justify-content:center}
   .office-bar .update-corner .upd-chip .chip{width:36px;min-height:36px;padding:0;justify-content:center;font-size:0;gap:0;overflow:hidden}
   .command-bar{display:contents}

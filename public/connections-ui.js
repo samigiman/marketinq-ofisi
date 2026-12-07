@@ -29,6 +29,7 @@ const COPY = {
     saveMeta: 'Meta-nı saxla', saveTt: 'TikTok-u saxla',
     off: 'Ayır',
     who: 'Kim nə görür',
+    defaultsNote: 'İşarələr rolun ilkin seçimidir. Dəyişiklik «İcazələri saxla» ilə yazılır.',
     writes: 'Yazmağa icazə ver (yenə də hər əməliyyat sizin təsdiqinizi gözləyir)',
     writesWarn: 'Bunu açsanız işçi sizdən təsdiq istəyə bilər. Saxlama və təsdiq kompüterdə ayrıca pəncərə açır: orada İcazə ver seçilməyincə heç nə yazılmır.',
     saveAccess: 'İcazələri saxla',
@@ -64,6 +65,7 @@ const COPY = {
     saveMeta: 'Save Meta', saveTt: 'Save TikTok',
     off: 'Disconnect',
     who: 'Who can read what',
+    defaultsNote: 'Checks start from each role. Save access writes any change.',
     writes: 'Allow writes (each action still waits for your approval)',
     writesWarn: 'Staff can ask for a sitemap, a pause or a budget change. Saving and approving opens a window on this computer. Nothing is written until you choose Allow.',
     saveAccess: 'Save access',
@@ -75,6 +77,28 @@ const COPY = {
   },
 };
 const STATUS = { ok: 'ok', not_configured: 'missing', error: 'bad' };
+const SOURCES = ['gsc', 'ga4', 'ads', 'meta', 'tiktok'];
+const ARG_KEYS = ['customerId', 'campaignId', 'status', 'amount', 'sitemapUrl'];
+
+function pendingLine(row) {
+  const args = row.args && typeof row.args === 'object' ? row.args : {};
+  const bits = [row.agentId, row.action];
+  for (const key of ARG_KEYS) if (args[key] != null && args[key] !== '') bits.push(String(args[key]));
+  for (const [key, value] of Object.entries(args)) {
+    if (ARG_KEYS.includes(key) || value == null || typeof value === 'object') continue;
+    bits.push(`${key}: ${value}`);
+  }
+  return bits.map(part => esc(part)).join(' · ');
+}
+
+function accessMatrix(agents, t) {
+  const heads = SOURCES.map(id => `<span>${esc(t[id] || id)}</span>`).join('');
+  const rows = agents.map(agent => `<div class="cn-row">
+    <span class="cn-who"><b>${esc(agent.name)}</b><small>${esc(agent.role || '')}</small></span>
+    <div class="cn-cells">${SOURCES.map(id => `<label class="cn-cell"><input type="checkbox" data-agent="${esc(agent.id)}" value="${id}"${agent.providers?.includes(id) ? ' checked' : ''} aria-label="${esc(agent.name)}, ${esc(t[id] || id)}"><span aria-hidden="true">${esc(t[id] || id)}</span></label>`).join('')}</div>
+  </div>`).join('');
+  return `<div class="cn-matrix-h" aria-hidden="true"><span></span><div class="cn-heads">${heads}</div></div>${rows}`;
+}
 
 let opened = Promise.resolve();
 async function api(path, body) {
@@ -132,7 +156,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
       <section class="card cn-card" aria-labelledby="cnStatH">
         <div class="cn-card-h"><h2 id="cnStatH">${esc(t.statusH)}</h2><button type="button" class="btn" id="cnCheck">${esc(t.check)}</button></div>
         <ul class="cn-list">${items.map(item => `<li><div><b>${esc(item.label)}</b>${item.reason ? `<span class="small muted">${esc(item.reason)}</span>` : ''}</div>${chip(item)}</li>`).join('')}</ul>
-        ${(view?.pending || []).length ? `<h3>${esc(t.pending)}</h3><ul class="cn-list">${view.pending.map(row => `<li class="cn-pending"><span>${esc(row.agentId)} · ${esc(row.action)}</span>
+        ${(view?.pending || []).length ? `<h3>${esc(t.pending)}</h3><ul class="cn-list">${view.pending.map(row => `<li class="cn-pending"><span>${pendingLine(row)}</span>
           <span class="cn-actions"><button type="button" class="btn sm primary" data-yes="${esc(row.id)}">${esc(t.approve)}</button>
           <button type="button" class="btn sm danger" data-no="${esc(row.id)}">${esc(t.reject)}</button></span></li>`).join('')}</ul>` : ''}
       </section>
@@ -172,15 +196,14 @@ export function mountConnections(root, { lang = 'az', onBack }) {
         ${field('cnTtId', t.ttId)}
         <p class="cn-actions"><button type="button" class="btn sm" id="cnTt">${esc(t.saveTt)}</button> <button type="button" class="btn sm danger" id="cnTtOff">${esc(t.off)}</button></p>
       </details>
-      <section class="card cn-card" aria-labelledby="cnWhoH">
-        <h2 id="cnWhoH">${esc(t.who)}</h2>
-        <div class="cn-access">${(view?.access || []).map(agent => `<fieldset><legend>${esc(agent.name)} · ${esc(agent.role)}</legend>
-          ${['gsc', 'ga4', 'ads', 'meta', 'tiktok'].map(id => `<label class="check"><input type="checkbox" data-agent="${esc(agent.id)}" value="${id}"${agent.providers.includes(id) ? ' checked' : ''}> ${esc(t[id] || id)}</label>`).join('')}
-        </fieldset>`).join('')}</div>
+      <details class="card cn-card">
+        <summary id="cnWhoH">${esc(t.who)}</summary>
+        <p class="small muted">${esc(t.defaultsNote)}</p>
+        <div class="cn-matrix">${accessMatrix(view?.access || [], t)}</div>
         <p class="su-note warn">${esc(t.writesWarn)}</p>
         <label class="check"><input type="checkbox" id="cnWrites"${view?.writes ? ' checked' : ''}> ${esc(t.writes)}</label>
         <p class="cn-actions"><button type="button" class="btn primary" id="cnAccess">${esc(t.saveAccess)}</button></p>
-      </section>
+      </details>
       <p class="cn-actions"><button type="button" class="btn ghost" id="cnBack">${esc(t.back)}</button></p>
     </div>`;
     const login = (view?.selected?.ads || []).find(row => row.loginCustomerId)?.loginCustomerId || '';
