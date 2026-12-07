@@ -926,11 +926,11 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     });
   }
 
-  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri, browser = false, panelHeader = '' }) {
+  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri, browser = false, panelCookie = '' }) {
     if (!pathname.startsWith('/api/connections')) return null;
     if (!local) return { status: 403, body: { error: 'Hesabları yalnız ofisin kompüterindən qoşmaq olar' } };
     if (Array.isArray(team)) roster = team;
-    if (ownerPost(pathname, method) && (!browser || panelHeader !== panelToken)) {
+    if (ownerPost(pathname, method) && (!browser || panelCookie !== panelToken)) {
       return { status: 403, body: { error: 'Bunu yalnız ayarlar səhifəsindən etmək olar' } };
     }
     try {
@@ -949,14 +949,12 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
       }
       if (method === 'GET' && pathname === '/api/connections') {
         if (query.get('probe') === '1') {
-          if (!browser || panelHeader !== panelToken) {
+          if (!browser || panelCookie !== panelToken) {
             return { status: 403, body: { error: 'Yoxlamanı yalnız ayarlar səhifəsindən etmək olar' } };
           }
           await doctor();
         }
-        const body = publicView(await read(), team);
-        if (browser) body.panel = panelToken;
-        return { status: 200, body };
+        return { status: 200, body: publicView(await read(), team) };
       }
       if (method !== 'POST') return { status: 405, body: { error: 'Bu üsul dəstəklənmir' } };
       if (pathname === '/api/connections/doctor') return { status: 200, body: await doctor() };
@@ -984,6 +982,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     file, read, view: async team => publicView(await read(), team), doctor, tool, brief, readyFor,
     beginOAuth, finishOAuth, saveServiceAccount, discover, select, saveAdsToken, saveMeta, saveTikTok,
     saveSettings, disconnect, approve, reject, writeMcpConfig, issueToken, agentFromAuth, handle,
+    panelCredential: panelToken,
   };
 }
 

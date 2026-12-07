@@ -1889,6 +1889,16 @@ const isLoopbackPeer = req => /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(re
 const isForwarded = req => FORWARD_HEADERS.some(h => req.headers[h] !== undefined);
 const isLocalRequest = req => isLocalHost(req) && isLoopbackPeer(req) && !isForwarded(req);
 // Ayarlar səhifəsinin öz fetch-i. Eyni mənşəli GET Origin göndərmir; POST göndərir.
+const panelCookieOf = req => {
+  const match = /(?:^|;\s*)ofis_panel=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
+  return match ? match[1] : '';
+};
+// Çərəz yalnız istifadəçinin ayarlar səhifəsini açdığı sənəd sorğusunda yazılır. API cavabı nişanı qaytarmır.
+const settingsNavigation = req => req.method === 'GET'
+  && req.headers['sec-fetch-dest'] === 'document'
+  && req.headers['sec-fetch-mode'] === 'navigate'
+  && req.headers['sec-fetch-user'] === '?1'
+  && (req.headers['sec-fetch-site'] === 'none' || req.headers['sec-fetch-site'] === 'same-origin');
 const ownerBrowser = req => {
   if (req.headers['sec-fetch-site'] !== 'same-origin') return false;
   const host = String(req.headers.host || '').split(',')[0].trim();
@@ -2445,7 +2455,7 @@ const server = http.createServer(async (req, res) => {
       const input = req.method === 'POST' ? await body(req) : {};
       const result = await marketing.handle({
         method: req.method, pathname: url.pathname, query: url.searchParams, body: input,
-        local: isLocalRequest(req), browser: ownerBrowser(req), panelHeader: String(req.headers['x-ofis-panel'] || ''),
+        local: isLocalRequest(req), browser: ownerBrowser(req), panelCookie: panelCookieOf(req),
         authorization: req.headers.authorization || '',
         team: TEAM.map(t => ({ id: t.id, name: t.name, role: t.role, skills: t.skills })),
         redirectUri: `http://127.0.0.1:${req.socket.localPort}/api/connections/oauth/callback`,
@@ -3226,7 +3236,11 @@ const server = http.createServer(async (req, res) => {
     const file = path.resolve(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep) || !existsSync(file)) { res.writeHead(404); return res.end('404'); }
     const ext = path.extname(file);
-    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-store', ...(ext === '.html' ? { 'content-security-policy': CSP } : {}) });
+    const headers = { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-store', ...(ext === '.html' ? { 'content-security-policy': CSP } : {}) };
+    if (url.pathname === '/setup.html' && settingsNavigation(req)) {
+      headers['set-cookie'] = `ofis_panel=${marketing.panelCredential}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`;
+    }
+    res.writeHead(200, headers);
     res.end(await readFile(file));
   } catch (e) {
     json(res, [400, 401, 403, 404, 409, 413, 422, 429, 502].includes(e.code) ? e.code : 500, { error: e.message });

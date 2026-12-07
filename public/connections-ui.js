@@ -74,19 +74,15 @@ const COPY = {
 };
 const STATUS = { ok: 'ok', not_configured: 'missing', error: 'bad' };
 
-let panel = '';
 let opened = Promise.resolve();
 async function api(path, body) {
   if (body || String(path).includes('probe=1')) await opened;
-  if ((body || String(path).includes('probe=1')) && !panel) throw new Error('Səhifəni yeniləyin');
   const headers = {};
   if (body) headers['content-type'] = 'application/json';
-  if (panel) headers['x-ofis-panel'] = panel;
   const response = await fetch(path, body
-    ? { method: 'POST', headers, body: JSON.stringify(body) }
-    : { cache: 'no-store', headers });
+    ? { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' }
+    : { cache: 'no-store', headers, credentials: 'same-origin' });
   const data = await response.json().catch(() => ({}));
-  if (typeof data.panel === 'string' && /^[a-f0-9]{64}$/.test(data.panel)) { panel = data.panel; delete data.panel; }
   if (!response.ok) throw new Error(data.error || 'Alınmadı');
   return data;
 }

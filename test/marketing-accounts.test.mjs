@@ -87,12 +87,12 @@ test('boş ofis şəbəkəyə çıxmır və sirr yaratmır', async () => {
     assert.equal(bad.status, 403);
     assert.match(bad.body.error, /ayarlar səhifəsindən/);
     const opened = await h.accounts.handle({ method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true, browser: true });
-    assert.match(opened.body.panel, /^[a-f0-9]{64}$/);
-    assert.equal((await h.accounts.handle({ method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true })).body.panel, undefined);
-    const wrong = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/settings', local: true, browser: true, panelHeader: '0'.repeat(64), body: { writes: true } });
-    assert.equal(wrong.status, 403);
+    assert.equal(opened.body.panel, undefined);
+    assert.doesNotMatch(JSON.stringify(opened.body), new RegExp(h.accounts.panelCredential));
+    const forged = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/settings', local: true, browser: true, panelCookie: '0'.repeat(64), body: { writes: true } });
+    assert.equal(forged.status, 403);
     assert.equal((await h.accounts.read()).writes, undefined);
-    const still = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/google/start', local: true, browser: true, panelHeader: opened.body.panel, body: {} });
+    const still = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/google/start', local: true, browser: true, panelCookie: h.accounts.panelCredential, body: {} });
     assert.equal(still.status, 400);
     assert.match(still.body.error, /Client ID/);
     await assert.rejects(stat(h.file));
@@ -288,13 +288,11 @@ test('canlı yoxlama başqa saytın GET sorğusu ilə açılmır', async () => {
     assert.equal(blocked.status, 403);
     assert.match(blocked.body.error, /ayarlar səhifəsindən/);
     assert.equal(h.seen.length, 0);
-    const opened = await h.accounts.handle({
-      method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true, browser: true,
-    });
     const allowed = await h.accounts.handle({
       method: 'GET', pathname: '/api/connections', query: new URLSearchParams('probe=1'),
-      local: true, browser: true, panelHeader: opened.body.panel,
+      local: true, browser: true, panelCookie: h.accounts.panelCredential,
     });
+    assert.equal(allowed.body.panel, undefined);
     assert.equal(allowed.status, 200);
     assert.equal(allowed.body.items.find(item => item.id === 'gsc').status, 'ok');
     assert.ok(h.seen.some(hit => hit.url.includes('searchAnalytics')));
@@ -453,9 +451,8 @@ test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', as
   try {
     h.routes.push({ test: hit => hit.url.includes('graph.facebook.com'), body: () => ({ data: [{ campaign_name: 'Yay' }] }) });
     const team = [{ id: 'buyer', name: 'Aysel', role: 'Meta ads', skills: [] }, { id: 'seo', name: 'Nicat', role: 'SEO' }];
-    const opened = await h.accounts.handle({ method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true, browser: true, team });
     const selected = await h.accounts.handle({
-      method: 'POST', pathname: '/api/connections/select', local: true, browser: true, panelHeader: opened.body.panel, team,
+      method: 'POST', pathname: '/api/connections/select', local: true, browser: true, panelCookie: h.accounts.panelCredential, team,
       body: { gsc: ['sc-domain:telehome.az'], ga4: [], ads: [] },
     });
     assert.equal(selected.body.access.find(row => row.id === 'buyer').providers.includes('meta'), true);

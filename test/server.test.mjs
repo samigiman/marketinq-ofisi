@@ -467,6 +467,16 @@ const rawGet = (base, p, headers = {}) => new Promise((res, rej) => {
   const u = new URL(base + p);
   http.get({ host: u.hostname, port: u.port, path: u.pathname, headers }, r => { let b = ''; r.on('data', d => (b += d)); r.on('end', () => res({ status: r.statusCode, body: b })); }).on('error', rej);
 });
+const rawCookie = (url, headers = {}) => new Promise((resolve, reject) => {
+  const target = new URL(url);
+  const req = http.request({ hostname: target.hostname, port: target.port, path: target.pathname + target.search, headers }, res => {
+    res.resume();
+    const cookies = res.headers['set-cookie'] || [];
+    resolve(Array.isArray(cookies) ? cookies.join('; ') : String(cookies || ''));
+  });
+  req.on('error', reject);
+  req.end();
+});
 
 test('sosial şəbəkə: işə götürmə yazışma yaradır, hesabat; internetdən yalnız şifrə ilə və yalnız sosial', async () => {
   const dir = await tmp(); const s = await startServer(dir, 0, { SOCIAL_TICK: '3600', SOCIAL_PASSWORD: 'gizli' });
@@ -876,36 +886,41 @@ test('hesablar: sirr qayıtmır, qoşulmayan mənbə not_configured, uzaq başl�
     assert.doesNotMatch(JSON.stringify(view), /private_key|refreshToken|clientSecret|BEGIN /);
     const origin = new URL(s.base).origin;
     const browser = { origin, 'sec-fetch-site': 'same-origin' };
-    const opened = await fetch(s.base + '/api/connections', { headers: browser }).then(r => r.json());
-    assert.match(opened.panel, /^[a-f0-9]{64}$/);
-    const pageGet = await fetch(s.base + '/api/connections', { headers: { 'sec-fetch-site': 'same-origin' } }).then(r => r.json());
-    assert.match(pageGet.panel, /^[a-f0-9]{64}$/);
+    const spoof = await fetch(s.base + '/api/connections', { headers: { 'sec-fetch-site': 'same-origin' } }).then(r => r.json());
+    assert.equal(spoof.panel, undefined);
+    assert.equal(await rawCookie(s.base + '/setup.html'), '');
+    const setCookie = await rawCookie(s.base + '/setup.html', {
+      'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none',
+    });
+    const cookie = /ofis_panel=([a-f0-9]{64})/.exec(setCookie);
+    assert.ok(cookie, setCookie);
+    assert.match(setCookie, /HttpOnly/);
     const bad = await post(s.base, '/api/connections/google/start', {});
     assert.equal(bad.status, 403);
     const forged = await fetch(s.base + '/api/connections/settings', {
-      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': 'ab'.repeat(32) },
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': cookie[1] },
       body: JSON.stringify({ writes: true }),
     });
     assert.equal(forged.status, 403);
     const typed = await fetch(s.base + '/api/connections/google/start', {
-      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': opened.panel },
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', cookie: `ofis_panel=${cookie[1]}` },
       body: '{}',
     });
     assert.equal(typed.status, 400);
     assert.match((await typed.json()).error, /Client ID/);
     const broken = await fetch(s.base + '/api/connections/google/service-account', {
-      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': opened.panel },
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', cookie: `ofis_panel=${cookie[1]}` },
       body: JSON.stringify({ serviceAccount: { type: 'user' } }),
     });
     assert.equal(broken.status, 400);
     const driven = await fetch(s.base + '/api/connections?probe=1');
     assert.equal(driven.status, 403);
-    const cross = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'cross-site', 'x-ofis-panel': opened.panel } });
+    const cross = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'cross-site', cookie: `ofis_panel=${cookie[1]}` } });
     assert.equal(cross.status, 403);
     const doctor = await post(s.base, '/api/connections/doctor', {});
     assert.equal(doctor.status, 200);
     assert.equal((await doctor.json()).items.every(item => item.status === 'not_configured'), true);
-    const checked = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'same-origin', 'x-ofis-panel': opened.panel } });
+    const checked = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'same-origin', cookie: `ofis_panel=${cookie[1]}` } });
     assert.equal(checked.status, 200);
     assert.equal((await checked.json()).items.every(item => item.status === 'not_configured'), true);
     const forwarded = await fetch(s.base + '/api/connections', { headers: { 'x-forwarded-for': '203.0.113.5' } });
