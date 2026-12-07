@@ -473,7 +473,7 @@ test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', as
   } finally { await h.stop(); }
 });
 
-function fakeSpawn({ code = 0, out = '', error = false, exitFirst = false } = {}) {
+function fakeSpawn({ code = 0, out = '', error = false, exitFirst = false, closeBeforeError = false } = {}) {
   return () => {
     const handlers = {};
     const child = {
@@ -482,6 +482,11 @@ function fakeSpawn({ code = 0, out = '', error = false, exitFirst = false } = {}
       kill() {},
     };
     queueMicrotask(() => {
+      if (closeBeforeError) {
+        handlers.close?.(code);
+        handlers.error?.(new Error('yoxdur'));
+        return;
+      }
       if (error) { handlers.error?.(new Error('yoxdur')); return; }
       if (exitFirst) handlers.exit?.(code);
       if (out) handlers.data?.(out);
@@ -516,6 +521,20 @@ test('ekran təsdiqi başlıqla açılmır: ləğv, vaxt və əskik pəncərə y
   assert.equal(await decideOwner('/api/connections/approve', {
     platform: 'darwin', tty: true, lock: { held: false }, spawnImpl: fakeSpawn({ code: null }),
   }), false);
+  let prompted = false;
+  assert.equal(await decideOwner('/api/connections/settings', {
+    platform: 'linux', tty: true, lock: { held: false },
+    spawnImpl: fakeSpawn({ code: -2, closeBeforeError: true }),
+    answer: async () => { prompted = true; return true; },
+  }), true);
+  assert.equal(prompted, true);
+  prompted = false;
+  assert.equal(await decideOwner('/api/connections/settings', {
+    platform: 'linux', tty: true, lock: { held: false },
+    spawnImpl: fakeSpawn({ code: 1 }),
+    answer: async () => { prompted = true; return true; },
+  }), false);
+  assert.equal(prompted, false);
   const seen = [];
   const capture = platform => (cmd, args) => { seen.push([platform, cmd, args]); return fakeSpawn({ code: 1 })(); };
   await decideOwner('/api/connections/settings', { platform: 'win32', tty: false, lock: { held: false }, spawnImpl: capture('win32') });

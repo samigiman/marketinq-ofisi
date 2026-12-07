@@ -178,7 +178,7 @@ export function ownerQuestion(action) {
 }
 
 // Başlıq təqlidi kifayət deyil. Ofis prosesi ekranda pəncərə açır; yerli HTTP müştərisi onu basa bilməz.
-export function decideOwner(action, { spawnImpl = spawn, platform = process.platform, tty = process.stdin.isTTY, lock = ownerLock } = {}) {
+export function decideOwner(action, { spawnImpl = spawn, platform = process.platform, tty = process.stdin.isTTY, lock = ownerLock, answer = askTty } = {}) {
   if (process.env.OFIS_OWNER_CONFIRM === 'deny') return Promise.resolve(false);
   if (lock.held) return Promise.resolve(false);
   lock.held = true;
@@ -188,7 +188,7 @@ export function decideOwner(action, { spawnImpl = spawn, platform = process.plat
     if (result === 'yes') return release(true);
     if (result === 'no') return release(false);
     if (!tty) return release(false);
-    return askTty(question).then(ok => release(ok));
+    return answer(question).then(ok => release(ok));
   });
 }
 
@@ -220,6 +220,8 @@ function askGui(question, spawnImpl, platform) {
     child.stdout?.on?.('data', chunk => { out += chunk; });
     child.on('error', () => finish('missing'));
     child.on('close', code => {
+      // Mənfi kod prosesin açılmadığını bildirir (ENOENT −2). İstifadəçinin ləğvi 1-dir.
+      if (typeof code === 'number' && code < 0) return finish('missing');
       if (code !== 0) return finish('no');
       if (platform === 'darwin') finish(out.includes('İcazə ver') && !out.includes('gave up:true') ? 'yes' : 'no');
       else finish('yes');
