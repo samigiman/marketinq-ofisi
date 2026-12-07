@@ -9,6 +9,7 @@
 import { validateSetup, PROFILE_FIELDS, WALLS, FLOORS, FURNITURE, CHAIRS, PLANTS, ART, LIGHT, DECOR, APPEARANCE, TRAITS, lookFor, decorFor } from './naming.js';
 import { TEAM as TEAM0 } from './team.js';
 import { icon as icon0, esc, hash, initials } from './js/util.js';
+import { mountConnections } from './connections-ui.js';
 
 // Standart cins: js/cute.js-dəki FEMALE ilə eyni siyahı (orada three.js yüklənir, ona görə buradan import olunmur).
 const FEMALE = new Set(['marketer', 'brand', 'artdir', 'junior', 'uiux', 'smm', 'smmcopy', 'strateg', 'pr', 'crm']);
@@ -67,7 +68,7 @@ const T = {
   az: {
     title: 'Ofisin ayarları', langGroup: 'Dil', stepsNav: 'Addımlar', loading: 'Yüklənir…', skipLink: 'Əsas hissəyə keç',
     steps: ['Şirkət', 'Abunəlik', 'Görünüş', 'Komanda'],
-    stepOf: (i, n) => `Addım ${i} / ${n}`, hasErr: 'səhv var', toOffice: 'Ofisə qayıt',
+    stepOf: (i, n) => `Addım ${i} / ${n}`, hasErr: 'səhv var', toOffice: 'Ofisə qayıt', accounts: 'Hesablar',
     back: 'Geri', nextTo: s => `Növbəti: ${s}`, saveNow: 'Saxla və ofisi aç',
     hero: 'Şirkətinizin adını yazın və ofisi açın.', heroNote: 'Qalan hər şeyin hazır ayarı var: istədiyiniz vaxt bu səhifədə tamamlayarsınız.',
     onlyName: 'yalnız şirkətin adı lazımdır', optional: 'istəyə görə',
@@ -202,7 +203,7 @@ const T = {
   en: {
     title: 'Office settings', langGroup: 'Language', stepsNav: 'Steps', loading: 'Loading…', skipLink: 'Skip to main content',
     steps: ['Company', 'Subscription', 'Look', 'Team'],
-    stepOf: (i, n) => `Step ${i} of ${n}`, hasErr: 'has errors', toOffice: 'Back to the office',
+    stepOf: (i, n) => `Step ${i} of ${n}`, hasErr: 'has errors', toOffice: 'Back to the office', accounts: 'Accounts',
     back: 'Back', nextTo: s => `Next: ${s}`, saveNow: 'Save and open the office',
     hero: 'Type your company name and open the office.', heroNote: 'Everything else has a ready default: finish it on this page whenever you like.',
     onlyName: 'only the company name is needed', optional: 'optional',
@@ -344,7 +345,7 @@ const LOOK_OWN = [...LOOK_SET, 'logo'];
 const noLook = () => Object.fromEntries(LOOK_SET.map(k => [k, '']));
 let view = null, exSeq = 0, initial = null;
 const st = {
-  step: 0, home: false, seen: new Set(), company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
+  step: 0, home: false, panel: '', seen: new Set(), company: '', boss: '', birja: '', staff: {}, order: [], off: new Set(), strategy: 'priority', errors: {}, busy: false, msg: '',
   profile: {}, kindOther: false, look: noLook(), lookKeep: {},
   drive: null, drv: { state: 'idle', list: [], demo: false, error: '', q: '', since: 0 }, // Drive qovluğu: seçilən və seçim pəncərəsinin vəziyyəti
   hasLogo: false, logoSrc: '', logoMsg: '', logoBusy: false,
@@ -545,6 +546,7 @@ function paintChrome() {
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === L));
   $('suStepsNav').setAttribute('aria-label', t('stepsNav'));
   const back = $('suToOffice'); back.hidden = !!view?.needsSetup; back.textContent = t('toOffice');
+  const accountsBtn = $('suAccounts'); if (accountsBtn) { accountsBtn.hidden = !view; accountsBtn.textContent = t('accounts'); }
   if (!view) { $('suSteps').innerHTML = ''; return; }
   const bad = new Set(Object.keys(st.errors).map(stepOfKey));
   const cur = i => !st.home && i === st.step;
@@ -557,9 +559,16 @@ const PAGES = { company, ai, look, team };
 const kicker = () => `${view.needsSetup ? '' : `<p class="su-crumb"><button type="button" class="su-linkbtn" data-home>${icon('arrowl', 16)}${t('allSettings')}</button></p>`}
   <p class="su-kicker">${t('stepOf', st.step + 1, STEPS.length)}${view.needsSetup ? ` · ${t(st.step === 0 ? 'onlyName' : 'optional')}` : ''}</p>`;
 function render(focus = false) {
-  if (!st.home) st.seen.add(st.step);
+  if (!st.home && st.panel !== 'accounts') st.seen.add(st.step);
   paintChrome();
   const main = $('suMain');
+  if (st.panel === 'accounts') {
+    main.innerHTML = '';
+    mountConnections(main, { lang: L, onBack() { st.panel = ''; st.home = !view.needsSetup; render(true); } });
+    const side = $('suSide'); if (side) side.hidden = true;
+    if (focus) main.querySelector('h1')?.focus({ preventScroll: true });
+    return;
+  }
   main.innerHTML = st.home ? home() : kicker() + PAGES[STEPS[st.step]]();
   wire();
   paintErrors();
@@ -1421,7 +1430,8 @@ $('suMain').addEventListener('toggle', e => {
   st.open[d.dataset.open] = d.open;
   if (d.open && d.dataset.char) { const body = $(`chb-${d.dataset.char}`); if (!body.childElementCount) { body.innerHTML = charBody(d.dataset.char); wireChar(body); paintErrors(); } }
 }, true);
-$('suSteps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.home = false; st.step = +b.dataset.step; st.msg = ''; render(true); } });
+$('suSteps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.home = false; st.panel = ''; st.step = +b.dataset.step; st.msg = ''; render(true); } });
+$('suAccounts')?.addEventListener('click', () => { st.panel = 'accounts'; st.home = false; st.msg = ''; render(true); });
 document.querySelectorAll('[data-lang]').forEach(b => (b.onclick = () => {
   L = b.dataset.lang;
   if (!view) { load(); return; }
@@ -1437,6 +1447,7 @@ async function load() {
     const r = await fetch('/api/setup', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     fromView(await r.json());
+    if (new URLSearchParams(location.search).has('hesab')) { st.panel = 'accounts'; st.home = false; }
     render();
     fetchLogo();
   } catch {

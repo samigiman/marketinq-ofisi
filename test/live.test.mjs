@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -107,9 +108,35 @@ test('canlı yol: agentin mühitində gizli dəyər yoxdur, iş kompüteri alət
     assert.match(flag(task.args, '--tools'), /Bash/);
     assert.match(flag(task.args, '--tools'), /WebSearch/, 'WEB ilkin açıqdır');
     assert.equal(flag(task.args, '--permission-mode'), 'acceptEdits');
+    assert.ok(!task.args.includes('--mcp-config'), 'hesabı olmayan işçi --mcp-config almamalıdır');
     assert.ok(task.cwd.includes(path.join('pc', 'copy')) || task.cwd.includes('copy'), 'öz qovluğunda işləyir: ' + task.cwd);
     const c = await costOf(s.base);
     assert.equal(c.today.bySource.task, 0.05);
+  } finally { await s.stop(); }
+});
+
+test('canlı yol: qoşulmuş SEO işçisinin söhbəti hesabat qaydasını görür, açarı yox', async () => {
+  const s = await setup();
+  try {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const secret = 'ofis@test-project.iam.gserviceaccount.com';
+    await mkdir(path.join(s.dir, 'out'), { recursive: true });
+    await writeFile(path.join(s.dir, 'out', 'marketing-accounts.json'), JSON.stringify({
+      google: { method: 'service-account', serviceAccount: { type: 'service_account', client_email: secret, private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'test' } },
+      gsc: ['sc-domain:telehome.az'],
+    }) + '\n', { mode: 0o600 });
+    assert.equal((await post(s.base, '/api/staff/hire', { id: 'seo' })).status, 200);
+    await s.behave({ mode: 'ok', text: 'Salam, axtarışa baxdım.', cost: 0.01 });
+    const response = await post(s.base, '/api/chat', { agentId: 'seo', message: 'salam' });
+    assert.equal(response.status, 200);
+    const chat = (await s.calls()).filter(row => row.args.includes('--system-prompt') && !row.args.includes('--restricted')).at(-1);
+    const sys = chat.args[chat.args.indexOf('--system-prompt') + 1];
+    assert.match(sys, /hesabat dəftəri/);
+    assert.doesNotMatch(sys, /Reklam kabinetlərinə girmirsən/);
+    assert.doesNotMatch(sys, /BEGIN PRIVATE KEY/);
+    assert.ok(!chat.args.includes('--mcp-config'));
+    assert.ok(!chat.env.includes('OFIS_TOKEN'));
+    assert.ok(!chat.args.join('\n').includes(secret));
   } finally { await s.stop(); }
 });
 

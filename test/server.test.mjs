@@ -860,3 +860,31 @@ test('kompüterə əlavə edilmiş mətn yalnız həmin işçinin tapşırığı
     assert.equal((await post(base, '/api/pc/file', { agentId: 'cmo', title: 'Böyük sənəd', text: 'a'.repeat(32_001) })).status, 400);
   } finally { await server.stop(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('hesablar: sirr qayıtmır, qoşulmayan mənbə not_configured, uzaq başlıq bağlanır', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const response = await fetch(s.base + '/api/connections');
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const view = await response.json();
+    assert.equal(view.items.find(item => item.id === 'gsc').status, 'not_configured');
+    assert.equal(view.items.every(item => item.status === 'not_configured'), true);
+    assert.deepEqual(view.access.find(agent => agent.id === 'seo').providers, ['gsc']);
+    assert.equal(view.google.connected, false);
+    assert.doesNotMatch(JSON.stringify(view), /private_key|refreshToken|clientSecret|BEGIN /);
+    const bad = await post(s.base, '/api/connections/google/start', {});
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /Client ID/);
+    const broken = await post(s.base, '/api/connections/google/service-account', { serviceAccount: { type: 'user' } });
+    assert.equal(broken.status, 400);
+    const doctor = await post(s.base, '/api/connections/doctor', {});
+    assert.equal(doctor.status, 200);
+    assert.equal((await doctor.json()).items.every(item => item.status === 'not_configured'), true);
+    const forwarded = await fetch(s.base + '/api/connections', { headers: { 'x-forwarded-for': '203.0.113.5' } });
+    assert.ok([401, 403].includes(forwarded.status));
+    assert.doesNotMatch(await forwarded.text(), /not_configured/);
+    const script = await fetch(s.base + '/connections-ui.js', { headers: { 'x-forwarded-for': '203.0.113.5' } });
+    assert.ok([401, 403].includes(script.status));
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
+});

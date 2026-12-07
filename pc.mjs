@@ -79,6 +79,7 @@ export function createComputers({ team, projectRoot, emit }) {
   const rel = (id, p) => { const r = path.relative(dirOf(id), String(p || '')); return r && !r.startsWith('..') ? r : String(p || ''); };
   const tail = (s, n = 6) => String(s || '').trim().split('\n').slice(-n).join('\n');
   function claudeTool(id, name, input = {}) {
+    if (String(name).includes('ofis-hesabat') || String(name).includes('ofis_hesabat')) return ['cmd', `hesabat: ${String(name).split('__').pop()}`];
     if (name === 'Bash') return ['cmd', `$ ${input.command}`];
     if (name === 'Write') return ['file', `yazdı  ${rel(id, input.file_path)}`];
     if (name === 'Edit') return ['file', `düzəltdi  ${rel(id, input.file_path)}`];
@@ -115,9 +116,11 @@ export function createComputers({ team, projectRoot, emit }) {
 
   async function runClaudePc(id, opts) {
     const { model, system, prompt, onDelta = () => {}, env, timeoutMs, signal, web, tools, budgetUsd, maxTurns } = opts;
+    const allowed = [...(web ? ['WebSearch', 'WebFetch'] : []), ...(opts.mcpTools || [])];
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--restricted', '--tools', tools || `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', await claudeSettings(id),
-      ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
+      ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
+      ...(opts.mcpConfig ? ['--mcp-config', opts.mcpConfig] : []),
       '--permission-mode', 'acceptEdits', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
       '--no-session-persistence', ...(budgetUsd > 0 ? ['--max-budget-usd', String(budgetUsd)] : []),
       ...(Number.isInteger(maxTurns) && maxTurns > 0 ? ['--max-turns', String(maxTurns)] : []),
@@ -258,7 +261,18 @@ export function createComputers({ team, projectRoot, emit }) {
     return { text: buf.toString('utf8'), size: s.size };
   }
 
+  // Real hesabat mətnini işçinin öz qovluğuna yazır. Açar yoxdur: agent Read ilə oxuyur.
+  async function saveReport(id, markdown) {
+    await ensure(id);
+    const base = await realpath(dirOf(id));
+    const dir = path.join(base, 'hesabat');
+    await mkdir(dir, { recursive: true });
+    const folder = await realpath(dir);
+    if (!inside(folder, base)) throw inputError('Hesabat qovluğu etibarlı deyil.', 409);
+    await writeFile(path.join(folder, 'son.md'), String(markdown).slice(0, 20000), { mode: 0o600 });
+  }
+
   const status = id => ({ engine: byId[id]?.engine || 'claude', runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });
 
-  return { root, ensure, run, runMock, files, readText, createInput, journal, status, log };
+  return { root, ensure, run, runMock, files, readText, createInput, journal, status, log, saveReport };
 }
