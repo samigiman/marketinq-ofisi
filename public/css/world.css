@@ -18,7 +18,8 @@
 .world-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .world-form label,.world-rename label{display:grid;gap:3px;font-size:var(--fs-1)}
 .world-form .wide{grid-column:1/-1}
-.world-form :is(select,textarea),.world-rename input{width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.world-form :is(select,textarea),.world-rename input{width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background-color:var(--bg);color:var(--ink);font-family:inherit}
+.world-form select{padding-right:36px}
 .world-rename{display:flex;align-items:end;gap:8px;margin:12px 0}
 .world-rename label{flex:1}
 .world-status{margin-top:8px;font-size:var(--fs-1);color:var(--ink-2)}

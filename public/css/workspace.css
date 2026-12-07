@@ -373,7 +373,7 @@ dialog.social-dlg{width:min(640px,calc(100% - 32px));height:calc(100% - 48px);ma
   #right .sim-note{padding:6px 16px 0}
   .sugg{flex:none;flex-wrap:wrap;overflow:visible;padding:0 12px 8px}
   .sugg::-webkit-scrollbar{display:none}
-  .sugg button{flex:none;min-height:44px;font-size:14px;white-space:nowrap}
+  .sugg button{flex:1 1 100%;max-width:100%;min-height:44px;font-size:14px;white-space:normal;text-align:start;overflow-wrap:anywhere}
   .composer{flex:none;padding:8px 12px}
   .office-workspace .composer .btn{min-width:44px;min-height:44px}
   .office-workspace input:not([type=checkbox]):not([type=radio]),.office-workspace textarea,.office-workspace select{font-size:16px}
