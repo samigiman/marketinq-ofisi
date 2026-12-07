@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  createMarketingAccounts, explainGoogleError, defaultProviders, accessFor, rulesText,
+  createMarketingAccounts, decideOwner, explainGoogleError, defaultProviders, accessFor, rulesText,
   questionNeedsData, formatDoctor,
 } from '../marketing-accounts.mjs';
 
@@ -30,7 +30,7 @@ function serviceAccount() {
   return { type: 'service_account', client_email: EMAIL, private_key: PEM, project_id: 'test-project', private_key_id: 'should-not-be-stored' };
 }
 
-async function harness() {
+async function harness({ confirm = async () => true } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'ofis-hesab-'));
   const file = path.join(dir, 'marketing-accounts.json');
   const seen = [];
@@ -47,7 +47,7 @@ async function harness() {
     }
     return reply(500, { error: { message: 'gözlənilməyən sorğu ' + target } });
   };
-  const accounts = createMarketingAccounts(file, { fetchImpl, now: () => clock });
+  const accounts = createMarketingAccounts(file, { fetchImpl, now: () => clock, confirm });
   return {
     dir, file, seen, accounts, routes,
     setClock(value) { clock = value; },
@@ -88,14 +88,17 @@ test('boş ofis şəbəkəyə çıxmır və sirr yaratmır', async () => {
     assert.match(bad.body.error, /ayarlar səhifəsindən/);
     const opened = await h.accounts.handle({ method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true, browser: true });
     assert.equal(opened.body.panel, undefined);
-    assert.doesNotMatch(JSON.stringify(opened.body), new RegExp(h.accounts.panelCredential));
-    const forged = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/settings', local: true, browser: true, panelCookie: '0'.repeat(64), body: { writes: true } });
-    assert.equal(forged.status, 403);
-    assert.equal((await h.accounts.read()).writes, undefined);
-    const still = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/google/start', local: true, browser: true, panelCookie: h.accounts.panelCredential, body: {} });
+    const still = await h.accounts.handle({ method: 'POST', pathname: '/api/connections/google/start', local: true, browser: true, body: {} });
     assert.equal(still.status, 400);
     assert.match(still.body.error, /Client ID/);
     await assert.rejects(stat(h.file));
+    const denied = await harness({ confirm: async () => false });
+    try {
+      const forged = await denied.accounts.handle({ method: 'POST', pathname: '/api/connections/settings', local: true, browser: true, body: { writes: true } });
+      assert.equal(forged.status, 403);
+      assert.match(forged.body.error, /təsdiq etmədi/);
+      assert.equal((await denied.accounts.read()).writes, undefined);
+    } finally { await denied.stop(); }
   } finally { await h.stop(); }
 });
 
@@ -290,7 +293,7 @@ test('canlı yoxlama başqa saytın GET sorğusu ilə açılmır', async () => {
     assert.equal(h.seen.length, 0);
     const allowed = await h.accounts.handle({
       method: 'GET', pathname: '/api/connections', query: new URLSearchParams('probe=1'),
-      local: true, browser: true, panelCookie: h.accounts.panelCredential,
+      local: true, browser: true,
     });
     assert.equal(allowed.body.panel, undefined);
     assert.equal(allowed.status, 200);
@@ -452,7 +455,7 @@ test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', as
     h.routes.push({ test: hit => hit.url.includes('graph.facebook.com'), body: () => ({ data: [{ campaign_name: 'Yay' }] }) });
     const team = [{ id: 'buyer', name: 'Aysel', role: 'Meta ads', skills: [] }, { id: 'seo', name: 'Nicat', role: 'SEO' }];
     const selected = await h.accounts.handle({
-      method: 'POST', pathname: '/api/connections/select', local: true, browser: true, panelCookie: h.accounts.panelCredential, team,
+      method: 'POST', pathname: '/api/connections/select', local: true, browser: true, team,
       body: { gsc: ['sc-domain:telehome.az'], ga4: [], ads: [] },
     });
     assert.equal(selected.body.access.find(row => row.id === 'buyer').providers.includes('meta'), true);
@@ -468,6 +471,42 @@ test('əməliyyat cavabı heyəti saxlayır, alət rolu nişandan tanınır', as
     assert.equal(tool.status, 200, JSON.stringify(tool.body));
     assert.equal(tool.body.rows[0].campaign_name, 'Yay');
   } finally { await h.stop(); }
+});
+
+function fakeSpawn({ code = 0, out = '', error = false } = {}) {
+  return () => {
+    const handlers = {};
+    const child = {
+      stdout: { on(event, fn) { if (event === 'data' && out) fn(out); } },
+      on(event, fn) { handlers[event] = fn; },
+      kill() {},
+    };
+    queueMicrotask(() => {
+      if (error) handlers.error?.(new Error('yoxdur'));
+      else handlers.exit?.(code);
+    });
+    return child;
+  };
+}
+
+test('ekran təsdiqi başlıqla açılmır: ləğv, vaxt və əskik pəncərə yazmanı buraxmır', async () => {
+  const lock = { held: false };
+  assert.equal(await decideOwner('/api/connections/approve', {
+    platform: 'darwin', tty: false, lock, spawnImpl: fakeSpawn({ out: 'button returned:İcazə ver, gave up:false' }),
+  }), true);
+  assert.equal(await decideOwner('/api/connections/approve', {
+    platform: 'darwin', tty: false, lock, spawnImpl: fakeSpawn({ out: 'button returned:, gave up:true' }),
+  }), false);
+  assert.equal(await decideOwner('/api/connections/settings', {
+    platform: 'linux', tty: false, lock, spawnImpl: fakeSpawn({ code: 1 }),
+  }), false);
+  assert.equal(await decideOwner('/api/connections/settings', {
+    platform: 'linux', tty: false, lock, spawnImpl: fakeSpawn({ error: true }),
+  }), false);
+  lock.held = true;
+  assert.equal(await decideOwner('/api/connections/approve', {
+    platform: 'linux', tty: false, lock, spawnImpl: fakeSpawn({ code: 0 }),
+  }), false);
 });
 
 test('cli: hesab yoxdursa not configured yazır və 0 ilə çıxır', async () => {

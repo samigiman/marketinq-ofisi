@@ -8,6 +8,7 @@
 // Yeni platforma əlavə etmək: PROVIDERS, READ_TOOLS və `readers` xəritəsinə bir oxuma funksiyası,
 // `configured` və `probe` için bir budaq. Meta və TikTok artıq bu xəritədədir.
 
+import { spawn } from 'node:child_process';
 import { createHash, createSign, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -157,7 +158,91 @@ function limitOf(value, cap = 25) {
   return n;
 }
 
-export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => Date.now() } = {}) {
+const ownerLock = { held: false };
+
+export function ownerQuestion(action) {
+  const text = {
+    '/api/connections/settings': 'Yazma və ya icazə dəyişikliyi yadda saxlanılsın?',
+    '/api/connections/approve': 'Gözləyən əməliyyat Google-a göndərilsin?',
+    '/api/connections/google/service-account': 'Google servis hesabı bu kompüterdə saxlanılsın?',
+    '/api/connections/ads-token': 'Google Ads developer tokeni saxlanılsın?',
+    '/api/connections/meta': 'Meta Ads açarı saxlanılsın?',
+    '/api/connections/tiktok': 'TikTok Ads açarı saxlanılsın?',
+    '/api/connections/select': 'Seçilmiş saytlar və kabinetlər yadda saxlanılsın?',
+    '/api/connections/disconnect': 'Bu hesab ayrılsın?',
+    '/api/connections/reject': 'Gözləyən əməliyyat ləğv edilsin?',
+    '/api/connections/google/start': 'Google giriş pəncərəsi açılsın?',
+    '/api/connections/discover': 'Hesablardakı saytlar və kabinetlər oxunsun?',
+  }[action] || 'Bu hesab əməliyyatı icra olunsun?';
+  return `Marketinq ofisi. Bunu siz istəmisinizsə İcazə ver seçin. ${text}`;
+}
+
+// Başlıq təqlidi kifayət deyil. Ofis prosesi ekranda pəncərə açır; yerli HTTP müştərisi onu basa bilməz.
+export function decideOwner(action, { spawnImpl = spawn, platform = process.platform, tty = process.stdin.isTTY, lock = ownerLock } = {}) {
+  if (lock.held) return Promise.resolve(false);
+  lock.held = true;
+  const question = ownerQuestion(action);
+  const release = ok => { lock.held = false; return ok === true; };
+  return askGui(question, spawnImpl, platform).then(result => {
+    if (result === 'yes') return release(true);
+    if (result === 'no') return release(false);
+    if (!tty) return release(false);
+    return askTty(question).then(ok => release(ok));
+  });
+}
+
+function askGui(question, spawnImpl, platform) {
+  let cmd, args;
+  if (platform === 'darwin') {
+    cmd = 'osascript';
+    args = ['-e', `display dialog ${JSON.stringify(question)} buttons {"Ləğv et", "İcazə ver"} default button "Ləğv et" cancel button "Ləğv et" with title "Marketinq ofisi" giving up after 45`];
+  } else if (platform === 'win32') {
+    cmd = 'powershell.exe';
+    args = ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show('${question.replace(/'/g, "''")}','Marketinq ofisi','YesNo','Warning'); if ($r -ne 'Yes') { exit 1 }`];
+  } else {
+    cmd = 'zenity';
+    args = ['--question', '--title=Marketinq ofisi', `--text=${question}`, '--timeout=45', '--ok-label=İcazə ver', '--cancel-label=Ləğv et'];
+  }
+  if (platform !== 'darwin' && platform !== 'win32' && spawnImpl === spawn && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    return Promise.resolve('missing');
+  }
+  return new Promise(resolve => {
+    let out = '';
+    let settled = false;
+    let child;
+    let timer = null;
+    const finish = value => { if (settled) return; settled = true; clearTimeout(timer); resolve(value); };
+    try { child = spawnImpl(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'] }); }
+    catch { return resolve('missing'); }
+    if (!child?.on) return resolve('missing');
+    timer = setTimeout(() => { child.kill?.(); finish('no'); }, 50_000);
+    child.stdout?.on?.('data', chunk => { out += chunk; });
+    child.on('error', () => finish('missing'));
+    child.on('exit', code => {
+      if (code == null) return finish('missing');
+      if (platform === 'darwin') finish(code === 0 && out.includes('İcazə ver') && !out.includes('gave up:true') ? 'yes' : 'no');
+      else finish(code === 0 ? 'yes' : 'no');
+    });
+  });
+}
+
+function askTty(question) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { process.stdin.pause(); resolve(false); }, 45_000);
+    process.stdout.write(`\n${question} (hə/yox) `);
+    process.stdin.setEncoding('utf8');
+    process.stdin.once('data', line => {
+      clearTimeout(timer);
+      process.stdin.pause();
+      resolve(String(line).trim().toLocaleLowerCase('az') === 'hə');
+    });
+    process.stdin.resume();
+  });
+}
+
+const askOwner = action => decideOwner(action);
+
+export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => Date.now(), confirm = askOwner } = {}) {
   const tokens = new Map();
   const pendingOauth = new Map();
   const googleCache = new Map();
@@ -166,7 +251,6 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   let writing = Promise.resolve();
   let lastProbe = null;
   let roster = [];
-  const panelToken = randomBytes(32).toString('hex');
   const ownerPost = (pathname, method) => method === 'POST' && pathname !== '/api/connections/tool' && pathname !== '/api/connections/doctor';
 
   const read = async () => {
@@ -926,12 +1010,13 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     });
   }
 
-  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri, browser = false, panelCookie = '' }) {
+  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri, browser = false }) {
     if (!pathname.startsWith('/api/connections')) return null;
     if (!local) return { status: 403, body: { error: 'Hesabları yalnız ofisin kompüterindən qoşmaq olar' } };
     if (Array.isArray(team)) roster = team;
-    if (ownerPost(pathname, method) && (!browser || panelCookie !== panelToken)) {
-      return { status: 403, body: { error: 'Bunu yalnız ayarlar səhifəsindən etmək olar' } };
+    if (ownerPost(pathname, method)) {
+      if (!browser) return { status: 403, body: { error: 'Bunu yalnız ayarlar səhifəsindən etmək olar' } };
+      if (!await confirm(pathname)) return { status: 403, body: { error: 'Rəhbər təsdiq etmədi. Ekrandakı pəncərədən İcazə ver seçin' } };
     }
     try {
       if (pathname === '/api/connections/oauth/callback' && method === 'GET') {
@@ -949,9 +1034,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
       }
       if (method === 'GET' && pathname === '/api/connections') {
         if (query.get('probe') === '1') {
-          if (!browser || panelCookie !== panelToken) {
-            return { status: 403, body: { error: 'Yoxlamanı yalnız ayarlar səhifəsindən etmək olar' } };
-          }
+          if (!browser) return { status: 403, body: { error: 'Yoxlamanı yalnız ayarlar səhifəsindən etmək olar' } };
           await doctor();
         }
         return { status: 200, body: publicView(await read(), team) };
@@ -982,7 +1065,6 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     file, read, view: async team => publicView(await read(), team), doctor, tool, brief, readyFor,
     beginOAuth, finishOAuth, saveServiceAccount, discover, select, saveAdsToken, saveMeta, saveTikTok,
     saveSettings, disconnect, approve, reject, writeMcpConfig, issueToken, agentFromAuth, handle,
-    panelCredential: panelToken,
   };
 }
 

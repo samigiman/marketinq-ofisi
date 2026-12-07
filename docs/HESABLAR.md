@@ -74,7 +74,7 @@ Nicatdan «telehome.az axtarış sorğuları» soruşanda o, son 28 günün real
 
 ## 6. Yazma
 
-**Yazmağa icazə ver** qutusu sönülü qalmalıdır. Yandırsanız belə işçi özü sitemap göndərmir, kampaniyanı dayandırmır və büdcəni dəyişmir. Eyni səhifədə **Təsdiq gözləyir** çıxır. **Təsdiq et** basılana qədər Google-a yazma sorğusu getmir.
+**Yazmağa icazə ver** qutusu sönülü qalmalıdır. Yandırsanız belə işçi özü sitemap göndərmir, kampaniyanı dayandırmır və büdcəni dəyişmir. Eyni səhifədə **Təsdiq gözləyir** çıxır. **Təsdiq et** basılanda kompüter ayrıca pəncərə açır. Orada **İcazə ver** seçilməyincə Google-a yazma sorğusu getmir. Səhifəni skriptlə təqlid etmək bu pəncərəni basmır.
 
 Sitemap üçün Search Console-da servis hesabının icazəsi **Sahib** olmalıdır. OAuth ilə qoşmusunuzsa, əvvəl **İcazələri saxla** ilə yazmanı yandırın, sonra Google-u bir də qoşun: o zaman Search Console-un yazma icazəsi də istənilir.
 
