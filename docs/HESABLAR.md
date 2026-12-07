@@ -46,7 +46,7 @@ Adi reklam hesabında servis hesabı işləmir. Burada Google-un öz pəncərəs
 2. **Credentials → Create credentials → OAuth client ID**. Application type: **Desktop app**. **Web application yox.**
 3. Client ID və Client Secret-i köçürün. Secret-in kənarında boşluq olmasın.
 4. Ofisdə **Google girişi** bölməsində hər ikisini yapışdırın. **Google Ads** qutusunu işarələyin. Search Console və Analytics artıq servis hesabı ilədirsə, o iki qutunu söndürə bilərsiniz.
-5. **Google-a qoşul**. Brauzer Google-u açır.
+5. **Google-a qoşul**. Brauzer Google-u açır. Pəncərə e-poçt ünvanını da istəyir ki, ofis hansı Gmail-in qoşulduğunu göstərsin və icazə xətasında həmin ünvanı yaza bilsin.
    - «Google hasn’t verified this app» çıxsa: **Advanced → Go to Ofis**. Bu, sizin kompüterinizdəki ofisdir.
    - `redirect_uri_mismatch` çıxsa: client **Web application** yaradılıb. Desktop app yaradın. Web client-i saxlamaq istəyirsinizsə, xəta mətnindəki `http://127.0.0.1:.../api/connections/oauth/callback` ünvanını Authorized redirect URIs siyahısına eyni portla əlavə edin. Ofisdə yazılan ünvanla eyni olmalıdır.
    - Pəncərə bağlanıbsa və ya «icazə yoxdur» deyirsə: consent screen Testing-dirmi və Gmail Test users-dədirmi, yoxlayın.

@@ -272,6 +272,34 @@ test('boş Search Console cavabı da ok sayılır, 403 səbəbi e-poçtu göstə
   } finally { await h.stop(); }
 });
 
+test('seçim yalnız gələn siyahını əvəz edir və köhnə yoxlamanı silir', async () => {
+  const h = await harness();
+  try {
+    h.routes.push(
+      { test: hit => hit.url.startsWith('https://oauth2.googleapis.com/token'), body: () => ({ access_token: 'ya29.test-token', expires_in: 3600 }) },
+      { test: hit => hit.url.includes('searchAnalytics'), status: 403, body: () => ({ error: { status: 'PERMISSION_DENIED', message: 'User does not have sufficient permission' } }) },
+    );
+    await h.accounts.saveServiceAccount(serviceAccount());
+    await h.accounts.select({
+      gsc: ['sc-domain:telehome.az'],
+      ga4: [{ propertyId: '123', label: 'Telehome' }],
+      ads: [{ customerId: '1234567890', label: 'Ads' }],
+    });
+    const probed = await h.accounts.doctor();
+    assert.equal(probed.items.find(item => item.id === 'gsc').status, 'error');
+    await h.accounts.select({ gsc: ['https://myshops.az/'] });
+    const stored = JSON.parse(await readFile(h.file, 'utf8'));
+    assert.deepEqual(stored.gsc, ['https://myshops.az/']);
+    assert.equal(stored.ga4[0].propertyId, '123');
+    assert.equal(stored.ads.customers[0].customerId, '1234567890');
+    const view = await h.accounts.view();
+    const gsc = view.items.find(item => item.id === 'gsc');
+    assert.equal(gsc.status, 'not_configured');
+    assert.match(gsc.reason, /Yoxla/);
+    assert.equal(view.checkedAt, null);
+  } finally { await h.stop(); }
+});
+
 test('OAuth reklamı, Meta və TikTok yalnız oxunur; təsdiqdən əvvəl büdcə dəyişmir', async () => {
   const h = await harness();
   try {
@@ -309,6 +337,7 @@ test('OAuth reklamı, Meta və TikTok yalnız oxunur; təsdiqdən əvvəl büdc�
     assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
     assert.equal(auth.searchParams.has('client_secret'), false);
     assert.match(auth.searchParams.get('scope'), /adwords/);
+    assert.match(auth.searchParams.get('scope'), /userinfo\.email/);
     assert.doesNotMatch(auth.searchParams.get('scope'), /webmasters/);
     const callback = await h.accounts.handle({
       method: 'GET', pathname: '/api/connections/oauth/callback', local: true,

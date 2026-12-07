@@ -26,6 +26,7 @@ const SCOPES = {
   ga4: 'https://www.googleapis.com/auth/analytics.readonly',
   ads: 'https://www.googleapis.com/auth/adwords',
 };
+const EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email';
 const GSC_WRITE_SCOPE = 'https://www.googleapis.com/auth/webmasters';
 const ADS_API = 'v26';
 const META_VERSION = 'v27.0';
@@ -175,6 +176,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   const update = mutator => {
     const next = writing.then(async () => {
       const data = await read();
+      lastProbe = null;
       const result = await mutator(data);
       const temp = file + '.' + randomUUID() + '.tmp';
       await mkdir(path.dirname(file), { recursive: true });
@@ -727,7 +729,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     pendingOauth.set(state, { verifier, services: wanted, redirectUri: redirect.toString(), exp: now() + 10 * 60_000 });
     return update(async data => {
       data.google = { ...(data.google || {}), clientId, clientSecret, method: 'oauth' };
-      const scopes = wanted.map(id => SCOPES[id]);
+      const scopes = [EMAIL_SCOPE, ...wanted.map(id => SCOPES[id])];
       if (data.writes === true && wanted.includes('gsc')) scopes.push(GSC_WRITE_SCOPE);
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.searchParams.set('client_id', clientId);
@@ -818,22 +820,24 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   }
 
   function select(input) {
-    const gsc = [...new Set((input?.gsc || []).map(v => String(v || '').trim()))];
-    if (gsc.length > 10 || gsc.some(v => !SITE.test(v))) throw fail('Search Console saytı sc-domain:example.com və ya https://example.com/ şəklində olmalıdır');
-    const ga4 = (input?.ga4 || []).map(row => ({ propertyId: String(row.propertyId || '').trim(), label: clip(row.label, 120) }));
-    if (ga4.length > 10 || ga4.some(row => !DIGITS.test(row.propertyId))) throw fail('GA4 property yalnız rəqəmlərdən ibarət olmalıdır');
-    const ads = (input?.ads || []).map(row => ({
+    const has = key => Array.isArray(input?.[key]);
+    const gsc = has('gsc') ? [...new Set(input.gsc.map(v => String(v || '').trim()))] : null;
+    if (gsc && (gsc.length > 10 || gsc.some(v => !SITE.test(v)))) throw fail('Search Console saytı sc-domain:example.com və ya https://example.com/ şəklində olmalıdır');
+    const ga4 = has('ga4') ? input.ga4.map(row => ({ propertyId: String(row.propertyId || '').trim(), label: clip(row.label, 120) })) : null;
+    if (ga4 && (ga4.length > 10 || ga4.some(row => !DIGITS.test(row.propertyId)))) throw fail('GA4 property yalnız rəqəmlərdən ibarət olmalıdır');
+    const ads = has('ads') ? input.ads.map(row => ({
       customerId: String(row.customerId || '').replace(/-/g, ''),
       loginCustomerId: String(row.loginCustomerId || '').replace(/-/g, ''),
       label: clip(row.label, 120),
-    }));
-    if (ads.length > 10 || ads.some(row => !/^\d{10}$/.test(row.customerId) || (row.loginCustomerId && !/^\d{10}$/.test(row.loginCustomerId)))) {
+    })) : null;
+    if (ads && (ads.length > 10 || ads.some(row => !/^\d{10}$/.test(row.customerId) || (row.loginCustomerId && !/^\d{10}$/.test(row.loginCustomerId))))) {
       throw fail('Google Ads müştəri identifikatoru 10 rəqəm olmalıdır (məs. 123-456-7890)');
     }
+    if (!gsc && !ga4 && !ads) throw fail('Saxlamaq üçün sayt, property və ya müştəri seçin');
     return update(async data => {
-      data.gsc = gsc;
-      data.ga4 = ga4;
-      data.ads = { ...(data.ads || {}), customers: ads };
+      if (gsc) data.gsc = gsc;
+      if (ga4) data.ga4 = ga4;
+      if (ads) data.ads = { ...(data.ads || {}), customers: ads };
       return publicView(data);
     });
   }

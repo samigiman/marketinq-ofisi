@@ -10,7 +10,7 @@ const COPY = {
     ok: 'Qoşulub', missing: 'Qoşulmayıb', bad: 'Xəta',
     recommend: 'Ən etibarlı yol (Search Console və Analytics): Google Cloud-dan servis hesabı açarı endirin və həmin e-poçtu Search Console və GA4-də istifadəçi kimi əlavə edin. Addımlar: docs/HESABLAR.md.',
     sa: 'Servis hesabı JSON', saPick: 'Açar faylını seç', saOk: 'Servis hesabı saxlandı. İndi bu e-poçtu saytlara əlavə edin.',
-    email: 'Servis hesabının e-poçtu', copy: 'Köçür', copied: 'Köçürüldü',
+    email: 'Servis hesabının e-poçtu', copy: 'Köçür', copied: 'Köçürüldü', copyFail: 'Buferə köçürülmədi. E-poçtu seçib özünüz köçürün.',
     oauth: 'Google girişi (reklam və ya servis hesabı əvəzinə)',
     oauthHint: 'Google Cloud-da client növü Desktop app olsun, Web application yox. Web client yaratmısınızsa, bu ünvanı redirect siyahısına əlavə edin:',
     clientId: 'Client ID', secret: 'Client Secret',
@@ -44,7 +44,7 @@ const COPY = {
     ok: 'Connected', missing: 'Not configured', bad: 'Error',
     recommend: 'Most reliable for Search Console and Analytics: a Google Cloud service-account key. Add its email as a user in Search Console and GA4. Steps: docs/HESABLAR.md.',
     sa: 'Service account JSON', saPick: 'Choose key file', saOk: 'Service account saved. Add this email to the sites.',
-    email: 'Service account email', copy: 'Copy', copied: 'Copied',
+    email: 'Service account email', copy: 'Copy', copied: 'Copied', copyFail: 'Could not copy. Select the email and copy it yourself.',
     oauth: 'Google sign-in (for Ads, or instead of a service account)',
     oauthHint: 'Create a Desktop app client, not a Web application. If you already made a Web client, add this redirect URI:',
     clientId: 'Client ID', secret: 'Client Secret',
@@ -96,7 +96,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
   const notice = new URLSearchParams(location.search);
   let view = null, found = null, msg = notice.get('hesab') === 'ok' ? t.done : (notice.get('hesab') === 'xeta' ? (notice.get('mesaj') || t.fail) : ''), bad = notice.get('hesab') === 'xeta';
   const redirect = `http://127.0.0.1:${location.port || '5180'}/api/connections/oauth/callback`;
-  let draft = null;
+  let draft = null, picks = null, accessDraft = null;
   const readForm = () => {
     const value = id => root.querySelector('#' + id)?.value;
     const on = id => root.querySelector('#' + id)?.checked;
@@ -104,10 +104,24 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     return {
       cnId: value('cnId'), cnSecret: value('cnSecret'), cnDev: value('cnDev'), cnLogin: value('cnLogin'),
       cnMetaTok: value('cnMetaTok'), cnMetaAct: value('cnMetaAct'), cnTtTok: value('cnTtTok'), cnTtId: value('cnTtId'),
-      cnGsc: on('cnGsc'), cnGa4: on('cnGa4'), cnAds: on('cnAds'),
+      cnGsc: on('cnGsc'), cnGa4: on('cnGa4'), cnAds: on('cnAds'), cnWrites: on('cnWrites'),
     };
   };
-  const say = (text, isBad = false) => { draft = readForm(); msg = text; bad = isBad; paint(); };
+  const readPicks = () => {
+    const nodes = [...root.querySelectorAll('[data-pick]')];
+    if (!nodes.length) return picks;
+    const grouped = { gsc: [], ga4: [], ads: [] };
+    for (const node of nodes) if (grouped[node.dataset.pick]) grouped[node.dataset.pick].push({ value: node.value, checked: node.checked });
+    return grouped;
+  };
+  const readAccess = () => {
+    const nodes = [...root.querySelectorAll('[data-agent]')];
+    if (!nodes.length) return accessDraft;
+    const access = {};
+    for (const node of nodes) (access[node.dataset.agent] ||= {})[node.value] = node.checked;
+    return access;
+  };
+  const say = (text, isBad = false) => { draft = readForm(); picks = readPicks(); accessDraft = readAccess(); msg = text; bad = isBad; paint(); };
   const field = (id, label, type = 'text') => `<label class="su-f" for="${id}"><span class="su-fl">${esc(label)}</span><input id="${id}" type="${type}" autocomplete="off"></label>`;
 
   function paint() {
@@ -169,6 +183,12 @@ export function mountConnections(root, { lang = 'az', onBack }) {
         else node.value = value;
       }
     }
+    if (accessDraft) {
+      for (const node of root.querySelectorAll('[data-agent]')) {
+        const flag = accessDraft[node.dataset.agent]?.[node.value];
+        if (typeof flag === 'boolean') node.checked = flag;
+      }
+    }
     wire();
     if (msg) root.querySelector('[role="status"]')?.scrollIntoView({ block: 'center' });
     if (found) paintFound();
@@ -180,12 +200,18 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     const selected = new Set(view?.selected?.gsc || []);
     const ga = new Set((view?.selected?.ga4 || []).map(row => row.propertyId));
     const ads = new Set((view?.selected?.ads || []).map(row => row.customerId));
+    const ticked = (kind, value, saved) => {
+      const known = picks?.[kind];
+      if (!known) return saved;
+      const row = known.find(item => item.value === value);
+      return row ? row.checked : saved;
+    };
     const err = Object.entries(found.errors || {}).map(([key, text]) => `${key}: ${text}`).join(' ');
     box.innerHTML = `${err ? `<p class="su-note warn">${esc(err)}</p>` : ''}
       <div class="cn-access">
-        ${(found.gsc || []).map(site => `<label><input type="checkbox" data-pick="gsc" value="${esc(site.siteUrl)}"${selected.has(site.siteUrl) ? ' checked' : ''}> ${esc(site.siteUrl)}</label>`).join('')}
-        ${(found.ga4 || []).map(row => `<label><input type="checkbox" data-pick="ga4" value="${esc(row.propertyId)}" data-label="${esc(row.label)}"${ga.has(row.propertyId) ? ' checked' : ''}> ${esc(row.label || row.propertyId)}</label>`).join('')}
-        ${(found.ads || []).map(row => `<label><input type="checkbox" data-pick="ads" value="${esc(row.customerId)}" data-label="${esc(row.label)}"${ads.has(row.customerId) ? ' checked' : ''}> ${esc(row.label || row.customerId)}</label>`).join('')}
+        ${(found.gsc || []).map(site => `<label><input type="checkbox" data-pick="gsc" value="${esc(site.siteUrl)}"${ticked('gsc', site.siteUrl, selected.has(site.siteUrl)) ? ' checked' : ''}> ${esc(site.siteUrl)}</label>`).join('')}
+        ${(found.ga4 || []).map(row => `<label><input type="checkbox" data-pick="ga4" value="${esc(row.propertyId)}" data-label="${esc(row.label)}"${ticked('ga4', row.propertyId, ga.has(row.propertyId)) ? ' checked' : ''}> ${esc(row.label || row.propertyId)}</label>`).join('')}
+        ${(found.ads || []).map(row => `<label><input type="checkbox" data-pick="ads" value="${esc(row.customerId)}" data-label="${esc(row.label)}"${ticked('ads', row.customerId, ads.has(row.customerId)) ? ' checked' : ''}> ${esc(row.label || row.customerId)}</label>`).join('')}
       </div>
       ${!(found.gsc || []).length && !(found.ga4 || []).length && !(found.ads || []).length ? `<p class="small muted">${esc(t.none)}</p>` : ''}
       <p><button type="button" class="btn primary" id="cnSavePick">${esc(t.savePick)}</button></p>`;
@@ -200,8 +226,10 @@ export function mountConnections(root, { lang = 'az', onBack }) {
       catch (error) { say(error.message, true); }
     });
     root.querySelector('#cnCopy')?.addEventListener('click', async () => {
-      await navigator.clipboard?.writeText(view?.google?.email || '');
-      say(t.copied);
+      try {
+        await navigator.clipboard?.writeText(view?.google?.email || '');
+        say(t.copied);
+      } catch { say(t.copyFail, true); }
     });
     root.querySelector('#cnSa')?.addEventListener('change', async event => {
       const file = event.target.files?.[0];
@@ -249,12 +277,16 @@ export function mountConnections(root, { lang = 'az', onBack }) {
 
   async function savePick() {
     const picked = kind => [...root.querySelectorAll(`[data-pick="${kind}"]:checked`)];
+    const body = {};
+    if (Array.isArray(found?.gsc) && !found.errors?.gsc) body.gsc = picked('gsc').map(node => node.value);
+    if (Array.isArray(found?.ga4) && !found.errors?.ga4) body.ga4 = picked('ga4').map(node => ({ propertyId: node.value, label: node.dataset.label || '' }));
+    if (Array.isArray(found?.ads) && !found.errors?.ads) {
+      body.ads = picked('ads').map(node => ({ customerId: node.value, label: node.dataset.label || '', loginCustomerId: root.querySelector('#cnLogin')?.value.trim() || '' }));
+    }
+    if (!Object.keys(body).length) { say(t.none, true); return; }
     try {
-      view = await api('/api/connections/select', {
-        gsc: picked('gsc').map(node => node.value),
-        ga4: picked('ga4').map(node => ({ propertyId: node.value, label: node.dataset.label || '' })),
-        ads: picked('ads').map(node => ({ customerId: node.value, label: node.dataset.label || '', loginCustomerId: root.querySelector('#cnLogin')?.value.trim() || '' })),
-      });
+      view = await api('/api/connections/select', body);
+      picks = null;
       say(t.saved);
     } catch (error) { say(error.message, true); }
   }
