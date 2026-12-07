@@ -15,7 +15,7 @@ function startServer(outDir, delay = 0, extra = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, ['server.mjs'], {
       cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, MOCK: '1', PORT: '0', OUT_DIR: outDir, MEMORY_DIR: path.join(outDir, 'yaddas'), PC_DIR: path.join(outDir, 'pc'), MOCK_DELAY: String(delay), MEMORY_RUFLO: '0', ...extra },
+      env: { ...process.env, MOCK: '1', PORT: '0', OUT_DIR: outDir, MEMORY_DIR: path.join(outDir, 'yaddas'), PC_DIR: path.join(outDir, 'pc'), MOCK_DELAY: String(delay), MEMORY_RUFLO: '0', OFIS_OWNER_CONFIRM: 'deny', ...extra },
     });
     let out = '';
     const t = setTimeout(() => { p.kill(); reject(new Error('server başlamadı: ' + out)); }, 15000);
@@ -467,6 +467,16 @@ const rawGet = (base, p, headers = {}) => new Promise((res, rej) => {
   const u = new URL(base + p);
   http.get({ host: u.hostname, port: u.port, path: u.pathname, headers }, r => { let b = ''; r.on('data', d => (b += d)); r.on('end', () => res({ status: r.statusCode, body: b })); }).on('error', rej);
 });
+const rawCookie = (url, headers = {}) => new Promise((resolve, reject) => {
+  const target = new URL(url);
+  const req = http.request({ hostname: target.hostname, port: target.port, path: target.pathname + target.search, headers }, res => {
+    res.resume();
+    const cookies = res.headers['set-cookie'] || [];
+    resolve(Array.isArray(cookies) ? cookies.join('; ') : String(cookies || ''));
+  });
+  req.on('error', reject);
+  req.end();
+});
 
 test('sosial şəbəkə: işə götürmə yazışma yaradır, hesabat; internetdən yalnız şifrə ilə və yalnız sosial', async () => {
   const dir = await tmp(); const s = await startServer(dir, 0, { SOCIAL_TICK: '3600', SOCIAL_PASSWORD: 'gizli' });
@@ -859,4 +869,60 @@ test('kompüterə əlavə edilmiş mətn yalnız həmin işçinin tapşırığı
     await done;
     assert.equal((await post(base, '/api/pc/file', { agentId: 'cmo', title: 'Böyük sənəd', text: 'a'.repeat(32_001) })).status, 400);
   } finally { await server.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('hesablar: sirr qayıtmır, qoşulmayan mənbə not_configured, uzaq başlıq bağlanır', async () => {
+  const dir = await tmp(); const s = await startServer(dir);
+  try {
+    const response = await fetch(s.base + '/api/connections');
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const view = await response.json();
+    assert.equal(view.items.find(item => item.id === 'gsc').status, 'not_configured');
+    assert.equal(view.items.every(item => item.status === 'not_configured'), true);
+    assert.deepEqual(view.access.find(agent => agent.id === 'seo').providers, ['gsc']);
+    assert.equal(view.google.connected, false);
+    assert.equal(view.panel, undefined);
+    assert.doesNotMatch(JSON.stringify(view), /private_key|refreshToken|clientSecret|BEGIN /);
+    const origin = new URL(s.base).origin;
+    const browser = { origin, 'sec-fetch-site': 'same-origin' };
+    const spoof = await fetch(s.base + '/api/connections', { headers: { 'sec-fetch-site': 'same-origin' } }).then(r => r.json());
+    assert.equal(spoof.panel, undefined);
+    assert.equal(await rawCookie(s.base + '/setup.html', {
+      'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none',
+    }), '');
+    const bad = await post(s.base, '/api/connections/google/start', {});
+    assert.equal(bad.status, 403);
+    const forged = await fetch(s.base + '/api/connections/settings', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json' },
+      body: JSON.stringify({ writes: true }),
+    });
+    assert.equal(forged.status, 403);
+    assert.match((await forged.json()).error, /təsdiq etmədi/);
+    const typed = await fetch(s.base + '/api/connections/google/start', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(typed.status, 403);
+    const broken = await fetch(s.base + '/api/connections/google/service-account', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json' },
+      body: JSON.stringify({ serviceAccount: { type: 'user' } }),
+    });
+    assert.equal(broken.status, 403);
+    const driven = await fetch(s.base + '/api/connections?probe=1');
+    assert.equal(driven.status, 403);
+    const cross = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'cross-site' } });
+    assert.equal(cross.status, 403);
+    const doctor = await post(s.base, '/api/connections/doctor', {});
+    assert.equal(doctor.status, 200);
+    assert.equal((await doctor.json()).items.every(item => item.status === 'not_configured'), true);
+    const checked = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'same-origin' } });
+    assert.equal(checked.status, 200);
+    assert.equal((await checked.json()).items.every(item => item.status === 'not_configured'), true);
+    const forwarded = await fetch(s.base + '/api/connections', { headers: { 'x-forwarded-for': '203.0.113.5' } });
+    assert.ok([401, 403].includes(forwarded.status));
+    assert.doesNotMatch(await forwarded.text(), /not_configured/);
+    const script = await fetch(s.base + '/connections-ui.js', { headers: { 'x-forwarded-for': '203.0.113.5' } });
+    assert.ok([401, 403].includes(script.status));
+  } finally { await s.stop(); await rm(dir, { recursive: true, force: true }); }
 });

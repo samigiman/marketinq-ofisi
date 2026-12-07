@@ -11,7 +11,7 @@
 
 import { spawn } from './bin.mjs'; // Windows-da .cmd proqramlarını da tapır
 import { track, stopProc } from './proc.mjs';
-import { mkdir, readdir, stat, lstat, readFile, writeFile, appendFile, realpath } from 'node:fs/promises';
+import { mkdir, readdir, stat, lstat, readFile, writeFile, appendFile, realpath, rename, unlink, chmod } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
@@ -22,8 +22,8 @@ const inputError = (message, code = 400) => Object.assign(new Error(message), { 
 const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
 const defaultRoot = () => (process.platform === 'darwin' ? '/Users/Shared/marketinq-ofisi/kompyuterler' : path.join('/var/tmp', 'marketinq-ofisi', 'kompyuterler'));
 
-export function createComputers({ team, projectRoot, emit }) {
-  const root = path.resolve(process.env.PC_DIR || defaultRoot());
+export function createComputers({ team, projectRoot, emit, root: rootOverride }) {
+  const root = path.resolve(rootOverride || process.env.PC_DIR || defaultRoot());
   const journalDir = path.join(root, '.jurnal'); // agentin öz qovluğundan kənarda: jurnalı dəyişə bilməz
   const codexOn = process.env.CODEX === '1';
   // Siyahı canlı oxunur: ayarlardan sonra əlavə olunan yeni işçilər də tanınır (bir dəfəlik xəritə köhnə qalırdı)
@@ -70,7 +70,14 @@ export function createComputers({ team, projectRoot, emit }) {
     if (!inside(root, projectRoot)) denyRead.push(projectRoot);
     if (!homeInside) denyRead.push('~/');
     else denyRead.push('~/.ssh', '~/.aws', '~/.gnupg', '~/.config', '~/.codex', '~/.claude', '~/Library', '~/Documents', '~/Desktop', '~/Downloads');
-    return JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, filesystem: { denyRead } } });
+    return JSON.stringify({
+      sandbox: {
+        enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
+        filesystem: { denyRead },
+        // İşçinin Bash-ı ofisin öz API-sinə (təsdiq, yazma) çatmasın. WebSearch/WebFetch sandbox-dan kənarda qalır.
+        network: { deniedDomains: ['localhost', '127.0.0.1', '::1', '0.0.0.0'], allowUnixSockets: [], allowLocalBinding: false },
+      },
+    });
   }
 
   const engineOf = id => (byId[id]?.engine === 'codex' && codexOn ? 'codex' : 'claude');
@@ -79,6 +86,7 @@ export function createComputers({ team, projectRoot, emit }) {
   const rel = (id, p) => { const r = path.relative(dirOf(id), String(p || '')); return r && !r.startsWith('..') ? r : String(p || ''); };
   const tail = (s, n = 6) => String(s || '').trim().split('\n').slice(-n).join('\n');
   function claudeTool(id, name, input = {}) {
+    if (String(name).includes('ofis-hesabat') || String(name).includes('ofis_hesabat')) return ['cmd', `hesabat: ${String(name).split('__').pop()}`];
     if (name === 'Bash') return ['cmd', `$ ${input.command}`];
     if (name === 'Write') return ['file', `yazdı  ${rel(id, input.file_path)}`];
     if (name === 'Edit') return ['file', `düzəltdi  ${rel(id, input.file_path)}`];
@@ -115,9 +123,11 @@ export function createComputers({ team, projectRoot, emit }) {
 
   async function runClaudePc(id, opts) {
     const { model, system, prompt, onDelta = () => {}, env, timeoutMs, signal, web, tools, budgetUsd, maxTurns } = opts;
+    const allowed = [...(web ? ['WebSearch', 'WebFetch'] : []), ...(opts.mcpTools || [])];
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--restricted', '--tools', tools || `Read,Write,Edit,Bash,Glob,Grep${web ? ',WebSearch,WebFetch' : ''}`, '--settings', await claudeSettings(id),
-      ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
+      ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
+      ...(opts.mcpConfig ? ['--mcp-config', opts.mcpConfig] : []),
       '--permission-mode', 'acceptEdits', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
       '--no-session-persistence', ...(budgetUsd > 0 ? ['--max-budget-usd', String(budgetUsd)] : []),
       ...(Number.isInteger(maxTurns) && maxTurns > 0 ? ['--max-turns', String(maxTurns)] : []),
@@ -258,7 +268,30 @@ export function createComputers({ team, projectRoot, emit }) {
     return { text: buf.toString('utf8'), size: s.size };
   }
 
+  // Real hesabat mətnini işçinin öz qovluğuna yazır. Açar yoxdur: agent Read ilə oxuyur.
+  // son.md simlinkdirsə, rename hədəfə yazmır: bağın özünü adi faylla əvəz edir.
+  async function saveReport(id, markdown) {
+    await ensure(id);
+    const base = await realpath(dirOf(id));
+    const dir = path.join(base, 'hesabat');
+    await mkdir(dir, { recursive: true });
+    const folder = await realpath(dir);
+    if (!inside(folder, base)) throw inputError('Hesabat qovluğu etibarlı deyil.', 409);
+    const text = String(markdown).slice(0, 20000);
+    const dest = path.join(folder, 'son.md');
+    const temp = path.join(folder, `.son-${randomUUID()}.tmp`);
+    try {
+      await writeFile(temp, text, { mode: 0o600, flag: 'wx' });
+      await chmod(temp, 0o600);
+      await rename(temp, dest);
+      await chmod(dest, 0o600);
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+  }
+
   const status = id => ({ engine: byId[id]?.engine || 'claude', runs: engineOf(id), codexOn, busy: busy.get(id) || null, dir: dirOf(id) });
 
-  return { root, ensure, run, runMock, files, readText, createInput, journal, status, log };
+  return { root, ensure, run, runMock, files, readText, createInput, journal, status, log, saveReport };
 }

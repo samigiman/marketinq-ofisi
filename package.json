@@ -11,6 +11,7 @@
     "install-app": "node install-app.mjs",
     "stop": "node launch.mjs --stop",
     "test": "BIRJA_URL=off UPDATE_CHECK=0 node --test test/*.test.mjs",
+    "connections": "node marketing-accounts.mjs",
     "lint": "npx --yes eslint@9 .",
     "test:coverage": "BIRJA_URL=off UPDATE_CHECK=0 node --test --experimental-test-coverage test/*.test.mjs"
   },

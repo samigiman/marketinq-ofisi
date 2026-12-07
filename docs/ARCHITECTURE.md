@@ -101,6 +101,7 @@ claude -p "<prompt>" --output-format stream-json --verbose --include-partial-mes
 - İşçi qovluq: `.agent-workdir/` (boş).
 - Vaxt limiti: söhbət və planlaşdırma üçün 90 saniyə, yaddaş əks etdirməsi və Ulduzgram üçün 60 saniyə, personajın kompüterindəki tapşırıq üçün 10 dəqiqə.
 - `CHAT_MODEL` söhbət, Ulduzgram, komanda planı və yaddaş əks etdirməsi/yığımı üçün, `MODEL` tapşırıq, kampaniya və komanda işi üçün işlədilir.
+- İstifadəçinin MCP-si yüklənmir. Hesabı qoşulmuş Claude kompüter tapşırığına `--mcp-config` ilə yalnız `ofis-hesabat` əlavə olunur (`marketing-mcp.mjs`). Həmin prosesdə Google açarı yoxdur: alət `http://127.0.0.1:<port>/api/connections/tool` ünvanına qısaömürlü nişanla gedir. Söhbət və mətn rejimi (Codex, Gemini) nişan almır; sual hesabata aiddirsə, server rəqəmi özü oxuyub prompta qısa dəftər kimi qoyur. Açar `outputs/marketing-accounts.json` (0600). Bax [HESABLAR.md](HESABLAR.md).
 
 ## Növbə və xərc
 

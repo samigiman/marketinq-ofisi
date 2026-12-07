@@ -18,6 +18,7 @@ Layihə Three.js, kiçik Node.js server, [Claude Code](https://docs.anthropic.co
 - [Hekayə](#hekayə)
 - [Nə edə bilərsiniz](#nə-edə-bilərsiniz)
 - [Kampaniya brifi və KPI hesabatı](#kampaniya-brifi-və-kpi-hesabatı)
+- [Real hesablar](#real-hesablar)
 - [Ekran görüntüləri](#ekran-görüntüləri)
 - [Tez başlanğıc](#tez-başlanğıc)
 - [İlk işə salma siyahısı](#ilk-işə-salma-siyahısı)
@@ -72,6 +73,10 @@ Bütün hekayə və bələdçi sağ paneldəki **İdarəetmə → Ayarlar → Of
 - **İdarəetmə paneli → Kampaniyalar.** Mərhələnin nəticəsini açın, qəbul edin və ya iradla qaytarın. İraddan sonra asılı olan mərhələlər yeni nəticə əsasında yenidən işlənir. Motion mərhələsinin kadrlarından uyğun brauzerdə WebM, jingle mərhələsindən WAV faylı yükləmək olur.
 - **KPI hesabatı → CSV şablonu.** Hər mənbə və hesabat dövrü üçün ayrı sətir yükləyə bilərsiniz. Mənbə və tarixlər (`YYYY-MM-DD`) vacibdir. Ölçülməyən xanaları boş saxlayın və hər sətirdə pul məbləğləri üçün bir valyuta kodundan istifadə edin. Tarixçədə eyni mənbənin dövrlərini müqayisə etmək və hesabatı kampaniyaya bağlamaq olur. Divar ekranı ən son hesabatı göstərir.
 - **KPI və mənbələr → Mənbə ayarları.** Google Analytics 4, Instagram Professional üçün yalnız oxuma icazəli bağlantı saxlamaq olur. GA4 üçün davamlı bağlantı OAuth müştəri məlumatları və yeniləmə tokenindən istifadə edir. Instagram hesab üzrə hesabat verir. Digər mənbələrdə ofis kampaniyasına bağlamaq üçün platformadakı kampaniya ID-sini, GA4 üçün kampaniya adını yazın. Canlı avtonom növbədə gündəlik oxunu ayrıca aktivləşdirmək və ya seçilmiş hesabatı agentə vermək mümkündür.
+
+## Real hesablar
+
+Ayarlar səhifəsində **Hesablar**: Search Console, GA4 və Google Ads bir dəfə qoşulur, hər işçi yalnız öz rolunun hesabını oxuyur. Açar `outputs/marketing-accounts.json` faylında qalır (0600) və işçinin prosesinə düşmür. Addımlar: [docs/HESABLAR.md](docs/HESABLAR.md). Vəziyyət: `npm run connections`. KPI panelindəki köhnə mənbə forması ayrıdır və işçilərə getmir.
 
 ## Ekran görüntüləri
 
@@ -536,7 +541,7 @@ Personajların xatirələri [Ruflo](https://github.com/ruvnet/ruflo)-nun yaddaş
 - **CSRF qoruması.** Başqa saytdan gələn POST (`Origin`, `Sec-Fetch-Site`) rədd olunur (`403`).
 - Sorğu gövdəsi 64 KB ilə məhdudlaşır. `/api/output` yalnız `outputs/` içindəki `.md` faylları qaytarır. Cavablara `nosniff`, `X-Frame-Options: DENY` və HTML üçün Content-Security-Policy başlıqları əlavə olunur.
 - **Codex** personajları (`engine: 'codex'`) yalnız `CODEX=1` ilə Codex-də işləyir. Codex sandbox-u yazmağı qovluqla məhdudlaşdırır, amma **oxumağı yox**: ev qovluğunu görə bilər. Ona görə default olaraq onlar da Claude ilə işləyir.
-- İstifadəçi hook-ları, plugin-lər və MCP serverləri yüklənmir (`--setting-sources ""`, `--strict-mcp-config`).
+- İstifadəçinin öz hook, plugin və MCP serverləri yüklənmir (`--setting-sources ""`, `--strict-mcp-config`). Hesabı qoşulmuş işçinin kompüterinə ofis yalnız öz `ofis-hesabat` alətini əlavə edir. Google açarı həmin prosesə düşmür; alət `127.0.0.1`-dəki ofisdən oxuyur.
 - Server yalnız `127.0.0.1` ünvanında dinləyir.
 - `outputs/` və `yaddas/` git-ə düşmür (`.gitignore`).
 
@@ -561,6 +566,8 @@ marketinq-ofisi/
 ├── forget.mjs          # unutma əyrisi, əhəmiyyət, oxşarlıq
 ├── cost.mjs            # xərc qeydi və gündəlik limitlər
 ├── pc.mjs              # personajların kompüterləri və sandbox
+├── marketing-accounts.mjs  # Search Console, GA4, Ads, Meta, TikTok (yerli açar, yalnız oxuma)
+├── marketing-mcp.mjs   # işçinin çağırdığı yerli hesabat aləti (açar daşımır)
 ├── social.mjs          # Ulduzgram və Ulduz Chat
 ├── docs.mjs            # ortaq qovluq (Drive + Canva), yalnız oxuma
 ├── router.mjs          # "kimə verim" öyrənən marşrutlaşdırma

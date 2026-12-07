@@ -197,6 +197,18 @@ node --test --experimental-test-coverage test/*.test.mjs
 - **Yarımçıq proseslər.** Əvvəlki test işi dayandırılıbsa `ps aux | grep server.mjs` ilə qalıq prosesləri tapıb bağlayın.
 - Hələ də düşürsə, tam çıxışı və `node -v` nəticəsini issue-ya əlavə edin.
 
+## Hesablar qoşulmur (Search Console, Analytics, Ads)
+
+Addım-addım: [HESABLAR.md](HESABLAR.md). Vəziyyət: `npm run connections` və ya `curl -s -X POST 'http://127.0.0.1:5180/api/connections/doctor'`. Hər sətir `ok`, `not configured` və ya `error`-dur. `error`-un səbəbi yanındadır. Canlı yoxlama başqa saytın `GET` sorğusu ilə açılmır.
+
+- **`redirect_uri_mismatch`:** OAuth client **Desktop app** olmalıdır, Web application yox. Web client-dirsə, ofisin göstərdiyi `http://127.0.0.1:<port>/api/connections/oauth/callback` ünvanını redirect siyahısına eyni portla əlavə edin.
+- **`access_denied` və ya pəncərə bağlandı:** OAuth consent screen **Testing** olsun və Gmail **Test users** siyahısında olsun. «Google hasn’t verified this app» çıxanda **Advanced → Go to Ofis**.
+- **Client ID / Secret:** Credentials-dən yenidən köçürün, kənar boşluğu silin.
+- **API aktiv deyil:** Cloud layihəsində Google Search Console API, Google Analytics Data API və Google Analytics Admin API **Enable** olmalıdır. Reklam üçün Google Ads API də.
+- **403, baxış icazəsi yoxdur:** doktorun yazdığı servis hesabı e-poçtunu Search Console-da istifadəçi (Tam), GA4-də **Viewer** kimi əlavə edin. Bir neçə dəqiqə sonra **Yoxla**.
+- **Reklam servis hesabı ilə açılmır:** Google Ads üçün masaüstü OAuth və API Mərkəzindən developer token lazımdır. Test token yalnız test hesabında işləyir. Real kabinet üçün Google-un Basic access təsdiqi lazımdır.
+- **KPI formasına token yapışdırdım, işçi görmür:** o forma ayrıdır. İşçilər **Hesablar** səhifəsindən oxuyur.
+
 ## Abunəliyi qoşdum, amma ofis «Demo» göstərir
 
 Yuxarı soldakı «Demo» nişanının üstünə gəlin: hər abunəlik üçün səbəb yazılır.
