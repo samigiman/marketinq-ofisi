@@ -7,37 +7,37 @@ html:has(body.operations),body.operations{height:auto;min-height:100%;overflow:a
 .file-preview .ops-file{display:block;max-width:400px}
 .file-preview .ops-header,.file-preview .ops-layout,.file-preview .ops-skip{display:none}
 .ops-header{position:sticky;top:0;z-index:15;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:60px;padding:0 18px;background:var(--workspace-surface);border-bottom:1px solid var(--workspace-line)}
-.ops-header nav,.ops-toolbar,.ops-heading,.ops-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ops-header nav,.ops-toolbar,.ops-heading,.ops-actions{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
 .ops-layout{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 60px)}
 .ops-nav{border-right:1px solid var(--workspace-line);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
-.ops-nav a{display:flex;align-items:center;min-height:42px;padding:0 14px;color:var(--ink);font-weight:650;border-radius:8px}
+.ops-nav a{display:flex;align-items:center;min-height:var(--hit);padding:0 14px;color:var(--ink);font-weight:600;border-radius:var(--r)}
 .ops-nav a:hover,.ops-nav [aria-current=page]{background:var(--acc-soft);color:var(--acc)}
 .ops-main{min-width:0;padding:27px 30px 44px;position:relative}
 .ops-card{max-width:980px}
 .ops-heading{justify-content:space-between;margin-bottom:20px;gap:9px}
-.ops-card h2,.operations dialog h2{margin:0 0 16px;font-size:25px;line-height:1.25;letter-spacing:-.02em}
+.ops-card h2,.operations dialog h2{margin:0 0 16px;font-size:var(--fs-5);line-height:1.25;font-weight:600}
 .ops-heading h2,.operations dialog h2{margin:0}
 .ops-card h3{margin:0 0 10px;font-size:16px}.ops-card h4{margin:0;font-size:15px}
 .ops-card p{margin:8px 0}
 .ops-toolbar{align-items:end;margin:0 0 22px}.ops-toolbar label{display:grid;gap:4px;min-width:0}
-.ops-toolbar input,.ops-toolbar select,.ops-form input:not([type=checkbox]),.ops-form select,.ops-form textarea,.operations #opsKpi select{
-  min-width:0;min-height:40px;border:1px solid var(--line-strong);border-radius:8px;background:#fffdfa;font:inherit;padding:7px 10px;color:inherit
-}
+.ops-toolbar input,.ops-toolbar select,.ops-form input:not([type=checkbox]),.ops-form select,.ops-form textarea,.operations #opsKpi select{width:auto}
 .ops-toolbar input{width:100%}
 #campaignSearch label,#archiveSearch label{flex:1;max-width:590px}
-.ops-toolbar button{border-color:var(--acc);color:var(--acc)}
-.ops-toolbar button.primary{color:var(--acc-ink)}
-.ops-form{display:grid;gap:12px}.ops-form label:not(.ops-check){display:grid;gap:4px}
+#newTask label:nth-child(2){flex:1;min-width:min(100%,220px)}
+.ops-empty{margin:0;padding:var(--s3) var(--s4);max-width:46ch;border:1px solid var(--line);border-radius:var(--r);background:var(--field);color:var(--ink)}
+.ops-form{display:grid;gap:12px;align-content:start}.ops-form label:not(.ops-check){display:grid;gap:4px}
+.operations dialog.dlg{width:min(560px,calc(100dvw - 32px))}
+.operations dialog .ops-form>.btn.primary{position:sticky;bottom:0;z-index:1;box-shadow:0 -16px 0 var(--bg-raised)}
 .ops-check,.kpi-controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .ops-line{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--workspace-line)}
 .ops-line span,.ops-line a{min-width:0;overflow-wrap:anywhere}
 .ops-entry{padding:14px 0;border-top:1px solid var(--workspace-line)}
-.ops-entry summary{cursor:pointer;min-height:32px;padding-right:4px}
+.ops-entry summary{cursor:pointer;min-height:44px;padding-right:4px}
 .ops-summary{display:inline-grid;width:calc(100% - 20px);grid-template-columns:minmax(0,1fr) minmax(110px,170px) minmax(95px,auto);gap:16px;align-items:center;vertical-align:middle}
 .ops-summary b{overflow-wrap:anywhere}.ops-summary small{justify-self:end;color:var(--ink-2)}
 .ops-progress{display:flex;align-items:center;gap:7px;justify-self:end;width:100%;font-variant-numeric:tabular-nums}
 .ops-progress progress{width:100%;height:8px;accent-color:var(--acc);border:0}
-.ops-meta{color:var(--ink-2);font-size:13px}.ops-error{color:var(--err)}.ops-status{padding:8px 12px;background:var(--acc-soft);border-radius:5px}
+.ops-meta{color:var(--ink-2);font-size:13px}.ops-error{color:var(--err)}.ops-status{padding:8px 12px;background:var(--acc-soft);border-radius:var(--r)}
 .ops-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0}
 .operations .cc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 .operations .cc-stat{display:grid;gap:4px;border-block:1px solid var(--workspace-line);padding:8px}
@@ -46,7 +46,7 @@ html:has(body.operations),body.operations{height:auto;min-height:100%;overflow:a
 #opsRoutine .life-sheet{max-width:540px}#opsRoutine .life-sheet>h3:first-child{display:none}
 #opsConnections,#opsSync{margin-top:24px;padding-top:20px;border-top:1px solid var(--workspace-line)}
 #opsConnections details{border-bottom:1px solid var(--workspace-line);padding:9px 0}
-#opsConnections summary{cursor:pointer;font-weight:650;line-height:32px}
+#opsConnections summary{cursor:pointer;font-weight:600;min-height:var(--hit);display:flex;align-items:center}
 .ops-source-state{margin-left:12px;color:var(--ink-2);font-weight:500;font-size:12px}
 .ops-source-form{padding:8px 0 12px}
 .ops-source-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -54,12 +54,13 @@ html:has(body.operations),body.operations{height:auto;min-height:100%;overflow:a
 .operations #outModal .bd{white-space:pre-wrap}
 @media(max-width:760px){
   .ops-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .ops-nav{position:sticky;top:60px;z-index:12;flex-direction:row;background:var(--workspace-surface);border:0;border-bottom:1px solid var(--workspace-line);overflow:auto;padding:6px 8px}
-  .ops-nav a{font-size:12px;min-height:35px;padding:0 8px;white-space:nowrap}
+  .ops-nav{position:sticky;top:60px;z-index:12;flex-direction:row;flex-wrap:wrap;background:var(--workspace-surface);border:0;border-bottom:1px solid var(--workspace-line);overflow:visible;padding:6px 8px}
+  .ops-nav a{font-size:var(--fs-2);min-height:44px;padding:0 12px;white-space:normal}
   .ops-main{padding:18px 15px 32px}
 }
 @media(max-width:480px){
-  .ops-header{padding:0 8px}.ops-header nav{gap:4px}.ops-header nav .btn{padding:0 7px;font-size:12px}
+  .ops-header{flex-wrap:wrap;min-height:0;padding:8px}.ops-header nav{gap:var(--s2)}.ops-header nav .btn{min-height:44px}
+  #newTask{display:grid;grid-template-columns:1fr}
   .ops-header .workspace-brand{gap:5px}.ops-header .workspace-brand b{font-size:13px}
   .ops-plan,.ops-source-fields{grid-template-columns:1fr}.ops-line{align-items:start}.ops-toolbar label{min-width:0;flex:1 1 130px}
   .ops-card h2{font-size:20px}.ops-summary{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}

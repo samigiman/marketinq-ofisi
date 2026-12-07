@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" href="icons/favicon-32.png">
   <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/ui.css">
   <link rel="stylesheet" href="css/ofis.css">
   <link rel="stylesheet" href="css/workspace.css">
   <link rel="stylesheet" href="css/operations.css">
@@ -23,7 +24,7 @@
   </section>
   <header class="ops-header">
     <div class="workspace-brand"><span class="office-monogram" id="opsMonogram" aria-hidden="true">M</span><b id="companyName">Marketinq Ofisi</b></div>
-    <nav aria-label="Keçidlər"><a class="btn" href="/" id="opsScene" data-text="scene">Ofisə qayıt</a><a class="btn primary" href="/setup.html" id="opsSettings" data-text="settings">Ayarlar</a><button id="opsLogout" type="button" class="btn" data-text="logout" hidden>Çıxış</button></nav>
+    <nav aria-label="Keçidlər"><a class="btn ghost" href="/" id="opsScene" data-text="scene">Ofisə qayıt</a><a class="btn" href="/setup.html" id="opsSettings" data-text="settings">Ayarlar</a><button id="opsLogout" type="button" class="btn ghost" data-text="logout" hidden>Çıxış</button></nav>
   </header>
   <div class="ops-layout">
     <nav class="ops-nav" aria-label="İdarəetmə bölmələri">
@@ -90,7 +91,7 @@
   </main>
   </div>
   <dialog class="dlg" id="editCampaign" aria-labelledby="editH">
-    <div class="hd"><h2 id="editH" data-text="brief">Kampaniya brifi</h2><button class="btn sm" data-close type="button" data-text="close">Bağla</button></div>
+    <div class="hd"><h2 id="editH" data-text="brief">Kampaniya brifi</h2><button class="btn sm ghost" data-close type="button" data-text="close">Bağla</button></div>
     <form id="editForm" class="bd ops-form">
       <label><span data-text="name">Kampaniyanın adı</span><input name="name" required maxlength="120"></label>
       <label><span data-text="objective">Məqsəd</span><textarea name="objective" required maxlength="600" rows="2"></textarea></label>
@@ -105,7 +106,7 @@
     </form>
   </dialog>
   <dialog class="dlg" id="reviseStage" aria-labelledby="revisionH">
-    <div class="hd"><h2 id="revisionH" data-text="revise">Mərhələni düzəlt</h2><button class="btn sm" type="button" data-close data-text="close">Bağla</button></div>
+    <div class="hd"><h2 id="revisionH" data-text="revise">Mərhələni düzəlt</h2><button class="btn sm ghost" type="button" data-close data-text="close">Bağla</button></div>
     <form id="revisionForm" class="bd ops-form">
       <label><span data-text="revisionNote">Düzəliş iradı</span><textarea name="note" required maxlength="600"></textarea></label>
       <p class="small" data-text="rerun">Bu mərhələdən sonrakı işlər yenilənmiş nəticə əsasında təkrar aparılacaq.</p>

@@ -6,7 +6,7 @@
 #career-market h4{margin:0 0 8px;font-size:var(--fs-3)}
 .career-create,.career-card{border:1px solid var(--line);border-radius:12px;padding:11px;background:var(--bg-raised)}
 .career-create{margin-bottom:10px}
-.career-create summary{cursor:pointer;min-height:28px;align-content:center;font-weight:650;color:var(--acc)}
+.career-create summary{cursor:pointer;min-height:var(--hit);align-content:center;font-weight:600;color:var(--acc)}
 .career-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .career-form label{display:grid;align-content:start;gap:3px;font-size:var(--fs-1)}
 .career-form label:first-child,.career-form button{grid-column:1/-1}

@@ -7,16 +7,16 @@
 <link rel="icon" type="image/png" href="/icons/favicon-32.png">
 <title>Ofis əlçatan deyil</title>
 <link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/ui.css">
 <style>
   body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
-    box-sizing: border-box; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font, system-ui, sans-serif); }
+    box-sizing: border-box; background: var(--bg); color: var(--ink); font: var(--fs-3)/1.5 var(--sans); }
   main { max-width: 360px; }
-  img { width: 64px; height: 64px; border-radius: 14px; display: block; margin-bottom: 20px; }
-  h1 { font-size: 22px; line-height: 30px; margin: 0 0 8px; }
+  img { width: 64px; height: 64px; border-radius: var(--r); display: block; margin-bottom: 20px; }
+  h1 { font-size: var(--fs-4); line-height: 1.3; margin: 0 0 8px; font-weight: 600; }
   p { color: var(--ink-2); margin: 0 0 12px; }
   ul { color: var(--ink-2); padding-left: 20px; margin: 0 0 24px; }
-  button { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: var(--acc-ink); background: var(--acc); border: 0; border-radius: 10px; cursor: pointer; }
-  button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  button { width: 100%; }
 </style>
 </head>
 <body>
@@ -28,7 +28,7 @@
     <li>Kompüter açıqdır və ofis işləyir?</li>
     <li>Telefonda və kompüterdə Tailscale açıqdır?</li>
   </ul>
-  <button type="button" onclick="location.reload()">Yenidən yoxla</button>
+  <button class="btn primary" type="button" onclick="location.reload()">Yenidən yoxla</button>
 </main>
 </body>
 </html>

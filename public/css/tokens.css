@@ -6,7 +6,8 @@
   --bg:#f4f2ed; --bg-raised:#fbfaf7; --bg-sunk:#ebe8e1; --line:#dcd8cf; --line-strong:#b9b4a8;
   --ink:#1d211f; --ink-2:#4a504c; --ink-3:#5f6561;
   --acc:#1f5f4a; --acc-hover:#184d3c; --acc-ink:#ffffff; --acc-soft:#e3ece7;
-  --err:#b42318; --err-soft:#fbe9e6; --wait:#8a4f05; --wait-soft:#f5ead9;
+  --err:#b42318; --err-soft:#fbe9e6; --danger-hover:#8f1b12; --wait:#8a4f05; --wait-soft:#f5ead9;
+  --field:#ffffff;
   /* radius: bir dəyər, pill yalnız çip və nişan üçün */
   --r:8px; --r-pill:999px;
   /* kölgə: bir səviyyə */

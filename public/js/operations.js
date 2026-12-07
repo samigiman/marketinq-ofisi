@@ -24,7 +24,12 @@ const text = {
   discard: ['Qaralamanı ləğv et', 'Discard draft'], acceptMissing: ['Bu mərhələlərsiz davam et', 'Proceed without these stages'],
   accept: ['Mərhələni qəbul et', 'Accept stage'], pause: ['Fasilə ver', 'Pause'], cancel: ['Ləğv et', 'Cancel'],
   resume: ['Davam et', 'Resume'], output: ['Nəticəni aç', 'Open result'], retry: ['Təkrar başlat', 'Retry'],
-  empty: ['Nəticə tapılmadı', 'No results'], saved: ['Qaralama saxlanıldı', 'Draft saved'],
+  empty: ['Nəticə tapılmadı', 'No results'],
+  emptyCampaign: ['Hələ kampaniya yoxdur. «Yeni kampaniya» ilə başlayın.', 'No campaigns yet. Start with New campaign.'],
+  emptySearch: ['Bu axtarışa uyğun nəticə yoxdur.', 'Nothing matches this search.'],
+  emptyWork: ['Hələ tapşırıq yoxdur. Yuxarıdan birini göndərin.', 'No tasks yet. Send one from the form above.'],
+  emptyArchive: ['Arxiv boşdur. Bitən işlərin sənədləri burada görünəcək.', 'The archive is empty. Finished documents will show up here.'],
+  saved: ['Qaralama saxlanıldı', 'Draft saved'],
   offline: ['Ofis serveri ilə əlaqə alınmadı', 'Could not connect to the office server'],
   confirm: ['Bu əməliyyatı yerinə yetirək?', 'Perform this action?'],
   draft: ['Qaralama', 'Draft'], planning: ['Planlaşdırılır', 'Planning'], running: ['İcradadır', 'Running'],
@@ -119,8 +124,10 @@ function renderConnections(sources, changed = '') {
   } else container.innerHTML = cards;
 }
 
-const button = (action, label = action, attributes = '') =>
-  `<button type="button" class="btn sm" data-action="${action}" ${attributes}>${esc(t(label))}</button>`;
+const button = (action, label = action, attributes = '') => {
+  const kind = action === 'approve' || action === 'accept' ? ' primary' : action === 'discard' || action === 'cancel' ? ' danger' : '';
+  return `<button type="button" class="btn sm${kind}" data-action="${action}" ${attributes}>${esc(t(label))}</button>`;
+};
 const stageTitle = (stage, id) => stage?.out || id;
 function campaignCard(campaign) {
   const { id, brief, status: state, steps = [], plan = PIPE } = campaign;
@@ -156,7 +163,7 @@ async function loadCampaigns(append = false) {
   const { body, total } = await read('/api/campaigns?' + params);
   campaignList.rows = append ? campaignList.rows.concat(body) : body;
   campaignList.total = total;
-  $('campaigns').innerHTML = campaignList.rows.map(campaignCard).join('') || `<p class="ops-meta">${t('empty')}</p>`;
+  $('campaigns').innerHTML = campaignList.rows.map(campaignCard).join('') || `<p class="ops-empty">${campaignList.q ? t('emptySearch') : t('emptyCampaign')}</p>`;
   for (const [id, marked] of old) {
     const item = $('campaigns').querySelector(`[data-campaign="${CSS.escape(id)}"]`);
     if (!item) continue;
@@ -200,7 +207,7 @@ async function loadArchive(append = false) {
   archive.total = total;
   $('archiveItems').innerHTML = archive.rows.map(item =>
     `<div class="ops-line"><span>${esc(item.name || item.f.split(/[/\\]/).at(-1))}${item.status ? ` · ${t(item.status)}` : ''}</span>${fileLink(item.f, item.name || item.f, t('output'))}</div>`
-  ).join('') || `<p class="ops-meta">${t('empty')}</p>`;
+  ).join('') || `<p class="ops-empty">${archive.q ? t('emptySearch') : t('emptyArchive')}</p>`;
   $('moreArchive').hidden = archive.rows.length >= total;
 }
 
@@ -216,7 +223,7 @@ async function loadWork() {
       ${team.file ? fileLink(team.file, team.text, t('output')) : ''}
       ${!readOnly && ['partial', 'error', 'interrupted'].includes(team.status) ? button('retry-team', 'retry', `data-id="${esc(team.id)}"`) : ''}</details>`);
   }
-  $('workItems').innerHTML = lines.join('') || `<p class="ops-meta">${t('empty')}</p>`;
+  $('workItems').innerHTML = lines.join('') || `<p class="ops-empty">${t('emptyWork')}</p>`;
 }
 
 function refresh() {

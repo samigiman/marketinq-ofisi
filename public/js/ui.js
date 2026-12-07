@@ -380,7 +380,7 @@ export async function renderTeam(st) {
         ${past || onMarket ? `<span class="tags">${past ? `<span class="tagx">əvvəl burada işləyib${ex?.n ? ` · ${ex.n} iş görüb` : ''}</span>` : ''}${onMarket ? '<span class="tagx mk-on" title="İş birjasındadır: başqa şirkət onu işə götürə bilər. Geri götürsəniz birjadan çəkilir.">birjada</span>' : ''}</span>` : ''}
         <span class="small muted">${p.age}, ${esc(p.from || '')}. ${esc(p.bio || '')}</span>
         ${payText(staffInfo?.compensation?.[a.id])}
-        <span class="cand-a"><button class="btn sm" type="button" data-hire aria-label="${past ? 'Geri götür' : 'İşə götür'}: ${esc(a.def.name)}">${past ? 'Geri götür' : 'İşə götür'}</button><button class="btn sm" type="button" data-iv="${esc(a.id)}" aria-label="Müsahibə: ${esc(a.def.name)}">Müsahibə</button></span></span>`;
+        <span class="cand-a"><button class="btn sm primary" type="button" data-hire aria-label="${past ? 'Geri götür' : 'İşə götür'}: ${esc(a.def.name)}">${past ? 'Geri götür' : 'İşə götür'}</button><button class="btn sm ghost" type="button" data-iv="${esc(a.id)}" aria-label="Müsahibə: ${esc(a.def.name)}">Müsahibə</button></span></span>`;
       r.querySelector('[data-hire]').onclick = () => hire(a);
       r.querySelector('[data-iv]').onclick = e => openInterview({ a, past }, e.currentTarget);
       box.appendChild(r);
@@ -545,7 +545,7 @@ function mkCard(c) {
     ${p.vibe ? `<p class="small">${esc(p.vibe)}</p>` : ''}
     ${v.reference ? `<figure class="mk-ref"><blockquote>“${esc(v.reference)}”</blockquote><figcaption class="small muted">Əvvəlki rəhbərin tövsiyəsi</figcaption></figure>` : ''}
     ${v.knowledge ? `<details class="mk-k" data-mkk="${id}"${mkt.open.has(c.id) ? ' open' : ''}><summary>Nə öyrənib</summary><p class="small">${esc(v.knowledge)}</p></details>` : ''}
-    <div class="mk-a"><button class="btn sm" type="button" data-mkh="${id}" aria-label="İşə götür: ${esc(v.name)}"${!mkt.room || busy ? ' disabled' : ''}>${busy ? 'Götürülür…' : !mkt.room ? 'Ofisdə boş masa yoxdur' : 'İşə götür'}</button><button class="btn sm" type="button" data-mki="${id}" aria-label="Müsahibə: ${esc(v.name)}">Müsahibə</button></div>
+    <div class="mk-a"><button class="btn sm primary" type="button" data-mkh="${id}" aria-label="İşə götür: ${esc(v.name)}"${!mkt.room || busy ? ' disabled' : ''}${busy ? ' aria-busy="true"' : ''}>${busy ? 'Götürülür…' : !mkt.room ? 'Ofisdə boş masa yoxdur' : 'İşə götür'}</button><button class="btn sm ghost" type="button" data-mki="${id}" aria-label="Müsahibə: ${esc(v.name)}">Müsahibə</button></div>
   </article>`;
 }
 function paintMarket() {
