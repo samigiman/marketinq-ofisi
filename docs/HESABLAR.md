@@ -51,7 +51,7 @@ Adi reklam hesabında servis hesabı işləmir. Burada Google-un öz pəncərəs
    - `redirect_uri_mismatch` çıxsa: client **Web application** yaradılıb. Desktop app yaradın. Web client-i saxlamaq istəyirsinizsə, xəta mətnindəki `http://127.0.0.1:.../api/connections/oauth/callback` ünvanını Authorized redirect URIs siyahısına eyni portla əlavə edin. Ofisdə yazılan ünvanla eyni olmalıdır.
    - Pəncərə bağlanıbsa və ya «icazə yoxdur» deyirsə: consent screen Testing-dirmi və Gmail Test users-dədirmi, yoxlayın.
 6. [Google Ads](https://ads.google.com/) → **Alətlər və ayarlar → API Mərkəzi**. Developer tokeni ofisdəki sahəyə yazın və **Tokeni saxla**.
-7. **Sayt və hesabları göstər**, müştəri hesabını işarələyin. Hesab MCC-nin (idarəedici hesab) altındadırsa, saxlamadan əvvəl **MCC login customer id** sahəsinə 10 rəqəmi yazın (tire ola bilər, `123-456-7890`).
+7. **Sayt və hesabları göstər**, müştəri hesabını işarələyin. Hesab MCC-nin (idarəedici hesab) altındadırsa, saxlamadan əvvəl **MCC login customer id** sahəsinə 10 rəqəmi yazın (tire ola bilər, `123-456-7890`). Google Ads-in verdiyi icazə oxuma və yazmanı birlikdə əhatə edir. Ofis kampaniyanı dayandıran və büdcəni dəyişən sorğunu yalnız siz bu səhifədə təsdiq edəndə göndərir.
 8. **Yoxla**. Google Ads `Qoşulub` olmalıdır.
 
 Test developer token yalnız Google-un test reklam hesabında işləyir. `telehome` kimi real kabinet üçün Google-dan **Basic access** təsdiqi lazımdır. Təsdiq gələnə qədər doktor «developer token qəbul edilmədi» deyir. Bu, ofisin xətası deyil.

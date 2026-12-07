@@ -1888,6 +1888,15 @@ const FORWARD_HEADERS = ['cf-connecting-ip', 'cf-ray', 'cf-visitor', 'x-forwarde
 const isLoopbackPeer = req => /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
 const isForwarded = req => FORWARD_HEADERS.some(h => req.headers[h] !== undefined);
 const isLocalRequest = req => isLocalHost(req) && isLoopbackPeer(req) && !isForwarded(req);
+// Ayarlar səhifəsinin öz fetch-i. Eyni mənşəli GET Origin göndərmir; POST göndərir.
+const ownerBrowser = req => {
+  if (req.headers['sec-fetch-site'] !== 'same-origin') return false;
+  const host = String(req.headers.host || '').split(',')[0].trim();
+  if (!LOCAL_HOST.test(host)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return req.method === 'GET' || req.method === 'HEAD';
+  try { return new URL(origin).host === host; } catch { return false; }
+};
 const PUBLIC_OK = p => p === '/' || p === '/sosial.html' || p === '/sosial.js' || p === '/team.js' || p.startsWith('/api/social/') || p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 
 // Başqa sayt brauzerdə localhost API-yə POST göndərməsin (CSRF): Origin / Sec-Fetch-Site yoxlanır.
@@ -2436,7 +2445,8 @@ const server = http.createServer(async (req, res) => {
       const input = req.method === 'POST' ? await body(req) : {};
       const result = await marketing.handle({
         method: req.method, pathname: url.pathname, query: url.searchParams, body: input,
-        local: isLocalRequest(req), authorization: req.headers.authorization || '',
+        local: isLocalRequest(req), browser: ownerBrowser(req), panelHeader: String(req.headers['x-ofis-panel'] || ''),
+        authorization: req.headers.authorization || '',
         team: TEAM.map(t => ({ id: t.id, name: t.name, role: t.role, skills: t.skills })),
         redirectUri: `http://127.0.0.1:${req.socket.localPort}/api/connections/oauth/callback`,
       });

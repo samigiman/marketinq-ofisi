@@ -165,6 +165,8 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   let writing = Promise.resolve();
   let lastProbe = null;
   let roster = [];
+  const panelToken = randomBytes(32).toString('hex');
+  const ownerPost = (pathname, method) => method === 'POST' && pathname !== '/api/connections/tool' && pathname !== '/api/connections/doctor';
 
   const read = async () => {
     try { return JSON.parse(await readFile(file, 'utf8')); }
@@ -449,6 +451,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     }, { email: emailOf(data) });
   }
   async function adsMutate(data, customer, resource, body) {
+    if (data.writes !== true) throw fail('Yazma bağlıdır. Ayarlarda açıq şəkildə açılmalıdır və Rəhbər təsdiq etməlidir.', 403);
     const token = await bearer(data, 'ads');
     return google(`https://googleads.googleapis.com/${ADS_API}/customers/${customer.customerId}/${resource}:mutate`, {
       method: 'POST', headers: adsHeaders(data, customer, token), body: JSON.stringify(body),
@@ -567,6 +570,7 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
   }
 
   async function executeWrite(data, item) {
+    if (data.writes !== true) throw fail('Yazma bağlıdır. Ayarlarda açıq şəkildə açılmalıdır və Rəhbər təsdiq etməlidir.', 403);
     if (item.action === 'gsc_submit_sitemap') {
       const site = pickGsc(data, item.args.siteUrl);
       const feed = String(item.args.sitemapUrl || '');
@@ -918,10 +922,13 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
     });
   }
 
-  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri }) {
+  async function handle({ method, pathname, query, body: input, local, authorization, team, redirectUri, browser = false, panelHeader = '' }) {
     if (!pathname.startsWith('/api/connections')) return null;
     if (!local) return { status: 403, body: { error: 'Hesabları yalnız ofisin kompüterindən qoşmaq olar' } };
     if (Array.isArray(team)) roster = team;
+    if (ownerPost(pathname, method) && (!browser || panelHeader !== panelToken)) {
+      return { status: 403, body: { error: 'Bunu yalnız ayarlar səhifəsindən etmək olar' } };
+    }
     try {
       if (pathname === '/api/connections/oauth/callback' && method === 'GET') {
         await finishOAuth({ code: query.get('code'), state: query.get('state'), error: query.get('error') });
@@ -938,7 +945,9 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
       }
       if (method === 'GET' && pathname === '/api/connections') {
         if (query.get('probe') === '1') await doctor();
-        return { status: 200, body: publicView(await read(), team) };
+        const body = publicView(await read(), team);
+        if (browser) body.panel = panelToken;
+        return { status: 200, body };
       }
       if (method !== 'POST') return { status: 405, body: { error: 'Bu üsul dəstəklənmir' } };
       if (pathname === '/api/connections/doctor') return { status: 200, body: await doctor() };

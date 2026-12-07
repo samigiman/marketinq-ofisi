@@ -872,11 +872,31 @@ test('hesablar: sirr qayıtmır, qoşulmayan mənbə not_configured, uzaq başl�
     assert.equal(view.items.every(item => item.status === 'not_configured'), true);
     assert.deepEqual(view.access.find(agent => agent.id === 'seo').providers, ['gsc']);
     assert.equal(view.google.connected, false);
+    assert.equal(view.panel, undefined);
     assert.doesNotMatch(JSON.stringify(view), /private_key|refreshToken|clientSecret|BEGIN /);
+    const origin = new URL(s.base).origin;
+    const browser = { origin, 'sec-fetch-site': 'same-origin' };
+    const opened = await fetch(s.base + '/api/connections', { headers: browser }).then(r => r.json());
+    assert.match(opened.panel, /^[a-f0-9]{64}$/);
+    const pageGet = await fetch(s.base + '/api/connections', { headers: { 'sec-fetch-site': 'same-origin' } }).then(r => r.json());
+    assert.match(pageGet.panel, /^[a-f0-9]{64}$/);
     const bad = await post(s.base, '/api/connections/google/start', {});
-    assert.equal(bad.status, 400);
-    assert.match((await bad.json()).error, /Client ID/);
-    const broken = await post(s.base, '/api/connections/google/service-account', { serviceAccount: { type: 'user' } });
+    assert.equal(bad.status, 403);
+    const forged = await fetch(s.base + '/api/connections/settings', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': 'ab'.repeat(32) },
+      body: JSON.stringify({ writes: true }),
+    });
+    assert.equal(forged.status, 403);
+    const typed = await fetch(s.base + '/api/connections/google/start', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': opened.panel },
+      body: '{}',
+    });
+    assert.equal(typed.status, 400);
+    assert.match((await typed.json()).error, /Client ID/);
+    const broken = await fetch(s.base + '/api/connections/google/service-account', {
+      method: 'POST', headers: { ...browser, 'content-type': 'application/json', 'x-ofis-panel': opened.panel },
+      body: JSON.stringify({ serviceAccount: { type: 'user' } }),
+    });
     assert.equal(broken.status, 400);
     const doctor = await post(s.base, '/api/connections/doctor', {});
     assert.equal(doctor.status, 200);

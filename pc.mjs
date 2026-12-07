@@ -70,7 +70,14 @@ export function createComputers({ team, projectRoot, emit, root: rootOverride })
     if (!inside(root, projectRoot)) denyRead.push(projectRoot);
     if (!homeInside) denyRead.push('~/');
     else denyRead.push('~/.ssh', '~/.aws', '~/.gnupg', '~/.config', '~/.codex', '~/.claude', '~/Library', '~/Documents', '~/Desktop', '~/Downloads');
-    return JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, filesystem: { denyRead } } });
+    return JSON.stringify({
+      sandbox: {
+        enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
+        filesystem: { denyRead },
+        // İşçinin Bash-ı ofisin öz API-sinə (təsdiq, yazma) çatmasın. WebSearch/WebFetch sandbox-dan kənarda qalır.
+        network: { deniedDomains: ['localhost', '127.0.0.1', '::1', '0.0.0.0'], allowUnixSockets: [], allowLocalBinding: false },
+      },
+    });
   }
 
   const engineOf = id => (byId[id]?.engine === 'codex' && codexOn ? 'codex' : 'claude');

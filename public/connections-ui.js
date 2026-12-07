@@ -74,11 +74,19 @@ const COPY = {
 };
 const STATUS = { ok: 'ok', not_configured: 'missing', error: 'bad' };
 
+let panel = '';
+let opened = Promise.resolve();
 async function api(path, body) {
+  if (body) await opened;
+  if (body && !panel) throw new Error('Səhifəni yeniləyin');
+  const headers = {};
+  if (body) headers['content-type'] = 'application/json';
+  if (panel) headers['x-ofis-panel'] = panel;
   const response = await fetch(path, body
-    ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-    : { cache: 'no-store' });
+    ? { method: 'POST', headers, body: JSON.stringify(body) }
+    : { cache: 'no-store', headers });
   const data = await response.json().catch(() => ({}));
+  if (typeof data.panel === 'string' && /^[a-f0-9]{64}$/.test(data.panel)) { panel = data.panel; delete data.panel; }
   if (!response.ok) throw new Error(data.error || 'Alınmadı');
   return data;
 }
@@ -276,6 +284,7 @@ export function mountConnections(root, { lang = 'az', onBack }) {
     } catch (error) { say(error.message, true); }
   }
 
+  const load = api('/api/connections');
+  opened = load.then(data => { view = data; paint(); }, error => say(error.message, true));
   paint();
-  api('/api/connections').then(data => { view = data; paint(); }).catch(error => say(error.message, true));
 }
