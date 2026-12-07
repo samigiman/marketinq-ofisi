@@ -948,7 +948,12 @@ export function createMarketingAccounts(file, { fetchImpl = fetch, now = () => D
         return { status: 200, body: result, pending: result.approval === 'pending' ? { id: result.id, agentId, action: result.action } : null };
       }
       if (method === 'GET' && pathname === '/api/connections') {
-        if (query.get('probe') === '1') await doctor();
+        if (query.get('probe') === '1') {
+          if (!browser || panelHeader !== panelToken) {
+            return { status: 403, body: { error: 'Yoxlamanı yalnız ayarlar səhifəsindən etmək olar' } };
+          }
+          await doctor();
+        }
         const body = publicView(await read(), team);
         if (browser) body.panel = panelToken;
         return { status: 200, body };

@@ -199,7 +199,7 @@ node --test --experimental-test-coverage test/*.test.mjs
 
 ## Hesablar qoşulmur (Search Console, Analytics, Ads)
 
-Addım-addım: [HESABLAR.md](HESABLAR.md). Vəziyyət: `npm run connections` və ya `curl -s 'http://127.0.0.1:5180/api/connections?probe=1'`. Hər sətir `ok`, `not configured` və ya `error`-dur. `error`-un səbəbi yanındadır.
+Addım-addım: [HESABLAR.md](HESABLAR.md). Vəziyyət: `npm run connections` və ya `curl -s -X POST 'http://127.0.0.1:5180/api/connections/doctor'`. Hər sətir `ok`, `not configured` və ya `error`-dur. `error`-un səbəbi yanındadır. Canlı yoxlama başqa saytın `GET` sorğusu ilə açılmır.
 
 - **`redirect_uri_mismatch`:** OAuth client **Desktop app** olmalıdır, Web application yox. Web client-dirsə, ofisin göstərdiyi `http://127.0.0.1:<port>/api/connections/oauth/callback` ünvanını redirect siyahısına eyni portla əlavə edin.
 - **`access_denied` və ya pəncərə bağlandı:** OAuth consent screen **Testing** olsun və Gmail **Test users** siyahısında olsun. «Google hasn’t verified this app» çıxanda **Advanced → Go to Ofis**.

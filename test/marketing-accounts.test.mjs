@@ -272,6 +272,35 @@ test('boş Search Console cavabı da ok sayılır, 403 səbəbi e-poçtu göstə
   } finally { await h.stop(); }
 });
 
+test('canlı yoxlama başqa saytın GET sorğusu ilə açılmır', async () => {
+  const h = await harness();
+  try {
+    h.routes.push(
+      { test: hit => hit.url.startsWith('https://oauth2.googleapis.com/token'), body: () => ({ access_token: 'ya29.test-token', expires_in: 3600 }) },
+      { test: hit => hit.url.includes('searchAnalytics'), body: () => ({ rows: [] }) },
+    );
+    await h.accounts.saveServiceAccount(serviceAccount());
+    await h.accounts.select({ gsc: ['sc-domain:telehome.az'], ga4: [], ads: [] });
+    h.seen.length = 0;
+    const blocked = await h.accounts.handle({
+      method: 'GET', pathname: '/api/connections', query: new URLSearchParams('probe=1'), local: true,
+    });
+    assert.equal(blocked.status, 403);
+    assert.match(blocked.body.error, /ayarlar səhifəsindən/);
+    assert.equal(h.seen.length, 0);
+    const opened = await h.accounts.handle({
+      method: 'GET', pathname: '/api/connections', query: new URLSearchParams(), local: true, browser: true,
+    });
+    const allowed = await h.accounts.handle({
+      method: 'GET', pathname: '/api/connections', query: new URLSearchParams('probe=1'),
+      local: true, browser: true, panelHeader: opened.body.panel,
+    });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.body.items.find(item => item.id === 'gsc').status, 'ok');
+    assert.ok(h.seen.some(hit => hit.url.includes('searchAnalytics')));
+  } finally { await h.stop(); }
+});
+
 test('seçim yalnız gələn siyahını əvəz edir və köhnə yoxlamanı silir', async () => {
   const h = await harness();
   try {

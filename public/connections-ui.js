@@ -77,8 +77,8 @@ const STATUS = { ok: 'ok', not_configured: 'missing', error: 'bad' };
 let panel = '';
 let opened = Promise.resolve();
 async function api(path, body) {
-  if (body) await opened;
-  if (body && !panel) throw new Error('Səhifəni yeniləyin');
+  if (body || String(path).includes('probe=1')) await opened;
+  if ((body || String(path).includes('probe=1')) && !panel) throw new Error('Səhifəni yeniləyin');
   const headers = {};
   if (body) headers['content-type'] = 'application/json';
   if (panel) headers['x-ofis-panel'] = panel;

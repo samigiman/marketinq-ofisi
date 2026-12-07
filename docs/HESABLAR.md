@@ -98,7 +98,7 @@ npm run connections
 və ya ofis açıq olanda:
 
 ```bash
-curl -s 'http://127.0.0.1:5180/api/connections?probe=1'
+curl -s -X POST 'http://127.0.0.1:5180/api/connections/doctor'
 ```
 
 Hər sətir üç haldan biridir: `ok`, `not configured`, `error`. `error` olanda səbəb yanındadır. Heç bir sətir `error` deyilsə əmr `0` ilə çıxır.

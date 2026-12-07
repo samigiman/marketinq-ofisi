@@ -898,9 +898,16 @@ test('hesablar: sirr qayıtmır, qoşulmayan mənbə not_configured, uzaq başl�
       body: JSON.stringify({ serviceAccount: { type: 'user' } }),
     });
     assert.equal(broken.status, 400);
+    const driven = await fetch(s.base + '/api/connections?probe=1');
+    assert.equal(driven.status, 403);
+    const cross = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'cross-site', 'x-ofis-panel': opened.panel } });
+    assert.equal(cross.status, 403);
     const doctor = await post(s.base, '/api/connections/doctor', {});
     assert.equal(doctor.status, 200);
     assert.equal((await doctor.json()).items.every(item => item.status === 'not_configured'), true);
+    const checked = await fetch(s.base + '/api/connections?probe=1', { headers: { 'sec-fetch-site': 'same-origin', 'x-ofis-panel': opened.panel } });
+    assert.equal(checked.status, 200);
+    assert.equal((await checked.json()).items.every(item => item.status === 'not_configured'), true);
     const forwarded = await fetch(s.base + '/api/connections', { headers: { 'x-forwarded-for': '203.0.113.5' } });
     assert.ok([401, 403].includes(forwarded.status));
     assert.doesNotMatch(await forwarded.text(), /not_configured/);
