@@ -15,6 +15,7 @@ import {
 } from './studio-interior.js';
 const cmoName = () => TEAM.find(t => t.id === 'cmo')?.name || 'Elvin'; // ad ayarlardan gələ bilər
 import { K, kenneyReady, footprint } from './kenney.js';
+import { mountNicatCorner, updateNicatCorner, NICAT_SEAT } from './nicat-corner.js';
 await kenneyReady; // mebel modelləri (Kenney Furniture Kit) hazır olmalıdır
 // Kenney modellərinin "üzü" bizim oxlarla uyğun gəlsin deyə düzəliş (radian).
 // Oturacaqlar (chairDesk, chairCushion, loungeChair) modeldə +z-yə baxır (söykənəcək -z tərəfdə), personaj da rot=0-da +z-yə baxır:
@@ -717,12 +718,12 @@ if (LOOK.logo) {
   img.onerror = () => {};
   img.src = '/api/setup/logo?v=' + Date.now();
 }
-poster(-19.97, 2.0, 5.2, PI / 2, 0.8, 1.12, POSTER_ACCENT, 'Çatdırılma', 'restoranlar · 2020', '#e2b23a');
+poster(-19.97, 2.45, 8.15, PI / 2, 0.8, 1.12, POSTER_ACCENT, 'Çatdırılma', 'restoranlar · 2020', '#e2b23a');
 {
   const cal = canvasTex(300, 400, (g, W, H) => { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, H); g.fillStyle = '#7a3e33'; g.fillRect(0, 0, W, 70); g.fillStyle = '#fff'; g.font = `600 34px ${FONT}`; g.fillText('Noyabr', 24, 48);
     g.fillStyle = '#5d635f'; g.font = `400 22px ${FONT}`; for (let i = 0; i < 30; i++) g.fillText(String(i + 1), 18 + (i % 7) * 40, 110 + Math.floor(i / 7) * 52);
     g.strokeStyle = '#b42318'; g.lineWidth = 3; g.beginPath(); g.arc(228, 258, 20, 0, 7); g.stroke(); });
-  const cm = basicPlane(0.5, 0.66, cal); cm.position.set(-19.96, 1.9, 6.4); cm.rotation.y = PI / 2; P.add(cm);
+  const cm = basicPlane(0.5, 0.66, cal); cm.position.set(-19.96, 1.9, 3.28); cm.rotation.y = PI / 2; P.add(cm);
 }
 P = S1;
 // Qəhvə barı və oturacaqlar eyni keçidlərə xidmət edir.
@@ -820,7 +821,7 @@ poi({ id: 'printer', x: -12, z: -0.6, rot: PI, text: 'Maketləri çap edir', ani
 poi({ id: 'board1', x: -18.8, z: 0.2, rot: -PI / 2, text: 'Lövhədə tapşırıqlara baxır', anim: 'think', status: 'think' });
 poi({ id: 'board2', x: -18.8, z: 1.8, rot: -PI / 2, text: 'Lövhəyə qeyd yapışdırır', anim: 'present', status: 'think' });
 poi({ id: 'screen1', x: -18.7, z: 12.0, rot: -PI / 2, text: 'Ekrandakı rəqəmlərə baxır', anim: 'think', status: 'think' });
-plants([[-19.2, -1.2, 1, true], [-4.8, 10.0, 0.9, true], [-10.3, -1.3, 0.8], [-19.2, 4.6, 0.8], [-12.6, 13.3, 0.7]],
+plants([[-19.2, -1.2, 1, true], [-4.8, 10.0, 0.9, true], [-10.3, -1.3, 0.8], [-16.2, 6.9, 0.8], [-12.6, 13.3, 0.7]],
   [[-15.3, -1.45, 1, true], [-17.8, -1.45, 0.8], [-10.05, 0.3, 0.9, true], [-19.3, 6.4, 0.8], [-9.3, 7.5, 0.9, true], [-5.7, 13.5, 0.8], [-19.4, 13.5, 0.8]]);
 decorate();
 
@@ -982,7 +983,21 @@ for (const g of [S1, S2, S3, PART1, PART2]) mergeStatic(g);
 
 /* ---------------- hər personajın iş yeri: bir dəfə qurulur, oturanda yerinə köçür ---------------- */
 P = office; BUILD_STAGE = 1;
-for (const t of TEAM) if (t.id !== 'cmo') { SEATS[t.id] = station(SLOTS[0].x, SLOTS[0].dz, 1, t); DESKS[t.id].g.visible = false; DESKS[t.id].chair.visible = false; }
+for (const t of TEAM) if (t.id !== 'cmo' && t.id !== 'seo') { SEATS[t.id] = station(SLOTS[0].x, SLOTS[0].dz, 1, t); DESKS[t.id].g.visible = false; DESKS[t.id].chair.visible = false; }
+{
+  // Nicatın guşəsi ortaq masaya köçmür: divara bağlıdır, işə götürüləndə görünür.
+  const corner = mountNicatCorner(office);
+  SEATS.seo = { x: NICAT_SEAT.x, z: NICAT_SEAT.z, rot: NICAT_SEAT.rot, drop: NICAT_SEAT.drop };
+  for (const face of corner.screens) { face.userData.agentId = 'seo'; screenMeshes.push(face); }
+  DESKS.seo = {
+    items: corner.group, work: corner.group, chair: corner.chair, g: corner.group,
+    on: corner.on, off: corner.off, scr: { active: false, revision: 0 },
+  };
+  corner.group.visible = false; corner.chair.visible = false;
+  seatFurniture(corner.chair, 0.42);
+  addCost(SEATS.seo.x, SEATS.seo.z, 0.5, 5);
+  for (const r of corner.blocks) B(...r, 0.06, () => corner.group.visible);
+}
 
 /* ---------------- mərhələ: göstər, gizlət, naviqasiyanı yenidən qur ---------------- */
 const VOID = { 1: [[-3.8, -14, 20, 14], [-20, -14, -3.8, -2.2]], 2: [[8.2, -14, 20, 14]], 3: [] };
@@ -1010,6 +1025,7 @@ const LAMPS = {
 };
 setLampAnchors(LAMPS[1]);
 export function updateOffice(dt) {
+  updateNicatCorner();
   for (let i = anims.length - 1; i >= 0; i--) {
     const a = anims[i]; a.t = Math.min(1, a.t + dt / 1.4);
     const e = 1 - Math.pow(1 - a.t, 3); a.g.scale.y = a.from + (a.to - a.from) * e;
@@ -1040,6 +1056,8 @@ function refreshTables() {
 }
 // İşə götürüləndə: açıq mərhələdəki ilk boş yer. Oturacaq nöqtəsini qaytarır.
 export function assignSeat(id) {
+  // Nicatın yeri divardakı guşədir, ortaq masanın boş yerinə düşmür.
+  if (id === 'seo') return SEATS.seo;
   if (!DESKS[id]?.g) return SEATS[id];
   let slot = SLOTS.find(s => s.who === id) || SLOTS.find(s => !s.who && s.table.stage <= STAGE.cur) || SLOTS.find(s => !s.who);
   if (!slot) return SEATS[id];

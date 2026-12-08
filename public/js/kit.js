@@ -25,10 +25,12 @@ export const isNarrow = () => !!narrowMq?.matches;
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isNarrow() ? 1.5 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+// AgX: isti, yumşaq diorama. ACES-dən az kontrastlıdır, kölgələr boğulmur. MacBook Air M3 üçün əlavə keçid yoxdur.
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.08;
 renderer.domElement.setAttribute('role', 'application');
 renderer.domElement.setAttribute('aria-label', l(
   'Ofisin 3D görünüşü. Oxlarla kameranı sürüşdürün. Gəzinti üçün V düyməsini basın.',
@@ -66,8 +68,9 @@ scene.add(hemi);
 export const sun = new THREE.DirectionalLight('#ffeedd', 2.2);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 120 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.035;
+sun.shadow.radius = 2;
 scene.add(sun); scene.add(sun.target);
 const fill = new THREE.DirectionalLight('#dfe6ee', 0.5); // kamera tərəfindən yumşaq dolğu, kölgəsiz
 fill.position.set(22, 18, 26);
@@ -130,9 +133,9 @@ const KEYS = [
   key(0, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
   key(5.5, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
   key(6.5, '#ffb48a', 1.2, '#e8bfae', '#74626a', 1.1, '#d6b7a6', 0.35, 0.5, 0.35, '#6d86b8', '#f3b88e'),
-  key(8, '#ffe6bf', 1.8, '#fbf1df', '#c2b19b', 1.05, '#e8e1d4', 0.3, 0, 0, '#8db9e0', '#f1eadb'),
-  key(12.5, '#fff6e6', 2.1, '#f6f6f2', '#c7bcab', 1.1, '#e9e6de', 0.3, 0, 0, '#74b0e6', '#e6eef0'),
-  key(17, '#ffe2b0', 1.9, '#fbefdc', '#c4b199', 1.05, '#eadfcd', 0.3, 0, 0, '#86aedc', '#f4dfbf'),
+  key(8, '#ffe6bf', 1.85, '#fbf1df', '#c2b19b', 1.12, '#e8e1d4', 0.42, 0, 0, '#8db9e0', '#f1eadb'),
+  key(12.5, '#fff1dc', 2.15, '#f8f1e4', '#c9b8a0', 1.18, '#efe6d8', 0.42, 0, 0, '#7eb6e4', '#f3eadc'),
+  key(17, '#ffe2b0', 1.95, '#fbefdc', '#c4b199', 1.1, '#eadfcd', 0.4, 0, 0, '#86aedc', '#f4dfbf'),
   key(19, '#ffab62', 1.6, '#ffdcb4', '#8f7560', 0.95, '#e4bb94', 0.25, 0.3, 0.1, '#6f8fc6', '#ffb878'),
   key(20, '#9a8bd6', 1.0, '#8f94c8', '#4d4a5e', 1.0, '#5f5a7c', 0.25, 0.85, 0.55, '#2c3563', '#d9779a'),
   key(21.3, '#8fa3dc', 0.85, '#55679f', '#2a3250', 1.5, '#1d2639', 0.25, 1, 1, '#0b1226', '#27335a'),
@@ -233,8 +236,21 @@ function drawSky() {
 applyTime(daylight.min);
 
 /* ---------------- materiallar: vahid yumşaq toon üslub ---------------- */
-// 3 pilləli kölgə: iki mat zona, bir parlaq zona. Hamısı eyni xəritəni bölüşür.
-export const toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([96, 178, 255]), 3, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+// Yumşaq illüstrasiya kölgəsi: sərt 3 pillə əvəzinə hamar eniş. PCFSoft kölgə belə görünür;
+// ən tünd yer oxunaqlı qalır. Xətti süzgəc pillələri bir-birinə qatır. Hamı eyni xəritəni bölüşür.
+export const toonGrad = (() => {
+  const n = 24, data = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), s = t * t * (3 - 2 * t);
+    data[i] = Math.round(96 + s * 159);
+  }
+  const t = new THREE.DataTexture(data, n, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+})();
 // Rəngi vertexlərə bişirilmiş birləşmiş mesh-lər üçün tək paylaşılan material (cute.js və office.js)
 export const vcMat = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: toonGrad, vertexColors: true });
 const matCache = new Map();

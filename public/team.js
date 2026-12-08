@@ -80,7 +80,7 @@ export const TEAM = [
     skills: ['PR', 'İnfluenser marketinq', 'Media'] },
 
   { id: 'seo', name: 'Nicat', role: 'SEO Mütəxəssisi', dept: 'perf', screen: 'text',
-    look: { skin: '#d9a066', hair: '#111111', style: 'cap' },
+    look: { skin: '#e4b07a', hair: '#3a2618', style: 'short', top: '#3dcc74', pants: '#2a3548' },
     tasks: ['Açar söz araşdırması', 'Meta teqlər', 'Backlink auditi', 'Texniki SEO'],
     skills: ['SEO', 'Search Console', 'Ahrefs'] },
   { id: 'analyst', name: 'Zaur', role: 'Data Analitik', dept: 'perf', screen: 'dash', prop: 'dual',

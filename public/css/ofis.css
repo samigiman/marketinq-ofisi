@@ -333,6 +333,18 @@ dialog#outModal{width:min(780px,calc(100% - 32px))}
 .lbl .tag .rl{display:none;color:var(--ink-2);font-weight:400}
 .lbl.sel .tag .rl,.lbl .tag:hover .rl,.lbl .tag:focus-visible .rl{display:inline}
 .lbl.sel .tag{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.lbl .thought{display:none;position:relative;width:46px;height:40px;place-items:center;background:#fff;border-radius:16px;box-shadow:0 8px 18px #1c140c22}
+.lbl .thought.on{display:grid}
+.lbl .thought svg{width:26px;height:26px}
+.lbl .thought i{position:absolute;background:#fff;border-radius:50%;box-shadow:0 2px 4px #1c140c18}
+.lbl .thought i:first-of-type{width:9px;height:9px;left:7px;bottom:-11px}
+.lbl .thought i:nth-of-type(2){width:5px;height:5px;left:2px;bottom:-18px}
+body.nicat-focus .lbl.corner .tag{display:none}
+.nicat-card{position:fixed;z-index:7;display:none;align-items:center;gap:8px;padding:7px 12px 7px 7px;border:1px solid rgba(255,255,255,.78);border-radius:14px;background:rgba(255,252,247,.78);box-shadow:0 10px 28px rgba(40,28,16,.16);backdrop-filter:blur(12px) saturate(140%);pointer-events:none;color:#243044}
+.nicat-card.on{display:flex}
+.nicat-card .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#1f8a4c;color:#fff;font-size:13px;font-weight:700}
+.nicat-card b{display:block;font-size:14px;line-height:1.1;font-weight:700}
+.nicat-card span{display:block;margin-top:1px;font-size:11px;font-weight:650;letter-spacing:.04em;color:#5d6b62}
 .lbl .bubble{max-width:220px;padding:6px 10px;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r);font-size:var(--fs-1);line-height:1.4;color:var(--ink)}
 .lbl .bubble.hide,.lbl.calm .bubble{display:none}
 .lbl .pbar{height:2px;background:var(--bg-sunk);margin-top:5px;border-radius:1px;overflow:hidden}

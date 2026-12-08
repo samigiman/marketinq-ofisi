@@ -5,13 +5,14 @@
 import { snapAndSend } from './snap.js';
 import { THREE, renderer, labelRenderer, scene, camera, controls, applyTime, REDUCED } from './kit.js';
 import { screenMeshes, updateOffice, updateWallCutaway } from './office.js';
+import { setNicatLevel } from './nicat-corner.js';
 import { buildingHitboxes, buildingView, updateBuildingCutaway } from './building.js';
 import { AGENTS, timers, hitboxes, initStaff, syncStaff, arrive, leave, byId, setMoods, selectNext, updateBlobs, playTalk, setOfficeShift } from './agents.js';
 import { flush, loadAll } from './monitors.js';
 import { updateCat, catHit, meow } from './cat.js';
 import { drawDash } from './kpi.js';
 import { drawKanban, camp, followCampaign, finishCampaign, rememberCampaign, resumeLink } from './scenarios.js';
-import { select, closeScenePanels, enterFloor, revealSceneControls, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam, studyEvent } from './ui.js';
+import { select, closeScenePanels, enterFloor, revealSceneControls, selected, log, toast, refreshPanels, updateNear, stepCamera, openComputer, renderTeam, studyEvent, focusNicatCorner } from './ui.js';
 import { esc, clock } from './util.js';
 import { officeTimeAt } from './office-time.js';
 import { WORLD, START_STAFF } from '../team.js';
@@ -102,6 +103,8 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (!h) { if (!closeScenePanels() || e.pointerType === 'touch') revealSceneControls(); return; }
   if (h.floor) { enterFloor(h.floor); return; }
   if (h.cat) { meow(); return; }
+  // Nicatın bədəninə klik: guşəyə yaxınlaş və kiçik kartı göstər. Monitor hələ də kompüteri açır.
+  if (h.agent?.id === 'seo' && !h.screen) { focusNicatCorner(); return; }
   select(h.agent, true);
   if (h.screen) openComputer(h.agent);
 });
@@ -203,6 +206,7 @@ const lightPreviews = [
   { button: document.getElementById('btnDay'), minute: 12 * 60, floor: 'office' },
   { button: document.getElementById('btnNight'), minute: 23 * 60, floor: 'rest' },
 ];
+window.__nicatLevel = setNicatLevel;
 window.__setTime = minute => {
   holdMin = Number.isFinite(minute) ? ((minute % 1440) + 1440) % 1440 : null;
   for (const preview of lightPreviews) preview.button.setAttribute('aria-pressed', String(holdMin === preview.minute));

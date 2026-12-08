@@ -1,5 +1,6 @@
 // İnterfeys: binanın mərtəbələri, kənar panellər, dialoqlar və işçi kompüteri.
-import { THREE, scene, camera, controls, setViewShift } from './kit.js';
+import { THREE, scene, camera, controls, renderer, setViewShift } from './kit.js';
+import { nicatFocusPose } from './nicat-corner.js';
 import { STAGE, LOOK } from './office.js';
 import { buildingCamera, buildingView, setBuildingView } from './building.js';
 import { AGENTS, STATUS, byId, setSelectedAgent, setMoods, isHired, talkPending, ENTRY, setAgentFloorView } from './agents.js';
@@ -801,6 +802,7 @@ const rich = t => esc(t).replace(/\*([^*\n]{1,120})\*/g, '<em>$1</em>').replace(
 const activityOf = a => `${STATUS[a.status][0]}: ${a.task || a.bubbleText || 'masasında'}`;
 
 export function select(a, focus = false) {
+  clearNicatFocus(false);
   if (selected) { selected.el.classList.remove('sel'); rowEls[selected.id]?.r.classList.remove('sel'); selected.faceBoss = false; }
   selected = a; setSelectedAgent(a);
   if (!a) { selRing.visible = false; follow = false; refreshInquiryPane = null; renderOffice(); syncNav(); return; }
@@ -818,6 +820,7 @@ export function select(a, focus = false) {
   }
 }
 hooks.select = select;
+hooks.focusCorner = () => focusNicatCorner();
 
 function renderPerson(a) {
   const d = a.def, p = PERSONAS[a.id] || {};
@@ -1353,6 +1356,54 @@ export function updateNear() {
 export let camAnim = null;
 export const setCamAnim = v => { camAnim = v; };
 function tweenCam(toP, toT, dur = 1.1) { camAnim = { fp: camera.position.clone(), ft: controls.target.clone(), tp: toP, tt: toT, t: 0, dur }; }
+// Nicatın guşəsi: yaxın kadr və nazik şüşə kart. Böyük işçi paneli açılmır.
+const nicatCard = document.createElement('div');
+nicatCard.className = 'nicat-card';
+nicatCard.innerHTML = '<span class="av" aria-hidden="true">N</span><div><b>Nicat</b><span>SEO</span></div>';
+document.body.appendChild(nicatCard);
+let nicatHome = null;
+const nicatCardV = new THREE.Vector3();
+export function nicatFocusOn() { return !!nicatHome; }
+export function clearNicatFocus(restore = true) {
+  if (!nicatHome) return false;
+  const home = nicatHome;
+  nicatHome = null;
+  document.body.classList.remove('nicat-focus');
+  nicatCard.classList.remove('on');
+  controls.minDistance = 2.1;
+  byId('seo')?.el.classList.remove('corner');
+  if (restore) tweenCam(home.fp, home.ft, 0.85);
+  return true;
+}
+export function focusNicatCorner() {
+  const a = byId('seo');
+  if (!a?.hired || !a.group.visible || isWalking()) return false;
+  if (nicatHome) return true;
+  if (buildingView() !== 'office') activateFloor('office');
+  nicatHome = { fp: camera.position.clone(), ft: controls.target.clone() };
+  controls.minDistance = 1.15;
+  follow = false;
+  const { position, target } = nicatFocusPose();
+  tweenCam(position, target, 0.95);
+  document.body.classList.add('nicat-focus');
+  a.el.classList.add('corner');
+  nicatCard.classList.add('on');
+  placeNicatCard();
+  return true;
+}
+function placeNicatCard() {
+  if (!nicatHome) return;
+  const a = byId('seo');
+  if (!a) return;
+  nicatCardV.set(a.pos.x, (a.pos.y || 0) + 1.2, a.pos.z).project(camera);
+  if (nicatCardV.z > 1) { nicatCard.classList.remove('on'); return; }
+  nicatCard.classList.add('on');
+  const rect = renderer.domElement.getBoundingClientRect();
+  const x = rect.left + (nicatCardV.x * 0.5 + 0.5) * rect.width + 36;
+  const y = rect.top + (-nicatCardV.y * 0.5 + 0.5) * rect.height - 24;
+  nicatCard.style.left = Math.min(innerWidth - 160, Math.max(8, x)) + 'px';
+  nicatCard.style.top = Math.min(innerHeight - 64, Math.max(8, y)) + 'px';
+}
 // Yaxın kamera masada: hədəf baş ilə monitor arasındadır, kamera çiyindən geniş bucaqla baxır ki, baş monitoru örtməsin.
 // followOffset izləmə zamanı (stepCamera) hədəfin personaja nisbətən bu sürüşməsini saxlayır.
 const followOffset = new THREE.Vector3();
@@ -2006,12 +2057,14 @@ export function stepCamera(rdt) {
     controls.target.add(d); camera.position.add(d);
   }
   selRingFollow();
+  placeNicatCard();
 }
 
 // Ofisdə boş yerə klik: seçimi götür və personaj panelini bağla.
 export function closeScenePanels() {
+  const nicat = clearNicatFocus(true);
   const open = !$('officeManage').hidden || !$('sceneMenu').hidden || $('left').classList.contains('open') || right.classList.contains('open');
-  if (!open && !selected) return false;
+  if (!open && !selected) return nicat;
   if (selected) select(null);
   setSceneMenu(false); setManagement(false); setLeft(false); setRight(false);
   return open;

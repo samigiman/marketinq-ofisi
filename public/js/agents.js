@@ -159,7 +159,20 @@ export class Agent {
     const tag = el.querySelector('.tag');
     tag.setAttribute('aria-label', `${this.def.name}, ${this.def.role}`);
     tag.addEventListener('pointerdown', e => e.stopPropagation()); // kamera sürüşməsini başlatmasın
-    tag.addEventListener('click', e => { e.stopPropagation(); hooks.select(this, true); }); // siçan, toxunuş, Enter və Space
+    tag.addEventListener('click', e => {
+      e.stopPropagation();
+      // Nicatın guşəsinə yaxın kadr: böyük panel yox, kiçik kart (ui.js focusNicatCorner).
+      if (this.id === 'seo' && hooks.focusCorner?.(this)) return;
+      hooks.select(this, true);
+    });
+    if (this.id === 'seo') {
+      const thought = document.createElement('div');
+      thought.className = 'thought';
+      thought.setAttribute('aria-hidden', 'true');
+      thought.innerHTML = '<svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="8" fill="none" stroke="#243044" stroke-width="3"/><path d="M26.5 26.5 34 34" stroke="#243044" stroke-width="3" stroke-linecap="round"/><path d="M20 15.5v5l4 2.2" fill="none" stroke="#243044" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i></i><i></i>';
+      el.querySelector('.inner').prepend(thought);
+      this.elThought = thought;
+    }
     const obj = this.labelObj = new CSS2DObject(el); obj.position.set(0, 1.95, 0); this.group.add(obj);
   }
 
@@ -943,6 +956,10 @@ export class Agent {
     // masada sakit işləyəndə balon gizlənir: yalnız ad görünür
     const calm = this.flashT <= 0 && ['work', 'think', 'research'].includes(this.status) && this !== selectedAgent;
     if (calm !== this._calm) { this._calm = calm; this.el.classList.toggle('calm', calm); }
+    if (this.elThought) {
+      const show = this.hired && this.inScene && this.atHome() && this.sit > 0.75;
+      if (show !== this._thought) { this._thought = show; this.elThought.classList.toggle('on', show); }
+    }
   }
 }
 

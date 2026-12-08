@@ -11,6 +11,12 @@ Aşağı ofisin honlanmış betonu, döşəməyə işlənmiş palıd zonaları v
 
 Dibçək modeli `public/models/studio/potted-plant-02.glb` faylındadır. Modelin hissələri sadələşdirilib və teksturalar GLB daxilinə yerləşdirilib. Fayl yalnız ikinci mərtəbəyə keçəndə yüklənir.
 
+## Nicatın guşəsi
+
+Nicatın (SEO) səviyyə 2 guşəsi `public/js/nicat-corner.js` içində prosedur həndəsədir: masa, üç monitor, mantar lövhə, rəf, xalça və əşyalar. Teksturalar kətanla çəkilir (ağac, xalça, xəritə, qrafiklər). Ödənişli model yoxdur və Kenney GLB-ləri burada işlədilmir, çünki onlar toon materiala çevrilir və bu guşənin yumşaq işığı ilə toqquşur. Həndəsə və teksturalar layihənin lisenziyasındadır (MIT).
+
+Bütün ofisdə ton xəritəsi AgX-dir, çıxış rəng fəzası sRGB-dir, kölgə isə PCFSoft-dur. SSAO əlavə olunmayıb: vendorda EffectComposer yoxdur və tam ekran keçidi MacBook Air M3-də, eləcə də test brauzerində, bahalıdır.
+
 ## Ofis səsləri
 
 | Səs | Mənbə | Lisenziya |
