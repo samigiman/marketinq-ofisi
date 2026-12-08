@@ -85,9 +85,11 @@ export function buildCute(def, top) {
   const F = FACES[hash(id + 'face') % FACES.length];
   const root = new THREE.Group();
   const short = SHORT_SLEEVES.has(id);
-  const wardrobe = L.acc === 'tie' ? WARDROBE[0] : WARDROBE[hash(id + 'wardrobe') % WARDROBE.length];
+  const wardrobe = id === 'seo'
+    ? { kind: 'shirt', base: '#3dcc74', lining: '#f4f7f2' }
+    : (L.acc === 'tie' ? WARDROBE[0] : WARDROBE[hash(id + 'wardrobe') % WARDROBE.length]);
   const { kind, base, lining } = wardrobe;
-  const clothColor = new THREE.Color(top).lerp(new THREE.Color(base), 0.25);
+  const clothColor = new THREE.Color(id === 'seo' ? '#3dcc74' : top).lerp(new THREE.Color(base), id === 'seo' ? 0 : 0.25);
   const skin = toon(L.skin), hair = toon(L.hair), shirt = toon(clothColor);
   const contrast = toon(lining), seam = toon(clothColor.clone().multiplyScalar(0.72));
   const pants = toon(L.pants || PANTS[h % PANTS.length]), shoe = toon(SHOES[h % SHOES.length]);
