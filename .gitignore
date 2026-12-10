@@ -1,6 +1,7 @@
 node_modules/
 outputs/
 yaddas/
+data/
 .agent-workdir/
 .DS_Store
 
