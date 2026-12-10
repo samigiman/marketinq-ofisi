@@ -39,6 +39,7 @@ import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS, offRole, OFF_IDS 
 import { createConnect } from './connect.mjs';
 import { createBirja, scrub } from './birja.mjs';
 import { createCareerMarket, skillPassport } from './market-career.mjs';
+import { createLivingOffice } from './src/living-office.mjs';
 import { timingSafeEqual, randomBytes, createHash, scryptSync } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +119,15 @@ const memory = createMemory(ROOT, process.env.MEMORY_DIR ? path.resolve(process.
     return p;
   };
 }
+const livingOffice = await createLivingOffice({
+  root: ROOT,
+  outDir: OUT,
+  dataDir: path.join(OUT, '.living-office'),
+  memory,
+  emit: ev => emit(ev),
+  forceMock: FORCE_MOCK,
+  autoStudy: process.env.AUTO_STUDY === '1',
+});
 const pc = createComputers({ team: TEAM, projectRoot: ROOT, emit: ev => emit(ev) }); // personajların kompüterləri
 const extraStateNames = (await Promise.all([memory.dir, pc.root, path.join(pc.root, '.jurnal')]
   .map(dir => readdir(dir).catch(error => { if (error.code === 'ENOENT') return []; throw error; })))).flat();
@@ -2352,6 +2362,7 @@ const server = http.createServer(async (req, res) => {
       if (input?.action === 'send') return json(res, 202, await messaging.send(input));
       return json(res, 400, { error: 'Kanal üçün düzgün əməliyyat seçin.' });
     }
+    if (await livingOffice.handle(req, res, url, { boundPort: server.address()?.port || PORT })) return;
     // İş başladan sorğular: günlük limit dolubsa və ya növbə uzundursa dərhal 429 (arxada səssiz xəta yox).
     if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign/approve', '/api/campaign/resume', '/api/chat'].includes(url.pathname)) {
       const blocked = admission('task');
@@ -3141,7 +3152,7 @@ const server = http.createServer(async (req, res) => {
       const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
       const list = [];
       const summaries = new Map([...campaigns.values()].filter(c => campaignFile(c)).map(c => [campaignFile(c), c]));
-      for (const sub of ['tapsiriqlar', 'kampaniyalar']) {
+      for (const sub of ['tapsiriqlar', 'kampaniyalar', 'arasdirmalar', 'muzakireler']) {
         const base = path.join(OUT, sub); if (!existsSync(base)) continue;
         const walk = async d => {
           for (const n of await readdir(d)) {
@@ -3425,7 +3436,7 @@ async function shutdown(sig, exitCode = 0) {
     server.close(); for (const c of clients) { try { c.end(); } catch {} }
     const lifeWriting = officeLife.stop(), messageWriting = messaging.stop();
     stopAll();
-    await Promise.allSettled([lifeWriting, messageWriting, career.flush(), inquiries.flush(), memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), world.flush(), cost.flush(), eventWriting, metaWrite, workWriting, accessWrites, sessionWrites]);
+    await Promise.allSettled([livingOffice.stop(), lifeWriting, messageWriting, career.flush(), inquiries.flush(), memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), world.flush(), cost.flush(), eventWriting, metaWrite, workWriting, accessWrites, sessionWrites]);
   } catch (e) { console.error('söndürmə xətası:', e.message); }
   process.exit(exitCode);
 }

@@ -22,6 +22,7 @@ import { mountOfficeAudio, updateOfficeAudio, playOfficeChime, officeStaffSound 
 import { openBook, bookSeen } from '../book.js';
 import { updateCampus } from './campus.js';
 import './campus-panel.js'; // «Tikinti»: yeni məkanlar (öz dünyası)
+import './living-office.js'; // «AI Lab»: müzakirə, öyrənmə, bazar, model və kampaniya v2
 
 let holdMin = null, clockOffset = 0, nightShiftEnabled = false, lastSecond = -1;
 function tickClock(immediate = false) {
