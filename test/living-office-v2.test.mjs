@@ -300,6 +300,9 @@ describe('Server Integration: origin/main üzərində Living Office v2', () => {
   before(async () => {
     outDir = await mkdtemp(path.join(tmpdir(), 'ofis-lo-v2-'));
     srv = await startMainServer(outDir);
+    // AI Lab heyəti main heyətinə bağlıdır: testdə istifadə olunan SEO mütəxəssisi main qaydası ilə işə götürülür.
+    const hired = await apiJson(srv.base, 'POST', '/api/staff/hire', { id: 'seo' });
+    assert.equal(hired.status, 200);
   });
 
   after(async () => {

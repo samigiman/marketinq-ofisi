@@ -106,3 +106,106 @@ describe('müştəri tərəfi (statik yoxlama)', () => {
     assert.ok(!/ev\.type === 'campaign'[^-]/.test(lo));
   });
 });
+
+describe('AI Lab heyəti main heyətinə bağlıdır', () => {
+  let outDir, srv;
+  before(async () => { outDir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-staff-')); srv = await startServer(outDir); });
+  after(async () => { await srv?.stop(); if (outDir) await rm(outDir, { recursive: true, force: true }); });
+
+  it('roster yalnız main-də işləyənləri göstərir, qəbul/çıxarma main heyətini dəyişir', async () => {
+    const staff0 = await api(srv.base, 'GET', '/api/staff');
+    const hired0 = staff0.json.hired;
+    const roster0 = await api(srv.base, 'GET', '/api/roster');
+    assert.deepEqual(roster0.json.active.map(a => a.id).sort(), [...hired0].sort());
+    assert.ok(!hired0.includes('seo'));
+
+    const hire = await api(srv.base, 'POST', '/api/roster/hire', { id: 'seo', name: 'SEO' });
+    assert.equal(hire.status, 200);
+    assert.equal(hire.json.agent.id, 'seo');
+    assert.ok((await api(srv.base, 'GET', '/api/staff')).json.hired.includes('seo'));
+    assert.ok((await api(srv.base, 'GET', '/api/roster')).json.active.some(a => a.id === 'seo'));
+
+    const fire = await api(srv.base, 'POST', '/api/roster/seo/fire', {});
+    assert.equal(fire.status, 200);
+    assert.ok(!(await api(srv.base, 'GET', '/api/staff')).json.hired.includes('seo'));
+    const roster2 = await api(srv.base, 'GET', '/api/roster');
+    assert.ok(!roster2.json.active.some(a => a.id === 'seo'));
+    assert.ok(roster2.json.alumni.some(a => a.id === 'seo'));
+
+    // main qaydası: direktoru çıxarmaq olmaz
+    const fireCmo = await api(srv.base, 'POST', '/api/roster/cmo/fire', {});
+    assert.equal(fireCmo.status, 409);
+
+    // işdə olmayan işçi ilə məsləhət olmur
+    const consult = await api(srv.base, 'POST', '/api/consult', { fromAgentId: 'cmo', toAgentId: 'seo', question: 'Salam?' });
+    assert.equal(consult.status, 404);
+  });
+
+  it('kampaniyada işdə olmayan işçinin addımı buraxılır, kampaniya dayanmır', async () => {
+    const start = await api(srv.base, 'POST', '/api/v2/campaign', { templateId: 'seo-growth', pauseAtCheckpoints: false, brief: { name: 'Buraxma testi' } });
+    assert.equal(start.status, 200);
+    const done = await pollUntil(async () => {
+      const list = await api(srv.base, 'GET', '/api/v2/campaigns');
+      const c = list.json.campaigns.find(x => x.id === start.json.campaignId);
+      return ['done', 'error'].includes(c?.status) ? c : null;
+    }, 60000);
+    assert.equal(done.status, 'done', done.error);
+    const seo = done.steps.find(s => s.agentId === 'seo');
+    assert.equal(seo.status, 'skipped');
+    assert.ok(done.steps.some(s => s.status === 'done'));
+  });
+});
+
+// Saxta `claude` CLI: canlı rejimdə main provayder yolu yoxlanılır, real model çağırılmır.
+const FAKE_CLAUDE = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+const out = o => console.log(JSON.stringify(o));
+const text = 'Saxta cavab: H1 üçün «onlayn elektronika mağazası» uyğundur.';
+out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
+out({ type: 'result', is_error: false, result: text, usage: { input_tokens: 10, output_tokens: 5 }, num_turns: 1, total_cost_usd: 0.001 });
+`;
+
+describe('AI Lab LLM çağırışları main limiti və növbəsindən keçir', () => {
+  let dir, srv;
+  before(async () => {
+    const { mkdir, writeFile, chmod } = await import('node:fs/promises');
+    dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-live-'));
+    const bin = path.join(dir, 'bin'); await mkdir(bin);
+    await writeFile(path.join(bin, 'claude'), FAKE_CLAUDE); await chmod(path.join(bin, 'claude'), 0o755);
+    srv = await startServer(path.join(dir, 'out'), {
+      MOCK: '', PATH: bin + path.delimiter + process.env.PATH, AI_PROVIDERS: 'claude', SOCIAL: '0',
+      SKILLS_DIR: path.join(dir, 'skills'), COST_DAILY_CALLS: '1', COST_DAILY_USD: '10',
+    });
+  });
+  after(async () => { await srv?.stop(); if (dir) await rm(dir, { recursive: true, force: true }); });
+
+  it('məsləhət main provayderi ilə gedir, xərcə «lab» kimi yazılır; limit dolanda 429', async () => {
+    const st = await api(srv.base, 'GET', '/api/settings');
+    assert.equal(st.json.status.provider, 'main');
+    assert.equal(st.json.status.mode, 'live');
+
+    const first = await api(srv.base, 'POST', '/api/consult', { fromAgentId: 'copy', toAgentId: 'marketer', question: 'Landing üçün H1?' });
+    assert.equal(first.status, 200, first.text);
+    assert.match(first.json.answer, /Saxta cavab/);
+
+    const cost = await pollUntil(async () => {
+      const c = (await api(srv.base, 'GET', '/api/cost')).json;
+      return c.today.calls >= 1 ? c : null;
+    });
+    assert.equal(cost.today.calls, 1);
+    assert.ok(cost.today.bySource.lab > 0, 'AI Lab çağırışı main xərc jurnalına «lab» mənbəyi ilə düşməlidir');
+
+    // COST_DAILY_CALLS=1 doldu: AI Lab işi başlamır
+    for (const [url, body] of [
+      ['/api/consult', { fromAgentId: 'copy', toAgentId: 'marketer', question: 'Yenə?' }],
+      ['/api/discussion', { topic: 'Büdcə', rounds: 1, includeResearch: false, participantIds: ['cmo', 'marketer'] }],
+      ['/api/research', { agentId: 'marketer', topic: 'Trendlər' }],
+      ['/api/v2/campaign', { templateId: 'seo-growth', brief: { name: 'Limit' } }],
+    ]) {
+      const r = await api(srv.base, 'POST', url, body);
+      assert.equal(r.status, 429, `${url}: ${r.text}`);
+      assert.match(r.json.error, /COST_DAILY_CALLS/);
+    }
+  });
+});

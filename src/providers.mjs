@@ -27,7 +27,8 @@ export const CLAUDE_FLAGS = [
   '--no-session-persistence',
 ];
 
-const SUPPORTED_PROVIDERS = new Set(['claude-cli', 'anthropic', 'openai', 'gemini', 'custom', 'mock']);
+// 'main': ofisin əsas provayderləri (server.mjs-in Claude/Codex/Gemini abunəlikləri, xərc limiti və növbəsi).
+const SUPPORTED_PROVIDERS = new Set(['main', 'claude-cli', 'anthropic', 'openai', 'gemini', 'custom', 'mock']);
 
 const MODEL_ALIASES = {
   anthropic: {
@@ -192,9 +193,14 @@ async function readSse(body, onJson) {
  */
 export function createProviderEngine(config = {}) {
   const maxParallel = Math.max(1, Number(config.maxParallel) || 3);
+  // config.main (server.mjs verir): { mode() → 'live'|'mock', detail(), run(opts), gate(meta, fn, signal) }.
+  // run: main provayderləri ilə çağırış (main növbə + günlük limit daxilində).
+  // gate: başqa provayder (API açarı) ilə çağırışı main növbəsi və günlük limitindən keçirir.
+  const main = config.main && typeof config.main === 'object' ? config.main : null;
+  const mainLive = () => Boolean(main && typeof main.run === 'function' && main.mode?.() === 'live');
 
   const runtime = {
-    provider: String(config.provider || 'claude-cli').trim().toLowerCase(),
+    provider: String(config.provider || (main ? 'main' : 'claude-cli')).trim().toLowerCase(),
     model: String(config.model || 'sonnet').trim() || 'sonnet',
     chatModel: String(config.chatModel || 'haiku').trim() || 'haiku',
     baseUrl: String(config.baseUrl || '').trim().replace(/\/+$/, ''),
@@ -310,6 +316,21 @@ export function createProviderEngine(config = {}) {
         chatModel,
         baseUrl,
         detail: forceMock ? 'MOCK=1 ilə işə salınıb' : 'Demo rejim',
+      };
+      return state;
+    }
+
+    if (provider === 'main') {
+      const live = mainLive();
+      state = {
+        mode: live ? 'live' : 'mock',
+        provider: 'main',
+        model,
+        chatModel,
+        baseUrl,
+        detail: live
+          ? `Ofisin abunəlikləri · ${main.detail?.() || 'main provayderlər'}`
+          : 'Ofisin abunəlikləri qoşulmayıb — demo rejim',
       };
       return state;
     }
@@ -767,9 +788,9 @@ export function createProviderEngine(config = {}) {
     };
   }
 
-  async function run({ model, providerOverride, system, prompt, onDelta = () => {}, timeoutMs = 300000, signal, mockFn } = {}) {
-    if (state.mode === 'unknown') {
-      await checkStatus();
+  async function run({ model, providerOverride, system, prompt, onDelta = () => {}, timeoutMs = 300000, signal, mockFn, agentId = null } = {}) {
+    if (state.mode === 'unknown' || state.provider === 'main') {
+      await checkStatus(); // main rejimi dəyişə bilər (məs. demo → canlı giriş)
     }
 
     const { targetProvider: parsedProvider, targetModel } = parseModelSpec(model, providerOverride);
@@ -778,7 +799,9 @@ export function createProviderEngine(config = {}) {
     const canRunLive = !runtime.forceMock
       && SUPPORTED_PROVIDERS.has(activeProvider)
       && activeProvider !== 'mock'
-      && (hasOverride ? (state.mode === 'live' || isProviderConfigured(activeProvider)) : state.mode === 'live');
+      && (activeProvider === 'main'
+        ? mainLive()
+        : (hasOverride ? (state.mode === 'live' || isProviderConfigured(activeProvider)) : state.mode === 'live'));
 
     const internalAc = new AbortController();
     activeAborts.add(internalAc);
@@ -789,23 +812,34 @@ export function createProviderEngine(config = {}) {
         return await runMock({ prompt, onDelta, signal: runSignal, mockFn });
       }
 
-      await slot(runSignal);
-      try {
-        if (activeProvider === 'claude-cli') {
-          return await runClaudeCli({ model: targetModel, system, prompt, onDelta, timeoutMs, signal: runSignal });
-        }
-        return await runFetchStream({
-          targetProvider: activeProvider,
-          model: targetModel,
-          system,
-          prompt,
-          onDelta,
-          timeoutMs,
-          signal: runSignal,
-        });
-      } finally {
-        release();
+      if (activeProvider === 'main') {
+        return await main.run({ agentId, model: targetModel || runtime.model, system, prompt, onDelta, timeoutMs, signal: runSignal });
       }
+
+      const call = async () => {
+        await slot(runSignal);
+        try {
+          if (activeProvider === 'claude-cli') {
+            return await runClaudeCli({ model: targetModel, system, prompt, onDelta, timeoutMs, signal: runSignal });
+          }
+          return await runFetchStream({
+            targetProvider: activeProvider,
+            model: targetModel,
+            system,
+            prompt,
+            onDelta,
+            timeoutMs,
+            signal: runSignal,
+          });
+        } finally {
+          release();
+        }
+      };
+      // Başqa provayder seçilsə də çağırış ofisin günlük limiti və növbəsindən keçir.
+      if (typeof main?.gate === 'function') {
+        return await main.gate({ agentId, provider: activeProvider, model: targetModel || runtime.model }, call, runSignal);
+      }
+      return await call();
     } finally {
       activeAborts.delete(internalAc);
     }
@@ -814,7 +848,11 @@ export function createProviderEngine(config = {}) {
   return {
     checkStatus,
     reconfigure,
-    getStatus: () => ({ ...state }),
+    getStatus: () => {
+      // main rejimi server tərəfdə dəyişə bilər (demo → canlı): hər oxunuşda təzələnir.
+      if (runtime.provider === 'main' && !runtime.forceMock) void checkStatus();
+      return { ...state };
+    },
     run,
     killAllActive,
     activeProcs,

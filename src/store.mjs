@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const VALID_PROVIDERS = new Set([
+  'main',
   'claude-cli',
   'anthropic',
   'openai',
@@ -88,7 +89,7 @@ function maskApiKey(key) {
 
 function defaultSettings() {
   return {
-    provider: cleanStr(process.env.PROVIDER) || 'claude-cli',
+    provider: cleanStr(process.env.PROVIDER) || 'main',
     model: cleanStr(process.env.MODEL) || 'sonnet',
     chatModel: cleanStr(process.env.CHAT_MODEL) || 'haiku',
     baseUrl: '',

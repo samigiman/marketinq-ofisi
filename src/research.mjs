@@ -712,6 +712,7 @@ export function createResearchEngine({
 
       let lastDeltaAt = 0;
       const runRes = await providers.run({
+        agentId: agent.id,
         model: undefined,
         system,
         prompt,

@@ -340,7 +340,7 @@ function buildStepPrompt({ camp, waveIndex, wave, step, template, upstreamContex
   const isFirstWave = waveIndex === 0;
   const isLastWave = waveIndex === template.waves.length - 1;
   const peers = wave.steps
-    .filter(s => s.id !== step.id)
+    .filter(s => s.id !== step.id && agentLookup[s.id])
     .map(s => agentLookup[s.id]?.name || s.id);
 
   const lines = [
@@ -446,8 +446,11 @@ export function createCampaignRunner({
   emit = () => {},
   buildSystemPrompt,
   byId,
+  // anyById: işdə olmayanlar da daxil bütün tanınan agentlər (ad/vəzifə göstərmək üçün).
+  anyById,
 }) {
   const agentLookup = byId || DEFAULT_BY_ID;
+  const displayLookup = anyById || agentLookup;
 
   /**
    * Aktiv icraların işləmə vəziyyəti:
@@ -520,9 +523,10 @@ export function createCampaignRunner({
         name: w.name,
         ...(w.checkpoint ? { checkpoint: true } : {}),
         steps: w.steps.map(s => {
-          const ag = agentLookup[s.id] || {};
+          const ag = displayLookup[s.id] || {};
           return {
             id: s.id,
+            hired: Boolean(agentLookup[s.id]),
             name: ag.name || s.id,
             role: ag.role || '',
             emoji: ag.emoji || '👤',
@@ -538,7 +542,28 @@ export function createCampaignRunner({
     if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
 
     const agent = agentLookup[step.id];
-    if (!agent) throw new Error(`Agent tapılmadı: ${step.id}`);
+    if (!agent) {
+      // Tanınan, amma hazırda işdə olmayan işçi (main heyətdə çıxarılıb və ya hələ işə götürülməyib):
+      // kampaniya dayanmır, addım «buraxıldı» kimi qeyd olunur.
+      const known = displayLookup[step.id];
+      if (!known) throw new Error(`Agent tapılmadı: ${step.id}`);
+      stepRecord.status = 'skipped';
+      stepRecord.skipped = true;
+      stepRecord.output = `_${known.name || step.id} hazırda ofisdə işləmir — bu addım buraxıldı._`;
+      stepRecord.finishedAt = Date.now();
+      emit({
+        type: 'campaign-v2',
+        phase: 'step-done',
+        campaignId: camp.id,
+        wave: waveIndex,
+        stepKey: stepRecord.stepKey,
+        agentId: step.id,
+        task: step.task,
+        out: step.out,
+        skipped: true,
+      });
+      return;
+    }
 
     stepRecord.status = 'running';
     stepRecord.startedAt = Date.now();
@@ -554,7 +579,7 @@ export function createCampaignRunner({
       out: step.out,
     });
 
-    const upstreamContext = buildUpstreamContext(camp, waveIndex, agentLookup);
+    const upstreamContext = buildUpstreamContext(camp, waveIndex, displayLookup);
     const prompt = buildStepPrompt({
       camp,
       waveIndex,
@@ -578,6 +603,7 @@ export function createCampaignRunner({
 
     let lastDeltaAt = 0;
     const result = await providers.run({
+      agentId: step.id,
       model: undefined,
       system,
       prompt,
@@ -719,7 +745,7 @@ export function createCampaignRunner({
       if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
 
       const finalFile = path.join('kampaniyalar', camp.dir, '00-tam-kampaniya.md');
-      await writeFile(path.join(campDirAbs, '00-tam-kampaniya.md'), formatFullCampaignMarkdown(camp, agentLookup));
+      await writeFile(path.join(campDirAbs, '00-tam-kampaniya.md'), formatFullCampaignMarkdown(camp, displayLookup));
 
       camp.finalFile = finalFile;
       camp.status = 'done';
@@ -962,6 +988,7 @@ export function createCampaignRunner({
 
     let lastDeltaAt = 0;
     const result = await providers.run({
+      agentId,
       model: undefined,
       system,
       prompt,
@@ -1012,7 +1039,7 @@ export function createCampaignRunner({
     if (camp.status === 'done' || camp.finalFile) {
       const finalFile = camp.finalFile || path.join('kampaniyalar', camp.dir, '00-tam-kampaniya.md');
       camp.finalFile = finalFile;
-      await writeFile(path.join(outDir, finalFile), formatFullCampaignMarkdown(camp, agentLookup));
+      await writeFile(path.join(outDir, finalFile), formatFullCampaignMarkdown(camp, displayLookup));
     }
 
     if (typeof memory?.remember === 'function') {

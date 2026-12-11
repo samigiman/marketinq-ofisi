@@ -475,6 +475,7 @@ export function createDiscussionRunner({
 
           let lastDeltaAt = 0;
           const result = await providers.run({
+            agentId: agent.id,
             model: undefined,
             system,
             prompt: promptLines.join('\n'),
@@ -569,6 +570,7 @@ export function createDiscussionRunner({
 
       let lastSynthDelta = 0;
       const synthResult = await providers.run({
+        agentId: moderator.id,
         model: undefined,
         system: modSystem,
         prompt: synthPrompt,
@@ -854,6 +856,7 @@ export function createDiscussionRunner({
     ].join('\n');
 
     const result = await providers.run({
+      agentId: toAgent.id,
       model: undefined,
       system,
       prompt,

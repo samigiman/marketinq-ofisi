@@ -3,7 +3,7 @@
 // Non-destructive addon mounted into #dock / #moreNav using origin/main's <dialog> pattern.
 
 import { live, LIVING_EVENT_TYPES } from '../live.js';
-import { AGENTS, byId, syncStaff } from './agents.js';
+import { AGENTS, byId } from './agents.js';
 import { toast, renderTeam } from './ui.js';
 import { esc, icon, initDialog, openDialog, confirmDialog } from './util.js';
 import { officeText as l } from './locale.js';
@@ -188,17 +188,11 @@ function agentLabel(id) {
   return local ? { id: local.id, name: local.def.name, role: local.def.role, emoji: local.def.emoji, dept: local.def.dept } : { id, name: id, role: '', emoji: '👤', dept: '' };
 }
 
-function syncRosterToScene(activeList) {
-  if (!Array.isArray(activeList)) return;
-  try {
-    const ids = activeList.map(a => (typeof a === 'string' ? a : a?.id)).filter(Boolean);
-    if (ids.length) {
-      syncStaff(ids);
-      renderTeam().catch?.(() => {});
-    }
-  } catch {
-    // Scene sync is best-effort if an imported agent ID is custom.
-  }
+// 3D ofis səhnəsi main «staff» hadisələri ilə yenilənir (işə gəliş/gediş animasiyası main.js-dədir).
+// AI Lab heyəti main heyətinə bağlıdır, ona görə burada syncStaff çağırılmır — əks halda işdə olmayanlar
+// da masaya oturardı. Yalnız komanda siyahısı təzələnir.
+function syncRosterToScene() {
+  renderTeam().catch?.(() => {});
 }
 
 /* ---------------- Dialogs & Buttons ---------------- */
@@ -1218,7 +1212,7 @@ function renderSettingsTab() {
   const body = freshPane();
   if (!body) return;
   const s = state.settings || {
-    provider: 'claude-cli',
+    provider: 'main',
     model: 'sonnet',
     chatModel: 'haiku',
     baseUrl: '',
@@ -1226,6 +1220,7 @@ function renderSettingsTab() {
     maskedKeys: {},
   };
   const providers = [
+    ['main', l('Ofisin abunəlikləri (Claude / Codex / Gemini, ümumi limit)', 'Office subscriptions (Claude / Codex / Gemini, shared limit)')],
     ['claude-cli', 'Claude CLI (lokal sessiya)'],
     ['anthropic', 'Anthropic API'],
     ['openai', 'OpenAI API'],
@@ -1819,6 +1814,11 @@ for (const type of [...LIVING_EVENT_TYPES, 'snapshot']) {
 }
 live.sub('hello', () => {
   updateHeaderChips();
+});
+// Main heyətdə qəbul/çıxarma oldu: AI Lab bazar bölməsi açıqdırsa siyahını təzələ.
+live.sub('staff', ev => {
+  if (ev?.phase !== 'hire' && ev?.phase !== 'fire') return;
+  if (dlg.open && state.tab === 'market') loadMarketData();
 });
 
 mountButtons();

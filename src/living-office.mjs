@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { DEPTS, PERSONAS, WORLD } from '../public/team.js';
+import { DEPTS, PERSONAS, TEAM, WORLD } from '../public/team.js';
 import { checkSecurity, readJsonBody, safeDecodePathname } from './security.mjs';
 import { createProviderEngine } from './providers.mjs';
 import { createStore, formatWorkspaceContext } from './store.mjs';
@@ -144,6 +144,65 @@ function makeHttpError(status, message) {
   return err;
 }
 
+// LLM çağırışı başladan AI Lab marşrutları.
+export function startsLlmWork(pathname) {
+  return pathname === '/api/research'
+    || pathname === '/api/discussion'
+    || pathname === '/api/consult'
+    || pathname === '/api/v2/campaign'
+    || /^\/api\/v2\/campaign\/[^/]+\/(approve|revise)$/.test(pathname);
+}
+
+const MAIN_TEAM_IDS = new Set(TEAM.map(t => t.id));
+
+// AI Lab heyəti main heyətinə bağlanır: TEAM üzvlərinin işdə olub-olmaması yalnız main staff.hired-dən gəlir,
+// qəbul/çıxarma main qaydaları ilə (əhval, yaddaş, birja) edilir. Bazardan gələn öz agentlər baseRoster-də qalır.
+export function createOfficeRoster(baseRoster, staff) {
+  if (!staff || typeof staff.hired !== 'function') return baseRoster;
+  const hiredSet = () => new Set(staff.hired());
+  const asHttp = e => {
+    if (e && !e.status && e.code) e.status = Number(e.code) || 400;
+    return e;
+  };
+  return {
+    ...baseRoster,
+    listActive() {
+      const hired = hiredSet();
+      const mainAgents = [...hired].filter(id => MAIN_TEAM_IDS.has(id)).map(id => baseRoster.getAnyAgent(id)).filter(Boolean);
+      const own = baseRoster.listActive().filter(a => !MAIN_TEAM_IDS.has(a.id));
+      return [...mainAgents, ...own];
+    },
+    listAlumni() {
+      const hired = hiredSet();
+      const left = typeof staff.left === 'function' ? staff.left() : [];
+      const mainLeft = [...new Set(left)].filter(id => MAIN_TEAM_IDS.has(id) && !hired.has(id))
+        .map(id => baseRoster.getAnyAgent(id)).filter(Boolean);
+      return [...mainLeft, ...baseRoster.listAlumni().filter(a => !MAIN_TEAM_IDS.has(a.id))];
+    },
+    getAgent(id) {
+      const key = String(id || '').trim();
+      if (MAIN_TEAM_IDS.has(key)) return hiredSet().has(key) ? baseRoster.getAnyAgent(key) : null;
+      return baseRoster.getAgent(key);
+    },
+    async hireAgent(agentDef) {
+      const id = String(agentDef?.id || '').trim();
+      if (MAIN_TEAM_IDS.has(id)) {
+        try { await staff.hire(id); } catch (e) { throw asHttp(e); }
+        return baseRoster.getAnyAgent(id);
+      }
+      return baseRoster.hireAgent(agentDef);
+    },
+    async fireAgent(id, reason = '') {
+      const key = String(id || '').trim();
+      if (MAIN_TEAM_IDS.has(key)) {
+        try { await staff.fire(key); } catch (e) { throw asHttp(e); }
+        return baseRoster.getAnyAgent(key);
+      }
+      return baseRoster.fireAgent(key, reason);
+    },
+  };
+}
+
 /**
  * Living Office alt-sistemini (store, roster, learning, providers, research,
  * campaigns, discussions, marketplace) yaradır və HTTP/SSE inteqrasiyasını təmin edir.
@@ -157,6 +216,12 @@ export async function createLivingOffice({
   forceMock = false,
   autoStudy = false,
   autoStudyIntervalMs = 25000,
+  // main: server.mjs-in provayderləri, günlük xərc limiti və növbəsi (bax providers.mjs → config.main).
+  //   admit() → null | Error(code 429): yeni iş başlamazdan əvvəl limit yoxlaması.
+  main = null,
+  // staff: main heyət sistemi { hired() → id[], hire(id), fire(id) }. Verilibsə, TEAM üzvləri
+  //   üçün yeganə mənbədir; AI Lab yalnız öz (bazardan gələn) agentlərini ayrıca saxlayır.
+  staff = null,
 } = {}) {
   const resolvedRoot = path.resolve(root || process.cwd());
   const resolvedOutDir = path.resolve(outDir || path.join(resolvedRoot, 'outputs'));
@@ -171,8 +236,9 @@ export async function createLivingOffice({
   await store.init();
   const savedSettings = store.getSettings();
 
-  const roster = createRoster(resolvedRoot, { dataDir: resolvedDataDir });
-  await roster.init();
+  const baseRoster = createRoster(resolvedRoot, { dataDir: resolvedDataDir });
+  await baseRoster.init();
+  const roster = createOfficeRoster(baseRoster, staff);
 
   const byId = new Proxy({}, {
     get(_target, prop) {
@@ -194,6 +260,16 @@ export async function createLivingOffice({
     },
   });
 
+  // İşdə olmayanlar da daxil bütün tanınan agentlər (yalnız ad/vəzifə göstərmək üçün).
+  const anyById = new Proxy({}, {
+    get(_target, prop) {
+      if (typeof prop !== 'string') return undefined;
+      return roster.getAnyAgent(prop) || undefined;
+    },
+    has(_target, prop) {
+      return typeof prop === 'string' && Boolean(roster.getAnyAgent(prop));
+    },
+  });
   const colleagues = () => roster.listActive().map(t => `${t.name} (${t.role})`).join(', ');
 
   const learning = createLearningEngine(resolvedRoot, {
@@ -213,8 +289,9 @@ export async function createLivingOffice({
   await learning.init();
   await Promise.all(roster.listActive().map(a => learning.ensureAgentComputer(a)));
 
-  const effectiveProvider = forceMock ? 'mock' : (savedSettings.provider || 'claude-cli');
+  const effectiveProvider = forceMock ? 'mock' : (savedSettings.provider || (main ? 'main' : 'claude-cli'));
   const providers = createProviderEngine({
+    main,
     provider: effectiveProvider,
     model: savedSettings.model || 'sonnet',
     chatModel: savedSettings.chatModel || 'haiku',
@@ -392,6 +469,7 @@ export async function createLivingOffice({
     emit: campaignEmit,
     buildSystemPrompt,
     byId,
+    anyById,
   });
 
   const discussions = createDiscussionRunner({
@@ -498,6 +576,12 @@ export async function createLivingOffice({
     const sec = checkSecurity(req, boundPort);
     if (!sec.ok) {
       return json(res, sec.status, { error: sec.error });
+    }
+
+    // LLM işi başladan sorğular main-in günlük limiti və növbəsindən keçir (dolubsa dərhal 429).
+    if (method === 'POST' && startsLlmWork(pathname) && typeof main?.admit === 'function') {
+      const blocked = main.admit();
+      if (blocked) return json(res, Number(blocked.code || blocked.status) || 429, { error: blocked.message });
     }
 
     try {
