@@ -368,10 +368,11 @@ export function createDiscussionRunner({
 
     if (includeResearch && typeof research?.fetchPublicResearch === 'function') {
       try {
-        const resData = await research.fetchPublicResearch(topic, { workspaceId, goal, signal });
+        // fetchPublicResearch(topic, urls, signal, opts) → { sources, textSummary }
+        const resData = await research.fetchPublicResearch(topic, [], signal, { workspaceId });
         const text = typeof resData === 'string'
           ? resData.trim()
-          : String(resData?.summary || resData?.text || '').trim();
+          : String(resData?.textSummary || resData?.summary || resData?.text || '').trim();
         if (text) {
           sections.push(`İctimai bazar araşdırması:\n${clip(text, 1200)}`);
         }

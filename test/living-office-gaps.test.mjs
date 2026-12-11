@@ -352,3 +352,80 @@ describe('v2 kampaniya təsdiq nöqtəsi', () => {
     }
   });
 });
+
+describe('Codex baxışı düzəlişləri', () => {
+  it('quraşdırmada sonradan əlavə olunan işçi də main heyəti ilə idarə olunur', async () => {
+    const { createOfficeRoster } = await import('../src/living-office.mjs');
+    const { TEAM } = await import('../public/team.js');
+    const custom = { id: 'xsonradan', name: 'Sonradan', role: 'Test' };
+    TEAM.push(custom); // applySetup modul yüklənəndən sonra belə edir
+    try {
+      const calls = [];
+      const base = {
+        listActive: () => [], listAlumni: () => [], getAgent: () => null,
+        getAnyAgent: id => (id === custom.id ? custom : null),
+        hireAgent: async () => { calls.push('base-hire'); }, fireAgent: async () => { calls.push('base-fire'); },
+      };
+      const hired = new Set([custom.id]);
+      const roster = createOfficeRoster(base, {
+        hired: () => [...hired], left: () => [],
+        hire: async id => { calls.push('main-hire'); hired.add(id); },
+        fire: async id => { calls.push('main-fire'); hired.delete(id); },
+      });
+      assert.deepEqual(roster.listActive().map(a => a.id), [custom.id]);
+      await roster.fireAgent(custom.id);
+      assert.deepEqual(calls, ['main-fire']);
+      assert.equal(roster.getAgent(custom.id), null);
+    } finally {
+      TEAM.splice(TEAM.indexOf(custom), 1);
+    }
+  });
+
+  it('müzakirə araşdırmanın textSummary nəticəsini və dayandırma siqnalını istifadə edir', async () => {
+    const { createDiscussionRunner } = await import('../src/discussions.mjs');
+    const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-disc-'));
+    const seen = [];
+    const agents = [{ id: 'cmo', name: 'CMO', role: 'Direktor', dept: 'lead' }, { id: 'copy', name: 'Kopi', role: 'Kopirayter', dept: 'creative' }];
+    const research = {
+      async fetchPublicResearch(topic, urls, signal) {
+        seen.push({ urls, hasSignal: signal instanceof AbortSignal });
+        return { sources: [], textSummary: 'UNIKAL-ARASDIRMA-XULASESI' };
+      },
+    };
+    const providers = { run: async ({ prompt }) => ({ text: prompt.includes('UNIKAL-ARASDIRMA-XULASESI') ? 'kontekst var' : 'kontekst yox' }) };
+    const runner = createDiscussionRunner({
+      roster: { listActive: () => agents, getAgent: id => agents.find(a => a.id === id) },
+      providers, research, outDir: dir,
+    });
+    try {
+      const d = await runner.start({ topic: 'Büdcə', rounds: 1, includeResearch: true, participantIds: ['cmo', 'copy'] });
+      const final = await pollUntil(async () => {
+        const cur = typeof runner.get === 'function' ? await runner.get(d.id) : d;
+        return ['done', 'error', 'cancelled'].includes(cur?.status) ? cur : null;
+      });
+      assert.equal(final.status, 'done', final.error);
+      assert.match(final.researchContext || '', /UNIKAL-ARASDIRMA-XULASESI/);
+      assert.deepEqual(seen, [{ urls: [], hasSignal: true }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('saxlanmış «Avto-öyrənmə» seçimi yenidən başladanda qorunur', async () => {
+    const { createStore } = await import('../src/store.mjs');
+    const { writeFile, mkdir } = await import('node:fs/promises');
+    for (const [saved, expected] of [[false, false], [true, true], [undefined, null]]) {
+      const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-store-'));
+      try {
+        const dataDir = path.join(dir, 'data');
+        await mkdir(dataDir, { recursive: true });
+        if (saved !== undefined) await writeFile(path.join(dataDir, 'settings.json'), JSON.stringify({ provider: 'mock', autoStudy: saved }));
+        const store = createStore(dir, { dataDir });
+        await store.init();
+        assert.equal(store.getSavedAutoStudy(), expected);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+  });
+});

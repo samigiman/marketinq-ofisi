@@ -153,7 +153,8 @@ export function startsLlmWork(pathname) {
     || /^\/api\/v2\/campaign\/[^/]+\/(approve|revise)$/.test(pathname);
 }
 
-const MAIN_TEAM_IDS = new Set(TEAM.map(t => t.id));
+// TEAM-ə applySetup (server.mjs) quraşdırmadakı öz işçiləri sonradan əlavə edir: üzvlük hər dəfə təzə yoxlanır.
+const isMainMember = id => TEAM.some(t => t.id === id);
 
 // AI Lab heyəti main heyətinə bağlanır: TEAM üzvlərinin işdə olub-olmaması yalnız main staff.hired-dən gəlir,
 // qəbul/çıxarma main qaydaları ilə (əhval, yaddaş, birja) edilir. Bazardan gələn öz agentlər baseRoster-də qalır.
@@ -168,25 +169,25 @@ export function createOfficeRoster(baseRoster, staff) {
     ...baseRoster,
     listActive() {
       const hired = hiredSet();
-      const mainAgents = [...hired].filter(id => MAIN_TEAM_IDS.has(id)).map(id => baseRoster.getAnyAgent(id)).filter(Boolean);
-      const own = baseRoster.listActive().filter(a => !MAIN_TEAM_IDS.has(a.id));
+      const mainAgents = [...hired].filter(id => isMainMember(id)).map(id => baseRoster.getAnyAgent(id)).filter(Boolean);
+      const own = baseRoster.listActive().filter(a => !isMainMember(a.id));
       return [...mainAgents, ...own];
     },
     listAlumni() {
       const hired = hiredSet();
       const left = typeof staff.left === 'function' ? staff.left() : [];
-      const mainLeft = [...new Set(left)].filter(id => MAIN_TEAM_IDS.has(id) && !hired.has(id))
+      const mainLeft = [...new Set(left)].filter(id => isMainMember(id) && !hired.has(id))
         .map(id => baseRoster.getAnyAgent(id)).filter(Boolean);
-      return [...mainLeft, ...baseRoster.listAlumni().filter(a => !MAIN_TEAM_IDS.has(a.id))];
+      return [...mainLeft, ...baseRoster.listAlumni().filter(a => !isMainMember(a.id))];
     },
     getAgent(id) {
       const key = String(id || '').trim();
-      if (MAIN_TEAM_IDS.has(key)) return hiredSet().has(key) ? baseRoster.getAnyAgent(key) : null;
+      if (isMainMember(key)) return hiredSet().has(key) ? baseRoster.getAnyAgent(key) : null;
       return baseRoster.getAgent(key);
     },
     async hireAgent(agentDef) {
       const id = String(agentDef?.id || '').trim();
-      if (MAIN_TEAM_IDS.has(id)) {
+      if (isMainMember(id)) {
         try { await staff.hire(id); } catch (e) { throw asHttp(e); }
         return baseRoster.getAnyAgent(id);
       }
@@ -194,7 +195,7 @@ export function createOfficeRoster(baseRoster, staff) {
     },
     async fireAgent(id, reason = '') {
       const key = String(id || '').trim();
-      if (MAIN_TEAM_IDS.has(key)) {
+      if (isMainMember(key)) {
         try { await staff.fire(key); } catch (e) { throw asHttp(e); }
         return baseRoster.getAnyAgent(key);
       }
@@ -274,7 +275,8 @@ export async function createLivingOffice({
 
   const learning = createLearningEngine(resolvedRoot, {
     dataDir: resolvedDataDir,
-    autoStudy: Boolean(autoStudy),
+    // Saxlanmış seçim üstündür; saxlanmayıbsa AUTO_STUDY (server.mjs) qərar verir.
+    autoStudy: typeof store.getSavedAutoStudy?.() === 'boolean' ? store.getSavedAutoStudy() : Boolean(autoStudy),
     autoStudyIntervalMs,
     getActiveAgentIds: () => roster.listActive().map(a => a.id),
     onLearningEvent: (ev) => {

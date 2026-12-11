@@ -361,6 +361,8 @@ export function createStore(root, opts = {}) {
 
     const loadedSettings = await readJsonSafe('settings.json', null);
     state.settings = normalizeSettings(loadedSettings);
+    // Rəhbər «Avto-öyrənmə»ni özü saxlayıbsa, yenidən başladanda bu seçim qorunur (bax living-office.mjs).
+    state.savedAutoStudy = loadedSettings && typeof loadedSettings.autoStudy === 'boolean' ? loadedSettings.autoStudy : null;
   }
 
   // --- Workspaces ---
@@ -902,6 +904,7 @@ export function createStore(root, opts = {}) {
     getDiscussion,
     saveDiscussion,
     getSettings,
+    getSavedAutoStudy: () => state.savedAutoStudy ?? null,
     getPublicSettings,
     saveSettings,
     getChat,
