@@ -439,3 +439,63 @@ describe('markdown linkləri', () => {
     assert.match(html, /<a href="https:\/\/ok\.example\/a\?b=1"/);
   });
 });
+
+describe('Cursor Bugbot düzəlişləri', () => {
+  async function makeRunner(providers) {
+    const { createCampaignRunner } = await import('../src/campaigns.mjs');
+    const { TEAM } = await import('../public/team.js');
+    const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-bug-'));
+    const saved = new Map();
+    const store = {
+      async saveCampaign(c) { saved.set(c.id, c); await new Promise(r => setTimeout(r, 5)); },
+      getCampaign: id => saved.get(id) || null, getActiveCampaign: () => null, listCampaigns: () => [...saved.values()],
+    };
+    const byId = Object.fromEntries(TEAM.map(t => [t.id, t]));
+    return { runner: createCampaignRunner({ store, memory: null, providers, outDir: dir, byId }), saved, dir };
+  }
+
+  it('dalğada bir addım xəta verəndə qalan model çağırışları dayandırılır, kampaniya «error» olur', async () => {
+    const aborted = [];
+    const providers = {
+      async run({ agentId, signal }) {
+        if (agentId === 'marketer') throw new Error('Provayder xətası');
+        await new Promise((resolve, reject) => signal.addEventListener('abort', () => { aborted.push(agentId); reject(signal.reason); }, { once: true }));
+        return { text: 'gec' };
+      },
+    };
+    const { runner, saved, dir } = await makeRunner(providers);
+    try {
+      const camp = await runner.start({ templateId: 'seo-growth', brief: { name: 'Xəta' }, pauseAtCheckpoints: false });
+      const c = await pollUntil(() => ['error', 'cancelled', 'done'].includes(saved.get(camp.id)?.status) && saved.get(camp.id));
+      assert.equal(c.status, 'error');
+      assert.match(c.error, /Provayder xətası/);
+      assert.deepEqual(aborted, ['seo'], 'eyni dalğadakı SEO çağırışı dayandırılmalıdır');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('eyni anda iki kampaniya başlamır', async () => {
+    const providers = { run: async ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) };
+    const { runner, dir } = await makeRunner(providers);
+    try {
+      const results = await Promise.allSettled([
+        runner.start({ templateId: 'seo-growth', brief: { name: 'Bir' } }),
+        runner.start({ templateId: 'seo-growth', brief: { name: 'İki' } }),
+      ]);
+      assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+      assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
+      const ok = results.find(r => r.status === 'fulfilled').value;
+      await runner.cancel(ok.id);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('panel: buraxılan addım «skipped» qalır, öyrənmə hadisəsi yazılan formu silmir, araşdırma xətası görünür', async () => {
+    const src = await readFile(path.join(ROOT, 'public/js/living-office.js'), 'utf8');
+    assert.match(src, /s\.status = ev\.skipped \? 'skipped' : 'done'/);
+    assert.match(src, /state\.tab === 'learning' && !isTypingInLab\(\)\) loadLearningData\(\);\n    return;/);
+    assert.match(src, /ev\.phase === 'error' \|\| ev\.phase === 'cancelled'\) \{\n      toast\(/);
+  });
+});

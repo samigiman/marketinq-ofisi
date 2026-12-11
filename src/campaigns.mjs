@@ -701,6 +701,13 @@ export function createCampaignRunner({
               stepRecord: waveRecords[idx],
               template,
               campDirAbs,
+            }).catch(err => {
+              // Bir addım xəta verdisə dalğanın qalan model çağırışları dayandırılır (limit boşuna xərclənməsin).
+              if (!run.cancelled && !run.ac.signal.aborted) {
+                run.failure = err;
+                run.ac.abort(err);
+              }
+              throw err;
             }),
           ),
         );
@@ -767,8 +774,9 @@ export function createCampaignRunner({
         file: camp.finalFile,
         campaign: camp,
       });
-    } catch (e) {
-      if (isAbortError(e, run)) {
+    } catch (caught) {
+      const e = run.failure || caught;
+      if (!run.failure && isAbortError(e, run)) {
         if (!run.cancelEmitted) {
           run.cancelEmitted = true;
           camp.status = 'cancelled';
@@ -806,7 +814,20 @@ export function createCampaignRunner({
     }
   }
 
-  async function start({ workspaceId, templateId = 'full-launch', brief, pauseAtCheckpoints = true }) {
+  // Eyni anda gələn iki start (məs. telefon və ofis) hər ikisi yoxlamadan keçməsin.
+  let starting = false;
+
+  async function start(opts) {
+    if (starting) throw makeHttpError('Artıq aktiv kampaniya icra olunur', 409);
+    starting = true;
+    try {
+      return await startCampaign(opts);
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function startCampaign({ workspaceId, templateId = 'full-launch', brief, pauseAtCheckpoints = true }) {
     for (const r of activeRun.values()) {
       if (!r.cancelled && (r.camp.status === 'running' || r.camp.status === 'waiting_approval')) {
         throw makeHttpError('Artıq aktiv kampaniya icra olunur', 409);

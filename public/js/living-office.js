@@ -1400,7 +1400,7 @@ function renderCampaignV2Html() {
     ${waves.length ? `<div class="lo-acts">${waves.map((w, i) => `<span class="chip ${w.status === 'waiting_approval' ? 'sim' : w.status === 'done' ? 'ok' : ''}">${i + 1}. ${esc(w.name || `Wave ${i + 1}`)} (${esc(w.status || 'pending')})</span>`).join('')}</div>` : ''}
     <div class="lo-sec">
       ${steps.map(s => {
-        const sst = String(s.status || (s.done ? 'done' : 'pending')).toLowerCase();
+        const sst = String(s.status || (s.done ? 'done' : 'pending')).toLowerCase(); // skipped: işdə olmayan işçi
         const cls = sst === 'done' ? 'done' : sst === 'running' ? 'run' : sst === 'error' ? 'err' : '';
         const ag = agentLabel(s.agentId);
         return `<div class="lo-wave ${cls}">
@@ -1735,11 +1735,17 @@ function applyCampaignEvent(ev) {
       if (s) {
         if (ev.phase === 'step-start') s.status = 'running';
         if (ev.phase === 'delta') { s.status = 'running'; s.tail = ev.tail || s.tail; }
-        if (ev.phase === 'step-done') { s.status = 'done'; s.done = true; if (ev.file) s.file = ev.file; }
+        if (ev.phase === 'step-done') { s.status = ev.skipped ? 'skipped' : 'done'; s.done = !ev.skipped; s.skipped = Boolean(ev.skipped); if (ev.file) s.file = ev.file; }
       }
     }
   }
   if (dlg.open && state.tab === 'workspaces') updateCampaignLiveRegion();
+}
+
+// AI Lab pəncərəsində mətn sahəsi fokusdadırsa (Rəhbər yazır), canlı hadisələr bölməni yenidən çəkməsin.
+function isTypingInLab() {
+  const el = document.activeElement;
+  return Boolean(el && dlg.contains(el) && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable));
 }
 
 function handleLivingEvent(ev) {
@@ -1764,11 +1770,17 @@ function handleLivingEvent(ev) {
     if (ev.agentId === state.selectedAgentId || !ev.agentId) {
       state.researchStatus = ev.phase === 'done'
         ? l('✅ Araşdırma tamamlandı!', '✅ Research finished!')
-        : ev.phase === 'error' ? `⚠️ ${ev.error || l('Araşdırma alınmadı', 'Research failed')}` : l('🔍 Araşdırılır…', '🔍 Researching…');
+        : ev.phase === 'error' ? `⚠️ ${ev.error || l('Araşdırma alınmadı', 'Research failed')}`
+        : ev.phase === 'cancelled' ? l('Araşdırma dayandırıldı', 'Research cancelled') : l('🔍 Araşdırılır…', '🔍 Researching…');
     }
     if (ev.phase === 'done') {
       toast(l('🔍 Araşdırma tamamlandı', '🔍 Research completed'));
-      if (dlg.open && state.tab === 'learning') loadLearningData();
+      if (dlg.open && state.tab === 'learning' && !isTypingInLab()) loadLearningData();
+    } else if (ev.phase === 'error' || ev.phase === 'cancelled') {
+      toast(ev.phase === 'error'
+        ? `⚠️ ${ev.error || l('Araşdırma alınmadı', 'Research failed')}`
+        : l('Araşdırma dayandırıldı', 'Research cancelled'));
+      if (dlg.open && state.tab === 'learning' && !isTypingInLab()) loadLearningData();
     }
     return;
   }
@@ -1782,7 +1794,8 @@ function handleLivingEvent(ev) {
   if (ev.type === 'learning') {
     if (ev.learningDashboard || ev.officeDashboard) state.officeLearning = ev.learningDashboard || ev.officeDashboard;
     if (ev.dashboard && ev.agentId === state.selectedAgentId) state.agentDash = ev.dashboard;
-    if (dlg.open && state.tab === 'learning') loadLearningData();
+    // Rəhbər bacarıq/qeyd/fayl yazırsa bölmə yenidən çəkilmir (yazdığı itməsin).
+    if (dlg.open && state.tab === 'learning' && !isTypingInLab()) loadLearningData();
     return;
   }
   if (ev.type === 'roster') {
