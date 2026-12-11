@@ -209,3 +209,73 @@ describe('AI Lab LLM çağırışları main limiti və növbəsindən keçir', (
     }
   });
 });
+
+describe('3D ofis: AI Lab hadisələri (lab-3d.js)', () => {
+  // Səhnəsiz saxta işçi: Agent sinfinin lab-3d.js-in istifadə etdiyi hissəsi.
+  function fakeAgent(id, { hired = true, mode = 'free' } = {}) {
+    const a = {
+      id, hired, mode, status: 'idle', anim: 'idle', bubble: '', flashText: '', walked: null, activities: {},
+      say(t) { a.bubble = t; },
+      flash(t) { a.flashText = t; },
+      walkTo(x, z) { a.walked = { x, z }; return Promise.resolve(); },
+      sleep() { return new Promise(r => setTimeout(r, 1)); },
+      run(script, m) { a.mode = m; a.running = script().finally(() => { a.mode = 'free'; }); },
+      setActivity(source, entry, expected) {
+        if (expected !== undefined && a.activities[source]?.id !== expected) return;
+        if (entry) a.activities[source] = entry; else delete a.activities[source];
+      },
+    };
+    return a;
+  }
+
+  it('müzakirə: iştirakçılar görüş yerinə keçir, danışanın balonu var, sonda masaya qayıdırlar', async () => {
+    const { createLabDirector } = await import('../public/js/lab-3d.js');
+    const agents = { cmo: fakeAgent('cmo'), copy: fakeAgent('copy'), seo: fakeAgent('seo', { hired: false }), smm: fakeAgent('smm', { mode: 'task' }) };
+    const spots = { present: { x: 1, z: 2, rot: 0 }, seats: [{ x: 3, z: 4, rot: 0 }, { x: 5, z: 6, rot: 0 }] };
+    const dir = createLabDirector({ getAgent: id => agents[id], meetingSpots: () => spots, setTimeout: () => 0 });
+    const discussion = { id: 'd1', topic: 'Novruz büdcəsi', participants: ['cmo', 'copy', 'seo', 'smm'], moderatorId: 'cmo' };
+    dir.handle({ type: 'discussion', phase: 'start', discussionId: 'd1', discussion });
+    await new Promise(r => setTimeout(r, 10));
+    assert.deepEqual(agents.cmo.walked, { x: 1, z: 2 });
+    assert.deepEqual(agents.copy.walked, { x: 3, z: 4 });
+    assert.equal(agents.copy.status, 'meeting');
+    assert.equal(agents.seo.walked, null, 'işdə olmayan görüşə gəlmir');
+    assert.equal(agents.smm.walked, null, 'başqa işdə olan yerində qalır');
+
+    dir.handle({ type: 'discussion', phase: 'turn-start', discussionId: 'd1', agentId: 'copy' });
+    assert.equal(agents.copy.anim, 'talk');
+    dir.handle({ type: 'discussion', phase: 'turn-done', discussionId: 'd1', agentId: 'copy', message: { text: 'TikTok-a **60%** ayıraq.' } });
+    assert.match(agents.copy.bubble, /TikTok-a 60% ayıraq/);
+    dir.handle({ type: 'discussion', phase: 'turn-done', discussionId: 'd1', agentId: 'smm', message: { text: 'Razıyam' } });
+    assert.equal(agents.smm.flashText, 'Razıyam', 'görüşdə olmayan iştirakçı yerindən danışır');
+
+    dir.handle({ type: 'discussion', phase: 'done', discussionId: 'd1', discussion });
+    await Promise.all([agents.cmo.running, agents.copy.running]);
+    assert.equal(agents.copy.mode, 'free');
+    assert.equal(spots.seats[0].busy, null, 'görüş yeri boşalır');
+    assert.equal(dir.meetings.size, 0);
+  });
+
+  it('araşdırma və öyrənmə işçinin öz kompüterində vəziyyət kimi görünür', async () => {
+    const { createLabDirector } = await import('../public/js/lab-3d.js');
+    const agents = { seo: fakeAgent('seo') };
+    const timers = [];
+    const dir = createLabDirector({ getAgent: id => agents[id], meetingSpots: () => ({ seats: [] }), setTimeout: fn => timers.push(fn) });
+    dir.handle({ type: 'research', phase: 'start', agentId: 'seo', topic: 'SEO trendləri' });
+    assert.equal(agents.seo.activities.lab.kind, 'research');
+    dir.handle({ type: 'research', phase: 'done', agentId: 'seo', topic: 'SEO trendləri' });
+    assert.equal(agents.seo.activities.lab, undefined);
+
+    dir.handle({ type: 'learning', phase: 'study', agentId: 'seo' });
+    assert.equal(agents.seo.activities.learn.kind, 'learn');
+    timers.forEach(fn => fn());
+    assert.equal(agents.seo.activities.learn, undefined);
+  });
+
+  it('agents.js «learn» fəaliyyətini «Öyrənir» vəziyyətinə çevirir', async () => {
+    const src = await readFile(path.join(ROOT, 'public/js/agents.js'), 'utf8');
+    assert.match(src, /learning: \[l\('Öyrənir'/);
+    assert.match(src, /this\.activities\.lab \|\| this\.activities\.learn/);
+    assert.match(src, /active\?\.kind === 'learn' \? 'learning'/);
+  });
+});

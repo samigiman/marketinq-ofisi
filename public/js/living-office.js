@@ -4,6 +4,9 @@
 
 import { live, LIVING_EVENT_TYPES } from '../live.js';
 import { AGENTS, byId } from './agents.js';
+import { meetingSpots } from './office.js';
+import { meeting as scenarioMeeting } from './scenarios.js';
+import { createLabDirector } from './lab-3d.js';
 import { toast, renderTeam } from './ui.js';
 import { esc, icon, initDialog, openDialog, confirmDialog } from './util.js';
 import { officeText as l } from './locale.js';
@@ -1809,8 +1812,17 @@ function handleLivingEvent(ev) {
 }
 
 // Hadisələr main live.js-in tək SSE axınından gəlir (ikinci EventSource açılmır).
+// 3D ofis: müzakirə görüş masasında, araşdırma və öyrənmə işçinin öz kompüterində görünür.
+const labDirector = createLabDirector({
+  getAgent: byId,
+  meetingSpots,
+  meetingBusy: () => Boolean(scenarioMeeting),
+});
 for (const type of [...LIVING_EVENT_TYPES, 'snapshot']) {
-  live.sub(type, ev => handleLivingEvent({ type, ...ev }));
+  live.sub(type, ev => {
+    handleLivingEvent({ type, ...ev });
+    labDirector.handle({ type, ...ev });
+  });
 }
 live.sub('hello', () => {
   updateHeaderChips();
