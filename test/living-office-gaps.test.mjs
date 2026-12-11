@@ -563,3 +563,50 @@ describe('Cursor Bugbot: dalğa xətası və ləğv', () => {
     }
   });
 });
+
+describe('Cursor Bugbot: dalğa xətası düzəlişi kəsmir', () => {
+  it('başqa dalğadakı addım xətası gedən düzəlişi (revise) dayandırmır', async () => {
+    const { createCampaignRunner } = await import('../src/campaigns.mjs');
+    const { TEAM } = await import('../public/team.js');
+    const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-rev-'));
+    const saved = new Map();
+    const store = {
+      async saveCampaign(c) { saved.set(c.id, c); },
+      getCampaign: id => saved.get(id) || null, getActiveCampaign: () => null, listCampaigns: () => [...saved.values()],
+    };
+    let marketerCalls = 0;
+    let failStrateg;
+    const strategGate = new Promise(r => { failStrateg = r; });
+    const providers = {
+      async run({ agentId, signal }) {
+        if (agentId === 'marketer' && ++marketerCalls === 2) {
+          // düzəliş: dalğa xətasından sonra bitir; siqnal kəsilsə rədd olur
+          await new Promise((resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+            setTimeout(resolve, 60);
+          });
+          return { text: 'Düzəldilmiş bazar analizi' };
+        }
+        if (agentId === 'strateg') { await strategGate; throw new Error('Strateq xətası'); }
+        if (['copy', 'uiux'].includes(agentId)) {
+          await new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true }));
+        }
+        return { text: `${agentId} nəticəsi` };
+      },
+    };
+    const byId = Object.fromEntries(TEAM.map(t => [t.id, t]));
+    const runner = createCampaignRunner({ store, memory: null, providers, outDir: dir, byId });
+    try {
+      const camp = await runner.start({ templateId: 'seo-growth', brief: { name: 'Düzəliş' }, pauseAtCheckpoints: false });
+      await pollUntil(() => saved.get(camp.id)?.steps.find(s => s.agentId === 'marketer')?.status === 'done');
+      const revising = runner.reviseStep(camp.id, 'marketer', 'Rəqib qiymətlərini əlavə et');
+      failStrateg();
+      const res = await revising;
+      assert.match(res.step?.output || res.output || '', /Düzəldilmiş/);
+      await pollUntil(() => ['error', 'done', 'cancelled'].includes(saved.get(camp.id)?.status));
+      assert.equal(saved.get(camp.id).status, 'error');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

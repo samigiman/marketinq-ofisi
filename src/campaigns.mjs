@@ -538,8 +538,8 @@ export function createCampaignRunner({
     }));
   }
 
-  async function executeStep({ camp, run, waveIndex, wave, step, stepRecord, template, campDirAbs }) {
-    if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
+  async function executeStep({ camp, run, waveIndex, wave, step, stepRecord, template, campDirAbs, signal = run.ac.signal }) {
+    if (run.cancelled || signal.aborted) throw makeAbortError();
 
     const agent = agentLookup[step.id];
     if (!agent) {
@@ -599,7 +599,7 @@ export function createCampaignRunner({
         })
       : '';
 
-    if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
+    if (run.cancelled || signal.aborted) throw makeAbortError();
 
     let lastDeltaAt = 0;
     const result = await providers.run({
@@ -607,9 +607,9 @@ export function createCampaignRunner({
       model: undefined,
       system,
       prompt,
-      signal: run.ac.signal,
+      signal,
       onDelta: acc => {
-        if (run.cancelled || run.ac.signal.aborted) return;
+        if (run.cancelled || signal.aborted) return;
         const now = Date.now();
         if (now - lastDeltaAt < 120) return;
         lastDeltaAt = now;
@@ -628,7 +628,7 @@ export function createCampaignRunner({
       mockFn: () => mockStepOutput(agent, step, camp),
     });
 
-    if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
+    if (run.cancelled || signal.aborted) throw makeAbortError();
 
     const output = typeof result === 'string' ? result : String(result?.text ?? result?.output ?? '');
     const fileName = `${String(stepRecord.stepNum).padStart(2, '0')}-${step.id}.md`;
@@ -638,7 +638,7 @@ export function createCampaignRunner({
     await recordStepUsage(camp, step.id, result);
 
     const summary = await distillOutput(output, memory);
-    if (run.cancelled || run.ac.signal.aborted) throw makeAbortError(); // yazılış zamanı dayandırılıbsa «done» olmasın
+    if (run.cancelled || signal.aborted) throw makeAbortError(); // yazılış zamanı dayandırılıbsa «done» olmasın
     stepRecord.output = output;
     stepRecord.summary = summary;
     stepRecord.file = relFile;
@@ -691,6 +691,10 @@ export function createCampaignRunner({
         });
 
         const waveRecords = camp.steps.filter(s => s.wave === w);
+        // Dalğanın öz siqnalı: addım xətası yalnız bu dalğanı dayandırır, eyni kampaniyada gedən
+        // düzəliş (reviseStep, run.ac) kəsilmir. Rəhbərin ləğvi (run.ac) dalğanı da dayandırır.
+        const waveAc = new AbortController();
+        const waveSignal = AbortSignal.any([run.ac.signal, waveAc.signal]);
         // allSettled: xəta olsa da bütün addımların bitməsi (dayandırılması) gözlənilir,
         // sonra kampaniya bir dəfə «error» kimi saxlanır — gec bitən addım statusu geri yazmasın.
         const settled = await Promise.allSettled(
@@ -704,11 +708,12 @@ export function createCampaignRunner({
               stepRecord: waveRecords[idx],
               template,
               campDirAbs,
+              signal: waveSignal,
             }).catch(err => {
               // Bir addım xəta verdisə dalğanın qalan model çağırışları dayandırılır (limit boşuna xərclənməsin).
-              if (!run.cancelled && !run.ac.signal.aborted) {
+              if (!run.cancelled && !waveSignal.aborted) {
                 run.failure = err;
-                run.ac.abort(err);
+                waveAc.abort(err);
               }
               throw err;
             }),
