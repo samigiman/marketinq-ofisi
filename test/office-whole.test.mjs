@@ -118,6 +118,26 @@ describe('Yekun otağı: bütün işlər bir siyahıda (yekun.js)', () => {
     assert.deepEqual(yekunCounts(buildYekun({})), { running: 0, ready: 0, waiting: 0 });
   });
 
+  it('saxlanılmış, «completed» və tanınmayan statuslar «gedir» kimi görünmür', () => {
+    const items = buildYekun({
+      campaigns: [{ id: 'p', name: 'Saxlanılan', status: 'paused', steps: [] }],
+      campaignsV2: [
+        { id: 'a', brief: { name: 'Bitən' }, status: 'completed', finalFile: 'kampaniyalar/a/00.md', steps: [] },
+        { id: 'b', brief: { name: 'Yeni status' }, status: 'archived', finalFile: 'kampaniyalar/b/00.md', steps: [] },
+      ],
+    });
+    const by = key => items.find(i => i.key === key);
+    assert.equal(by('camp:p').state, 'waiting');
+    assert.equal(by('camp2:a').state, 'done');
+    assert.equal(by('camp2:a').statusLabel, 'Hazırdır');
+    assert.equal(by('camp2:b').state, 'done');
+  });
+
+  it('başqa pəncərədən açılan hissə fokusu bağlanan pəncərənin açıcısına qaytarır', async () => {
+    const lo = await src('public/js/living-office.js');
+    assert.match(lo, /const back = host \? host\._opener : b;\n  if \(host\?\.open\) host\.close\(\);/);
+  });
+
   it('ingiliscə ekranda növ və vəziyyət ingiliscədir', () => {
     const it0 = buildYekun({ teams: [sample.teams[0]] }, { nameOf, en: true })[0];
     assert.equal(it0.kindLabel, 'Team project');

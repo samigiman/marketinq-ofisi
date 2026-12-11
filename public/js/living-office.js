@@ -319,9 +319,11 @@ document.addEventListener('click', e => {
   if (!b || b.closest('#livingLabDlg')) return;
   e.preventDefault();
   // Başqa pəncərənin içindən açılırsa (məs. Rəhbər masası), o bağlanır, fokus sonra onun açıcısına qayıdır.
+  // _opener bağlanmadan oxunur: bağlananda sıfırlanır və fokus ora qaytarılır.
   const host = b.closest('dialog');
+  const back = host ? host._opener : b;
   if (host?.open) host.close();
-  openOfficeSection(b.dataset.officeSection, { opener: host?._opener || b });
+  openOfficeSection(b.dataset.officeSection, { opener: back || document.activeElement });
 });
 document.addEventListener('office:section', e => {
   const { section, agentId, opener } = e.detail || {};
