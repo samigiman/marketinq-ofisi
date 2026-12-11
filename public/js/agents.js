@@ -19,6 +19,7 @@ export const STATUS = {
   sleeping: [l('Yatır', 'Asleep'), '#9c89c9'],
   offsite:  [l('Ofisdən kənarda dincəlir', 'Resting off-site'), '#7b8194'],
   research: [l('Araşdırır', 'Researching'), '#7558a1'],
+  learning: [l('Öyrənir', 'Learning'), '#5a6fb0'],
   social:   [l('Sosial şəbəkədə', 'On social media'), '#3b8a96'],
   work:     [l('İşləyir', 'Working'), '#2f7d5b'],
   think:    [l('Düşünür', 'Thinking'), '#a1791f'],
@@ -270,7 +271,8 @@ export class Agent {
     finally { if (g === this.gen) this.startLife(); }
   }
   startLife() { if (this.hired) this.run(() => this.routine(), 'free'); }
-  get activeActivity() { return this.activities.job || this.activities.study || this.activities.office || this.activities.social; }
+  // lab / learn: «AI Lab» araşdırması və öyrənməsi (lab-3d.js)
+  get activeActivity() { return this.activities.job || this.activities.study || this.activities.lab || this.activities.learn || this.activities.office || this.activities.social; }
   setActivity(source, entry, expectedId) {
     const previous = this.activeActivity;
     const current = this.activities[source];
@@ -651,8 +653,8 @@ export class Agent {
         if (!active) { this.status = IDLE_STATUS[officeShift]; this.anim = 'idle'; await this.sleep(1); continue; }
       }
       this.status = active?.kind === 'research' ? 'research' : active?.kind === 'social' ? 'social'
-        : active ? 'work' : IDLE_STATUS[officeShift];
-      this.anim = { research: 'read', social: 'phone', work: 'type' }[active?.kind] || (active ? 'read' : 'idle');
+        : active?.kind === 'learn' ? 'learning' : active ? 'work' : IDLE_STATUS[officeShift];
+      this.anim = { research: 'read', social: 'phone', work: 'type', learn: 'read' }[active?.kind] || (active ? 'read' : 'idle');
       this.say(active?.title || '');
       if (active) { await this.sleep(0.8); continue; }
       const first = this.firstBreak;

@@ -13,7 +13,8 @@ import { imageBlock, wireImageBlock, showGallery } from './images.js';
 import { versionLine } from './update.js';
 import { phoneLine } from './phone.js';
 import { kpiPanel, refreshKpi, wireKpiPanel } from './kpi.js';
-import { officeText as l } from './locale.js';
+import { officeText as l, officeLocale } from './locale.js';
+import { buildYekun, yekunCounts } from './yekun.js';
 import { mountLifePanel, showSources, workspaceRequest } from './life-panel.js';
 import { mountInquiryPane } from './inquiry.js';
 import { mountCareerMarket } from './market-career.js';
@@ -77,9 +78,8 @@ const dockItems = [
   ['dHome', 'home', l('Ofis', 'Office'), l('Ofisin ümumi görünüşü', 'Office overview'), 'ph-only'],
   ['dTeam', 'users', l('Komanda', 'Team'), l('Komanda', 'Team')],
   ['dChat', 'chat', l('Söhbət', 'Chat'), l('Son danışdığınız işçi ilə söhbət', 'Chat with the last person you talked to')],
-  ['btnCamp', 'rocket', l('Kampaniya', 'Campaign'), l('Böyük iş başlat', 'Start a project'), 'desk-only'],
-  ['btnMeet', 'calendar', l('Görüş', 'Meeting'), l('Görüş çağır', 'Call a meeting'), 'desk-only'],
-  ['btnOut', 'folder', l('İşlər', 'Results'), l('Hazır sənədlər və şəkillər', 'Finished documents and images')],
+  ['btnCamp', 'star', l('Rəhbər', 'Lead'), l('Rəhbərə iş ver: bölsün, müzakirə aparsın, heyəti idarə etsin', 'Give the lead work: split it, run a discussion, manage the team'), 'desk-only'],
+  ['btnOut', 'flag', l('Yekun', 'Results'), l('Yekun otağı: bütün işlərin nəticəsi', 'Results room: the outcome of all work')],
   ['dLog', 'terminal', l('Jurnal', 'Journal'), l('Jurnal və iş izi', 'Journal and activity'), 'desk-only'],
   ['btnSocial', 'phone', l('Sosial', 'Social'), 'Ulduzgram', 'desk-only'],
   ['dMore', 'dots', l('Daha çox', 'More'), l('Digər bölmələr və görünüş', 'Other sections and view options'), 'ph-only'],
@@ -95,7 +95,7 @@ const sceneButtons = [
 ];
 // «Daha çox» vərəqi (telefonda): bölmələr və görünüş ayarları. Mərtəbələr eyni vərəqdədir (floorNav).
 const moreItems = [
-  ['mCamp', 'rocket', l('Kampaniya', 'Campaign')], ['mMeet', 'calendar', l('Görüş çağır', 'Call a meeting')],
+  ['mCamp', 'star', l('Rəhbər', 'Lead')],
   ['mLog', 'terminal', l('Jurnal', 'Journal')], ['mCenter', 'gauge', centerLabel],
   ['mSocial', 'phone', 'Ulduzgram'], ['mSettings', 'settings', l('Ayarlar', 'Settings')], ['mBook', 'book', l('Bələdçi', 'Guide')],
 ];
@@ -328,7 +328,6 @@ $('dChat').onclick = () => {
 $('dMore').onclick = () => setSceneMenu($('sceneMenu').hidden);
 const closeMore = () => setSceneMenu(false);
 $('mCamp').onclick = () => { closeMore(); openCampaign($('dMore')); };
-$('mMeet').onclick = () => { closeMore(); callMeeting(); };
 $('mLog').onclick = () => { closeMore(); openJournal(); };
 $('mCenter').onclick = () => openCenter($('dMore'));
 $('mSocial').onclick = () => { closeMore(); openSocial('', $('dMore')); };
@@ -1491,11 +1490,13 @@ const briefLabels = {
 const resultsLabel = l('Nəticələr', 'Results'), loadingLabel = l('Yüklənir…', 'Loading…');
 const refreshLabel = l('Yenilə', 'Refresh');
 document.body.insertAdjacentHTML('beforeend', `
-  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">${l('Böyük iş', 'New project')}</h3><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div>
+  <dialog class="dlg" id="campDlg" aria-labelledby="campH"><div class="hd"><h3 id="campH">${l('Rəhbər masası', 'Lead desk')}</h3><span class="chip" id="campLead"></span><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div>
     <form class="bd" id="campForm">
-      <div class="switch" role="radiogroup" aria-label="${l('İşin növü', 'Project type')}"><label><input type="radio" name="cmode" value="team" checked> ${l('Komanda işi', 'Team project')}</label><label><input type="radio" name="cmode" value="camp"> ${l('Kampaniya', 'Campaign')}</label></div>
+      <div class="switch" role="radiogroup" aria-label="${l('Rəhbər nə etsin', 'What the lead should do')}"><label><input type="radio" name="cmode" value="team" checked> ${l('İşi böl', 'Split the work')}</label><label><input type="radio" name="cmode" value="talk"> ${l('Müzakirə', 'Discussion')}</label><label><input type="radio" name="cmode" value="camp"> ${l('Kampaniya', 'Campaign')}</label></div>
       <div id="teamEntry"><label class="sr" for="campName">${l('İşin mətni', 'Project description')}</label><input type="text" id="campName" placeholder="${l('məs: Yay endirimi üçün Instagram postu və slogan', 'e.g. Instagram post and slogan for a summer sale')}" autocomplete="off" maxlength="300" autofocus>
         <p class="hint" id="campHint"></p><div class="route" id="campRoute"></div></div>
+      <div id="talkEntry" hidden><label class="sr" for="talkTopic">${l('Müzakirənin mövzusu', 'Discussion topic')}</label><textarea id="talkTopic" rows="2" maxlength="400" placeholder="${l('məs: Yeni il kampaniyasında büdcəni kanallara necə bölək?', 'e.g. How should we split the New Year campaign budget across channels?')}"></textarea>
+        <p class="hint" id="talkHint"></p><p class="lead-links"><button type="button" class="btn sm" data-office-section="discuss">${l('Keçmiş müzakirələr və məsləhət', 'Past discussions and advice')}</button></p></div>
       <fieldset id="campBrief" class="camp-brief" hidden disabled>
         <label>${briefLabels.name} <input name="name" required maxlength="120"></label>
         <label>${briefLabels.objective} <textarea name="objective" required maxlength="600" rows="2"></textarea></label>
@@ -1509,9 +1510,11 @@ document.body.insertAdjacentHTML('beforeend', `
       <div class="camp-actions"><label for="campDraftPick" class="sr">${l('Kampaniya qaralamaları', 'Campaign drafts')}</label><select id="campDraftPick" hidden></select><a class="flink small" href="/operations.html">${l('Kampaniyaları idarə et', 'Manage campaigns')}</a></div>
       <section id="campReview" aria-labelledby="campReviewH" hidden></section>
       <p id="campError" class="cc-errtx small" role="status" hidden></p>
-      <p class="acts"><button type="button" class="btn" data-close>${closeLabel}</button><button class="btn primary" id="campSubmit" type="submit">${l('Başlat', 'Start')}</button></p></form></dialog>
-  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">${resultsLabel}</h3><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="${resultsLabel}"><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">${l('Sənədlər', 'Documents')}</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">${l('Şəkillər', 'Images')}</button></div>
-    <div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1"></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
+      <p class="acts"><button type="button" class="btn" data-close>${closeLabel}</button><button class="btn primary" id="campSubmit" type="submit">${l('Başlat', 'Start')}</button></p>
+      <details class="lead-staff" id="leadStaff"><summary id="leadStaffSum">${l('Heyəti idarə et', 'Manage the team')}</summary><div id="leadStaffList"></div>
+        <p class="lead-links"><button type="button" class="btn sm" id="leadHire">${l('İşə götür / çıxar', 'Hire or let go')}</button></p></details></form></dialog>
+  <dialog class="dlg" id="outDlg" aria-labelledby="outH"><div class="hd"><h3 id="outH">${l('Yekun otağı', 'Results room')}</h3><span class="small muted" id="yekunSum"></span><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div><div class="tabs" role="tablist" aria-label="${resultsLabel}"><button type="button" role="tab" id="outTabYekun" aria-controls="outYekun" data-otab="yekun">${l('Yekunlar', 'Outcomes')}</button><button type="button" role="tab" id="outTabDocs" aria-controls="outItems" data-otab="docs">${l('Sənədlər', 'Documents')}</button><button type="button" role="tab" id="outTabImgs" aria-controls="outImgs" data-otab="imgs">${l('Şəkillər', 'Images')}</button></div>
+    <div class="bd yekun" id="outYekun" role="tabpanel" aria-labelledby="outTabYekun" tabindex="-1" aria-live="polite"></div><div class="bd outs" id="outItems" role="tabpanel" aria-labelledby="outTabDocs" tabindex="-1" hidden></div><div class="bd" id="outImgs" role="tabpanel" aria-labelledby="outTabImgs" tabindex="-1" hidden></div></dialog>
   <dialog class="dlg" id="ccDlg" aria-labelledby="ccH"><div class="hd"><h3 id="ccH">${centerLabel}</h3><span class="small muted" id="ccAt"></span><button class="iconbtn" type="button" id="ccRef" aria-label="${refreshLabel}" title="${refreshLabel}">${icon('refresh')}</button><button class="iconbtn" type="button" data-close aria-label="${closeLabel}">${icon('x')}</button></div>
     <div class="bd cc">
       <section aria-labelledby="ccNowH"><h3 class="lab" id="ccNowH">${l('Hazırda', 'Current activity')}</h3><div id="ccNow"><div class="empty">${loadingLabel}</div></div></section>
@@ -1529,6 +1532,22 @@ const closeDlg = closeAllDialogs;
 
 // Komanda işi: CMO bölür, hissələr eyni vaxtda gedir. Kampaniya: hamı ardıcıl təhvil verir.
 const cmode = () => document.querySelector('input[name=cmode]:checked')?.value || 'team';
+// Rəhbər: CMO, o işləmirsə rəhbərlik şöbəsindən ilk işçi. Müzakirəni server də eyni qayda ilə seçir.
+const leadAgent = () => (byId('cmo')?.hired ? byId('cmo') : AGENTS.find(a => a.hired && a.def.dept === 'lead')) || null;
+const leadName = () => leadAgent()?.def.name || l('Rəhbər', 'The lead');
+// Rəhbər masasında heyət: kim nə edir, bir kliklə söhbət və ya öyrənmə. İşə götürmə iş birjasından.
+function renderLeadStaff() {
+  const box = $('leadStaffList'); if (!box) return;
+  const staff = AGENTS.filter(a => a.hired);
+  const busy = staff.filter(a => ['work', 'think', 'assigned', 'campaign', 'meeting', 'research', 'learning'].includes(a.status)).length;
+  $('leadStaffSum').textContent = l(`Heyəti idarə et · ${staff.length} nəfər, ${busy}-i məşğuldur`, `Manage the team · ${staff.length} people, ${busy} busy`);
+  box.innerHTML = staff.length ? `<ul class="lead-rows">${staff.map(a => {
+    const st = STATUS[a.status] || STATUS.idle;
+    return `<li><span class="lead-who"><b>${esc(a.def.name)}</b> <span class="small muted">${esc(a.def.role)}</span></span>
+      <span class="lead-st small" style="color:${st[1]}">${esc(st[0])}${a.task ? ` · ${esc(String(a.task).slice(0, 60))}` : ''}</span>
+      <span class="lead-act"><button type="button" class="btn sm" data-lead-chat="${esc(a.id)}">${l('Söhbət', 'Chat')}</button><button type="button" class="btn sm" data-lead-learn="${esc(a.id)}">${l('Öyrənmə', 'Learning')}</button></span></li>`;
+  }).join('')}</ul>` : `<div class="empty">${l('Heyətdə hələ heç kim yoxdur.', 'Nobody is on the team yet.')}</div>`;
+}
 const officeDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Baku', dateStyle: 'short' }).format(new Date());
 let campaignDraft = null, reviewDraft = false, campBusy = false;
 function paintCampaignPlan(draft) {
@@ -1551,15 +1570,23 @@ function showCampaignError(message = '') {
 }
 
 function campHint() {
-  const team = cmode() === 'team', reviewing = !team && live.on && reviewDraft && campaignDraft;
-  $('teamEntry').hidden = !team && live.on;
-  $('campBrief').hidden = team || !live.on || !!reviewing;
+  const mode = cmode(), team = mode === 'team', talk = mode === 'talk';
+  const reviewing = mode === 'camp' && live.on && reviewDraft && campaignDraft;
+  $('teamEntry').hidden = live.on ? !team : talk;
+  $('talkEntry').hidden = !talk;
+  $('campBrief').hidden = team || talk || !live.on || !!reviewing;
   $('campBrief').disabled = $('campBrief').hidden;
   $('campReview').hidden = !reviewing;
   if ($('campAcceptMissing')) $('campAcceptMissing').disabled = !reviewing;
-  $('campSubmit').textContent = reviewing ? l('Təsdiqlə və başlat', 'Approve and start') : team || !live.on ? l('Başlat', 'Start') : l('Brifi yoxla', 'Review brief');
+  $('campSubmit').textContent = reviewing ? l('Təsdiqlə və başlat', 'Approve and start') : talk ? l('Müzakirəni başlat', 'Start the discussion')
+    : team || !live.on ? l('Başlat', 'Start') : l('Brifi yoxla', 'Review brief');
   $('campSubmit').disabled = campBusy || !!(reviewing && campaignDraft.missing.length === campaignDraft.total);
-  const lead = byId('cmo')?.def.name || l('Direktor', 'The lead');
+  const lead = leadName();
+  $('campLead').textContent = lead;
+  $('talkHint').textContent = live.on
+    ? l(`${lead} mövzunu açır, uyğun işçiləri özü çağırır, müzakirəni aparır və yekun təklif yazır. Gedişi Yekun otağında görünür.`,
+      `${lead} opens the topic, invites the right people, runs the discussion and writes the final proposal. Follow it in the Results room.`)
+    : l(`${lead} komandanı görüşə çağırır. Əsl müzakirə server qoşulu olanda aparılır.`, `${lead} calls the team to a meeting. A real discussion needs the server.`);
   $('campHint').textContent = team
     ? l(`${lead} işi hissələrə bölür, ən uyğun 2–4 nəfər eyni vaxtda işləyir, sonra o birləşdirir.`,
       `${lead} divides the work among 2–4 team members, who work in parallel, then combines the results.`)
@@ -1617,8 +1644,18 @@ function routePreview() {
 document.querySelectorAll('input[name=cmode]').forEach(r => (r.onchange = () => { showCampaignError(); campHint(); }));
 $('campName').oninput = () => cmode() === 'team' && routePreview();
 $('btnCamp').onclick = e => openCampaign(e.currentTarget);
+$('leadStaffList').addEventListener('click', e => {
+  const chat = e.target.closest('[data-lead-chat]'), learn = e.target.closest('[data-lead-learn]');
+  const a = byId(chat?.dataset.leadChat || learn?.dataset.leadLearn || ''); if (!a) return;
+  closeDlg();
+  if (chat) { curTab = 'chat'; if (selected === a) { setRight(true, 'full'); setTab('chat'); } else select(a, true); return; }
+  // Öyrənmə və kompüter bölməsi living-office.js-dədir: hadisə ilə açılır (dövri import olmasın).
+  document.dispatchEvent(new CustomEvent('office:section', { detail: { section: 'learning', agentId: a.id, opener: $('btnCamp') } }));
+});
+$('leadHire').onclick = () => { closeDlg(); setLeft(true); $('careerOpen')?.click(); };
 async function openCampaign(opener) {
   if (campBusy) return;
+  renderLeadStaff();
   showCampaignError(); campBusy = live.on; campHint(); openDialog($('campDlg'), opener); syncNav();
   if (!live.on) return;
   try {
@@ -1647,6 +1684,16 @@ $('campForm').onsubmit = async e => {
   const review = reviewDraft && campaignDraft;
   showCampaignError(); campBusy = true; campHint();
   try {
+    if (mode === 'talk') {
+      const topic = $('talkTopic').value.trim();
+      if (!live.on) { callMeeting(); closeDlg(); return; }
+      if (topic.length < 4) { $('talkTopic').focus(); throw new Error(l('Mövzunu bir cümlə ilə yazın', 'Write the topic in a sentence')); }
+      await live.discuss(topic);
+      $('talkTopic').value = '';
+      toast(l(`${leadName()} müzakirəni açdı`, `${leadName()} opened the discussion`));
+      closeDlg(); openYekun($('btnOut'));
+      return;
+    }
     if (mode === 'team') {
       if (!live.on) throw new Error('Komanda işi server qoşulu olanda işləyir');
       if (!name) { i.focus(); return; }
@@ -1674,24 +1721,80 @@ $('campForm').onsubmit = async e => {
     showCampaignError(err.message);
   } finally { campBusy = false; campHint(); }
 };
-$('btnMeet').onclick = () => callMeeting();
-// Hazır işlər: iki bölmə (sənədlər və şəkillər). Bölmə seçimi pəncərə bağlananda da yadda qalır.
-let outTab = 'docs';
+// Yekun otağı: üç bölmə. «Yekunlar» bütün böyük işləri (rəhbərin böldüyü iş, müzakirə, kampaniya) bir kart siyahısında
+// göstərir: kim apardı, kim qatıldı, nə vəziyyətdədir və yekun sənəd. Sənədlər və şəkillər əvvəlki kimidir.
+// Bölmə seçimi pəncərə bağlananda da yadda qalır.
+const OUT_TABS = ['yekun', 'docs', 'imgs'];
+let outTab = 'yekun';
 function setOutTab(t) {
   outTab = t;
   $('outDlg').querySelectorAll('[data-otab]').forEach(b => { const on = b.dataset.otab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  $('outItems').hidden = t !== 'docs'; $('outImgs').hidden = t !== 'imgs';
+  $('outYekun').hidden = t !== 'yekun'; $('outItems').hidden = t !== 'docs'; $('outImgs').hidden = t !== 'imgs';
   if (t === 'imgs') showGallery($('outImgs'));
+  if (t === 'yekun') renderYekun();
+  if (t === 'docs') renderOutDocs();
 }
+const YEKUN_STATE = { running: 'run', waiting: 'wait', done: 'ok', partial: 'part', failed: 'bad' };
+let yekunBusy = false, yekunAgain = false, yekunT = null;
+async function renderYekun() {
+  const box = $('outYekun');
+  if (!live.on) { box.innerHTML = `<div class="empty">${l('Server qoşulu deyil.', 'The server is not connected.')}</div>`; $('yekunSum').textContent = ''; return; }
+  if (yekunBusy) { yekunAgain = true; return; }
+  yekunBusy = true;
+  if (!box.children.length) box.innerHTML = `<div class="empty">${loadingLabel}</div>`;
+  try {
+    const items = buildYekun(await live.yekunSources(), { nameOf: id => byId(id)?.def.name || id, en: officeLocale() === 'en', leadId: leadAgent()?.id });
+    const c = yekunCounts(items);
+    $('yekunSum').textContent = [c.waiting && l(`${c.waiting} təsdiq gözləyir`, `${c.waiting} waiting for you`), c.running && l(`${c.running} gedir`, `${c.running} in progress`),
+      c.ready && l(`${c.ready} hazırdır`, `${c.ready} ready`)].filter(Boolean).join(' · ');
+    const keep = document.activeElement?.dataset?.yk;
+    box.innerHTML = items.length ? items.slice(0, 30).map(it => `<article class="yk-card yk-${YEKUN_STATE[it.state] || 'run'}">
+      <div class="yk-h"><span class="chip">${esc(it.kindLabel)}</span><b class="yk-t">${esc(it.title)}</b><span class="yk-st">${esc(it.statusLabel)}</span></div>
+      <p class="small muted yk-who">${l('Aparan', 'Led by')}: <b>${esc(it.lead)}</b>${it.people.length ? ` · ${l('Qatılanlar', 'With')}: ${esc(it.people.join(', '))}` : ''}${it.at ? ` · <time datetime="${new Date(it.at).toISOString()}">${ago(it.at)}</time>` : ''}</p>
+      ${it.note ? `<p class="small yk-note">${esc(it.note)}</p>` : ''}
+      ${it.parts.length ? `<details class="yk-parts"><summary class="small">${l(`Hissələr (${it.parts.length})`, `Parts (${it.parts.length})`)}</summary><ul>${it.parts.map(p => `<li class="small"><span>${esc(p.who)}</span> · ${p.file ? `<a href="#" data-file="${esc(p.file)}" data-title="${esc(p.title)}">${esc(p.title || l('aç', 'open'))}</a>` : `<span class="muted">${esc(p.title)}</span>`}</li>`).join('')}</ul></details>` : ''}
+      <div class="yk-a">${it.file ? `<button type="button" class="btn sm primary" data-yk="open:${esc(it.key)}" data-file="${esc(it.file)}" data-title="${esc(it.title)}">${l('Yekunu aç', 'Open the outcome')}</button>` : ''}
+        ${it.action?.type === 'cancel-talk' ? `<button type="button" class="btn sm" data-yk="cancel:${esc(it.action.id)}">${l('Müzakirəni dayandır', 'Stop the discussion')}</button>` : ''}
+        ${it.action?.type === 'retry-team' ? `<button type="button" class="btn sm" data-yk="retry:${esc(it.action.id)}">${l('Rəhbər yenidən bölsün', 'Have the lead redo it')}</button>` : ''}</div>
+    </article>`).join('')
+      : `<div class="empty">${l('Hələ yekun yoxdur. «Rəhbər» düyməsi ilə işi bölün və ya müzakirə açın, nəticə burada toplanacaq.', 'No outcomes yet. Use Lead to split work or start a discussion, and the results will gather here.')}</div>`;
+    if (keep) box.querySelector(`[data-yk="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
+  } catch { box.innerHTML = `<div class="empty">${l('Yekunlar açılmadı.', 'Could not load the outcomes.')}</div>`; }
+  finally {
+    yekunBusy = false;
+    if (yekunAgain) { yekunAgain = false; yekunSoon(); }
+  }
+}
+// Canlı hadisələrdə otaq açıqdırsa yekunlar təzələnir (çox hadisə gəlsə də saniyədə bir dəfə).
+function yekunSoon() {
+  clearTimeout(yekunT);
+  yekunT = setTimeout(() => { if ($('outDlg').open && outTab === 'yekun') renderYekun(); }, 800);
+}
+for (const t of ['team', 'campaign', 'campaign-v2', 'discussion']) live.sub(t, ev => { if (ev.phase !== 'delta' && ev.phase !== 'message') yekunSoon(); });
+$('outYekun').addEventListener('click', async e => {
+  const b = e.target.closest('[data-yk]'); if (!b) return;
+  const [act, id] = b.dataset.yk.split(/:(.*)/s);
+  if (act === 'open') return; // data-file ümumi açıcı ilə açılır
+  b.disabled = true;
+  try {
+    if (act === 'cancel') { await live.cancelDiscussion(id); toast(l('Müzakirə dayandırıldı', 'Discussion stopped')); }
+    if (act === 'retry') { await live.retryTeam(id); toast(l(`${leadName()} işi yenidən bölür`, `${leadName()} is splitting the work again`)); }
+  } catch (err) { toast(err.message || l('Alınmadı', 'Failed')); b.disabled = false; }
+  yekunSoon();
+});
 const campaignResultTitle = o => o.name ? `${o.status === 'partial' ? 'Yarımçıq kampaniya' : 'Kampaniya'} · ${o.name}` : '';
 $('outDlg').querySelectorAll('[data-otab]').forEach(b => (b.onclick = () => setOutTab(b.dataset.otab)));
 $('outTabDocs').parentElement.onkeydown = e => {
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  const n = outTab === 'docs' ? 'imgs' : 'docs'; e.preventDefault(); setOutTab(n); $(n === 'docs' ? 'outTabDocs' : 'outTabImgs').focus();
+  const i = OUT_TABS.indexOf(outTab), n = OUT_TABS[(i + (e.key === 'ArrowRight' ? 1 : OUT_TABS.length - 1)) % OUT_TABS.length];
+  e.preventDefault(); setOutTab(n); $({ yekun: 'outTabYekun', docs: 'outTabDocs', imgs: 'outTabImgs' }[n]).focus();
 };
-$('btnOut').onclick = async e => {
-  openDialog($('outDlg'), e.currentTarget); syncNav();
-  setOutTab(outTab);
+function openYekun(opener) {
+  openDialog($('outDlg'), opener); syncNav();
+  setOutTab('yekun');
+}
+$('btnOut').onclick = e => { openDialog($('outDlg'), e.currentTarget); syncNav(); setOutTab(outTab); };
+async function renderOutDocs() {
   const box = $('outItems');
   if (!live.on) { box.innerHTML = '<div class="empty">Server qoşulu deyil.</div>'; return; }
   box.innerHTML = '<div class="empty">Yüklənir…</div>';
@@ -1700,7 +1803,7 @@ $('btnOut').onclick = async e => {
     box.innerHTML = list.length ? list.map(o => `<button type="button" data-file="${esc(o.f)}" data-title="${esc(campaignResultTitle(o) || o.f.split('/').pop())}"><span>${esc(campaignResultTitle(o) || o.f.replace(/^(tapsiriqlar|kampaniyalar)\//, ''))}</span><span>${new Date(o.t).toLocaleString('az-AZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')
       : '<div class="empty">Hələ nəticə yoxdur. Kiməsə tapşırıq verin və ya kampaniya başladın.</div>';
   } catch { box.innerHTML = '<div class="empty">Siyahı açılmadı.</div>'; }
-};
+}
 /* ---------------- Komanda Mərkəzi: indi nə gedir, nə qədər xərcləndi, nə pozuldu, nə baş verdi ----------------
    Məlumat yalnız oxunur: /api/center və /api/log. Açıq olanda canlı hadisələrdən (500 ms gecikmə ilə) və hər 10 san-dən təzələnir. */
 const SRC = { task: 'Tapşırıqlar', chat: 'Söhbət', social: 'Ulduzgram', plan: 'Komanda planı', docs: 'Ortaq qovluq' };

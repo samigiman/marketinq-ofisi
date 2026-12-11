@@ -39,6 +39,7 @@ import { applySetup, validateSetup, az, SEAT_CAPACITY, TRAITS, offRole, OFF_IDS 
 import { createConnect } from './connect.mjs';
 import { createBirja, scrub } from './birja.mjs';
 import { createCareerMarket, skillPassport } from './market-career.mjs';
+import { createLivingOffice } from './src/living-office.mjs';
 import { timingSafeEqual, randomBytes, createHash, scryptSync } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -376,6 +377,51 @@ const STAFF_FILE = path.join(OUT, 'heyet.json');
 const staff = { hired: [], left: [], mood: {}, exp: {}, past: {} };
 try { Object.assign(staff, JSON.parse(await readFile(STAFF_FILE, 'utf8'))); } catch { staff.hired = [...START_STAFF]; }
 for (const k of ['mood', 'exp', 'past', 'market', 'strain', 'resign', 'kept', 'skills']) staff[k] ||= {}; // market: birjaya göndərilənlər {id: {cand, at, claimed}}
+
+// Heyətə qəbul və çıxarma: həm /api/staff/hire|fire, həm də AI Lab (Living Office) bunlardan istifadə edir.
+const staffError = (code, message) => Object.assign(new Error(message), { code });
+async function staffHire(id) {
+  const agent = byId[id];
+  if (!agent) throw staffError(404, 'Belə adam yoxdur');
+  if (offStaff(agent)) throw staffError(403, 'Bu vəzifə üzrə işə qəbul yoxdur');
+  if (isHired(id)) throw staffError(409, `${agent.name} artıq bizdə işləyir`);
+  if (staff.market[id]?.claimed) throw staffError(409, `${agent.name} artıq başqa şirkətdə işləyir`);
+  if (staff.market[id]?.cand) { birja.withdraw(staff.market[id].cand).catch(() => {}); delete staff.market[id]; } // geri götürüldü: birjadan çəkilir
+  const back = !!staff.past[id]?.fired;
+  for (const o of staff.hired) shiftMood(o, 0.06, `${agent.name} komandaya qoşuldu`);
+  staff.mood[id] = { v: back ? 0.55 : 0.8, at: Date.now(), why: back ? 'geri qayıtdın, hələ özünü tam rahat hiss etmirsən' : 'yeni işdəsən, həyəcanlısan' };
+  staff.hired.push(id); staff.left = staff.left.filter(l => l.id !== id); await saveStaff();
+  memory.remember(id, back ? `${WORLD.boss} məni yenidən işə götürdü. Əvvəl işdən çıxarılmışdım, bu dəfə özümü sübut etməliyəm.` : `Bu gün ${WORLD.company}-də ilk iş günüm idi. ${WORLD.boss} məni ${agent.role} vəzifəsinə götürdü.`, 'heyet');
+  interviewToMemory('c:' + id, id);
+  emit({ type: 'staff', phase: 'hire', agentId: id, back, mood: moodView() });
+  social.onHire(id, back).catch(() => {});
+return {};
+}
+async function staffFire(id, { market = false, reference = '', showCompany = false } = {}) {
+const agent = byId[id];
+if (!agent) throw staffError(404, 'Belə adam yoxdur');
+  if (id === 'cmo') throw staffError(409, `${byId.cmo.name} ${ORG().gen} direktorudur, onu çıxarmaq olmaz`);
+  if (!isHired(id)) throw staffError(409, `${agent.name} bizdə işləmir`);
+  staff.hired = staff.hired.filter(x => x !== id); staff.left.push({ id, at: Date.now() }); staff.left = staff.left.slice(-10);
+  staff.past[id] = { ...(staff.past[id] || {}), fired: (staff.past[id]?.fired || 0) + 1, at: Date.now() }; delete staff.resign?.[id]; delete staff.strain?.[id];
+  // dostları daha çox sarsılır (münasibətlərində adı keçənlər)
+  for (const o of staff.hired) { const close = (PERSONAS[o]?.ties || '').includes(agent.name) || (PERSONAS[id]?.ties || '').includes(nameOf(o)); shiftMood(o, close ? -0.35 : -0.2, `${agent.name} işdən çıxarıldı${close ? ', o sənə yaxın idi' : ''}`); }
+  await saveStaff();
+  await pauseCareer(id);
+  memory.remember(id, `${WORLD.boss} məni işdən çıxardı. Bu, gözlənilməz və ağır oldu.`, 'heyet');
+  for (const other of staff.hired) memory.remember(other, `${agent.name} (${agent.role}) işdən çıxarıldı. Ofisdə hamı narahatdır, növbəti kim olacaq?`, 'heyet');
+  emit({ type: 'staff', phase: 'fire', agentId: id, mood: moodView() });
+  social.onFire(id).catch(() => {});
+  if (market === true && birja.enabled()) {
+    try {
+      const cv = marketCv(id, { reference: String(reference).slice(0, 400), showCompany: showCompany === true });
+      const r = await birja.publish(cv);
+      staff.market[id] = { cand: r.id, at: Date.now(), claimed: false }; await saveStaff();
+      return { marketResult: { ok: true } };
+    } catch (e) { return { marketResult: { ok: false, error: e.message, fields: e.fields } }; }
+  }
+  return {};
+}
 
 /* ---------------- əhval ---------------- */
 // Əhval 0..1. Hadisədən sonra zamanla 0.7-yə qayıdır (MOOD_TAU dəqiqə; ofisdə bir gün ~10 real dəqiqədir).
@@ -1962,7 +2008,17 @@ const PWA_ASSET = p => p === '/manifest.webmanifest' || p === '/sw.js' || p === 
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/task/retry', '/api/pc/file', '/api/team', '/api/team/retry', '/api/campaign', '/api/campaign/approve', '/api/campaign/discard', '/api/campaign/resume', '/api/campaign/control', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
   '/api/ideas/resolve', '/api/market/hire', '/api/market/career', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/study', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p)
-  || /^\/api\/world\/(?:propose|[a-z0-9]{4,24}\/(?:accept|reject|rename|demolish))$/.test(p); // Tikinti: yalnız redaktor sessiyası (baxış hesabı POST edə bilmir)
+  || /^\/api\/world\/(?:propose|[a-z0-9]{4,24}\/(?:accept|reject|rename|demolish))$/.test(p) // Tikinti: yalnız redaktor sessiyası (baxış hesabı POST edə bilmir)
+  || LAB_REMOTE_POST(p);
+// AI Lab: telefondan (girişli redaktor sessiyası) iş başlatmaq olar — müzakirə, məsləhət, araşdırma, v2 kampaniya,
+// heyət və bazardan işə götürmə. Ayarlar (API açarları), iş sahələri, idxal, agent faylları və bacarıqlar yalnız
+// ofisin kompüterindən dəyişir.
+function LAB_REMOTE_POST(p) {
+  return ['/api/discussion', '/api/consult', '/api/research', '/api/v2/campaign', '/api/roster/hire', '/api/marketplace/hire'].includes(p)
+    || /^\/api\/v2\/campaign\/[a-z0-9]{1,32}\/(?:approve|revise|cancel)$/i.test(p)
+    || /^\/api\/discussion\/[a-z0-9_-]{1,64}\/cancel$/i.test(p)
+    || /^\/api\/roster\/[a-z0-9_-]{1,64}\/fire$/i.test(p);
+}
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js' || (p.startsWith('/api/setup/') && p !== '/api/setup/logo') || p === '/api/access/audit';
 const VIEWER_READ = new Set(['/operations.html', '/team.js', '/live.js', '/api/health', '/api/setup', '/api/campaigns',
   '/api/kpi', '/api/kpi/template', '/api/campaign/asset', '/api/output', '/api/events']);
@@ -2307,6 +2363,60 @@ const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const waHits = new Map(); let waBusy = 0; // WhatsApp webhook: ünvan başına dəqiqəlik say və eyni anda gedən sorğular
+// «AI Lab» (Living Office): müzakirə, araşdırma, öyrənmə, bazar və v2 kampaniyalar.
+// LLM çağırışları main provayderləri, günlük xərc limiti və növbəsindən keçir (source 'lab');
+// TEAM üzvlərinin qəbulu/çıxarılması main heyət sistemi ilə edilir.
+async function runLab({ agentId, model, system, prompt, onDelta, timeoutMs, signal }) {
+  const order = providerOrder(agentId);
+  if (!order.length) throw noProvider();
+  const started = Date.now();
+  await slot('lab', signal);
+  try {
+    const r = await textWithFallback(order, { source: 'lab', agentId, model: model || MODEL, system, prompt, onDelta, timeoutMs, signal });
+    return {
+      text: r.text,
+      provider: r.provider,
+      model: modelFor(r.provider, model || MODEL) || r.provider,
+      mode: 'live',
+      durationMs: Date.now() - started,
+      usage: { inputTokens: r.usage?.input_tokens || 0, outputTokens: r.usage?.output_tokens || 0, costUsd: r.total_cost_usd ?? r.usd ?? 0 },
+    };
+  } finally { release('lab'); }
+}
+async function gateLab({ agentId, provider, model }, call, signal) {
+  await slot('lab', signal);
+  try {
+    return await accountCall('lab', { agentId, provider: 'lab-' + provider, model }, async (_budgetUsd, capture) => {
+      const r = await call();
+      const u = r?.usage || {};
+      capture({ usd: u.costUsd ?? null, usage: { input_tokens: u.inputTokens ?? u.input_tokens, output_tokens: u.outputTokens ?? u.output_tokens } });
+      return r;
+    }, signal);
+  } finally { release('lab'); }
+}
+const livingOffice = await createLivingOffice({
+  root: ROOT,
+  outDir: OUT,
+  dataDir: path.join(OUT, '.living-office'),
+  memory,
+  emit: ev => emit(ev),
+  forceMock: FORCE_MOCK,
+  autoStudy: process.env.AUTO_STUDY === '1',
+  main: {
+    mode: () => (claudeState.mode === 'live' && providerOrder(null).length ? 'live' : 'mock'),
+    detail: () => providerOrder(null).join(' → '),
+    run: runLab,
+    gate: gateLab,
+    admit: () => admission('lab'),
+  },
+  staff: {
+    hired: () => staff.hired.slice(),
+    left: () => staff.left.map(l => l.id),
+    hire: id => staffHire(id),
+    fire: id => staffFire(id),
+  },
+});
+
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   let url;
@@ -2352,6 +2462,9 @@ const server = http.createServer(async (req, res) => {
       if (input?.action === 'send') return json(res, 202, await messaging.send(input));
       return json(res, 400, { error: 'Kanal üçün düzgün əməliyyat seçin.' });
     }
+    // Uzaqdan gələn sorğu bura yalnız remoteGate-dən (giriş + eyni origin + icazəli POST siyahısı) keçibsə çatır.
+    const labRemote = !isLocalRequest(req) && Boolean(req.officeActor) && req.officeActor.role !== 'viewer';
+    if (await livingOffice.handle(req, res, url, { boundPort: server.address()?.port || PORT, trustedRemote: labRemote })) return;
     // İş başladan sorğular: günlük limit dolubsa və ya növbə uzundursa dərhal 429 (arxada səssiz xəta yox).
     if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign/approve', '/api/campaign/resume', '/api/chat'].includes(url.pathname)) {
       const blocked = admission('task');
@@ -2876,43 +2989,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, staffView());
     }
     if (sAct && req.method === 'POST') {
-      const { id, market = false, reference = '', showCompany = false } = await body(req); const agent = byId[id];
-      if (!agent) return json(res, 404, { error: 'Belə adam yoxdur' });
-      if (sAct === 'hire') {
-        if (offStaff(agent)) return json(res, 403, { error: 'Bu vəzifə üzrə işə qəbul yoxdur' });
-        if (isHired(id)) return json(res, 409, { error: `${agent.name} artıq bizdə işləyir` });
-        if (staff.market[id]?.claimed) return json(res, 409, { error: `${agent.name} artıq başqa şirkətdə işləyir` });
-        if (staff.market[id]?.cand) { birja.withdraw(staff.market[id].cand).catch(() => {}); delete staff.market[id]; } // geri götürüldü: birjadan çəkilir
-        const back = !!staff.past[id]?.fired;
-        for (const o of staff.hired) shiftMood(o, 0.06, `${agent.name} komandaya qoşuldu`);
-        staff.mood[id] = { v: back ? 0.55 : 0.8, at: Date.now(), why: back ? 'geri qayıtdın, hələ özünü tam rahat hiss etmirsən' : 'yeni işdəsən, həyəcanlısan' };
-        staff.hired.push(id); staff.left = staff.left.filter(l => l.id !== id); await saveStaff();
-        memory.remember(id, back ? `${WORLD.boss} məni yenidən işə götürdü. Əvvəl işdən çıxarılmışdım, bu dəfə özümü sübut etməliyəm.` : `Bu gün ${WORLD.company}-də ilk iş günüm idi. ${WORLD.boss} məni ${agent.role} vəzifəsinə götürdü.`, 'heyet');
-        interviewToMemory('c:' + id, id);
-        emit({ type: 'staff', phase: 'hire', agentId: id, back, mood: moodView() });
-        social.onHire(id, back).catch(() => {});
-      } else {
-        if (id === 'cmo') return json(res, 409, { error: `${byId.cmo.name} ${ORG().gen} direktorudur, onu çıxarmaq olmaz` });
-        if (!isHired(id)) return json(res, 409, { error: `${agent.name} bizdə işləmir` });
-        staff.hired = staff.hired.filter(x => x !== id); staff.left.push({ id, at: Date.now() }); staff.left = staff.left.slice(-10);
-        staff.past[id] = { ...(staff.past[id] || {}), fired: (staff.past[id]?.fired || 0) + 1, at: Date.now() }; delete staff.resign?.[id]; delete staff.strain?.[id];
-        // dostları daha çox sarsılır (münasibətlərində adı keçənlər)
-        for (const o of staff.hired) { const close = (PERSONAS[o]?.ties || '').includes(agent.name) || (PERSONAS[id]?.ties || '').includes(nameOf(o)); shiftMood(o, close ? -0.35 : -0.2, `${agent.name} işdən çıxarıldı${close ? ', o sənə yaxın idi' : ''}`); }
-        await saveStaff();
-        await pauseCareer(id);
-        memory.remember(id, `${WORLD.boss} məni işdən çıxardı. Bu, gözlənilməz və ağır oldu.`, 'heyet');
-        for (const other of staff.hired) memory.remember(other, `${agent.name} (${agent.role}) işdən çıxarıldı. Ofisdə hamı narahatdır, növbəti kim olacaq?`, 'heyet');
-        emit({ type: 'staff', phase: 'fire', agentId: id, mood: moodView() });
-        social.onFire(id).catch(() => {});
-        if (market === true && birja.enabled()) {
-          try {
-            const cv = marketCv(id, { reference: String(reference).slice(0, 400), showCompany: showCompany === true });
-            const r = await birja.publish(cv);
-            staff.market[id] = { cand: r.id, at: Date.now(), claimed: false }; await saveStaff();
-            return json(res, 200, { ...staffView(), marketResult: { ok: true } });
-          } catch (e) { return json(res, 200, { ...staffView(), marketResult: { ok: false, error: e.message, fields: e.fields } }); }
-        }
-      }
+      const { id, market = false, reference = '', showCompany = false } = await body(req);
+      let extra;
+      try { extra = sAct === 'hire' ? await staffHire(id) : await staffFire(id, { market, reference, showCompany }); }
+      catch (e) { if (e.code) return json(res, e.code, { error: e.message }); throw e; }
+      if (extra?.marketResult) return json(res, 200, { ...staffView(), ...extra });
       return json(res, 200, staffView());
     }
     if (url.pathname === '/api/campaigns') {
@@ -3141,7 +3222,7 @@ const server = http.createServer(async (req, res) => {
       const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 100));
       const list = [];
       const summaries = new Map([...campaigns.values()].filter(c => campaignFile(c)).map(c => [campaignFile(c), c]));
-      for (const sub of ['tapsiriqlar', 'kampaniyalar']) {
+      for (const sub of ['tapsiriqlar', 'kampaniyalar', 'arasdirmalar', 'muzakireler']) {
         const base = path.join(OUT, sub); if (!existsSync(base)) continue;
         const walk = async d => {
           for (const n of await readdir(d)) {
@@ -3425,7 +3506,7 @@ async function shutdown(sig, exitCode = 0) {
     server.close(); for (const c of clients) { try { c.end(); } catch {} }
     const lifeWriting = officeLife.stop(), messageWriting = messaging.stop();
     stopAll();
-    await Promise.allSettled([lifeWriting, messageWriting, career.flush(), inquiries.flush(), memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), world.flush(), cost.flush(), eventWriting, metaWrite, workWriting, accessWrites, sessionWrites]);
+    await Promise.allSettled([livingOffice.stop(), lifeWriting, messageWriting, career.flush(), inquiries.flush(), memory.flush(), saveStaff(), social.flush?.(), ideas.flush(), world.flush(), cost.flush(), eventWriting, metaWrite, workWriting, accessWrites, sessionWrites]);
   } catch (e) { console.error('söndürmə xətası:', e.message); }
   process.exit(exitCode);
 }

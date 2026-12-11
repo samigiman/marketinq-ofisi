@@ -19,7 +19,7 @@ const rules = {
 };
 
 export default [
-  { ignores: ['public/vendor/**', 'node_modules/**', 'outputs/**', 'yaddas/**', 'assets-src/**', 'coverage/**'] },
+  { ignores: ['public/vendor/**', 'node_modules/**', 'outputs/**', 'yaddas/**', 'data/**', 'assets-src/**', 'coverage/**'] },
   { files: ['**/*.mjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: toObj(node) }, rules },
   { files: ['public/**/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: toObj([...browser, 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'console', 'fetch', 'URL', 'URLSearchParams', 'AbortController', 'TextDecoder', 'TextEncoder', 'performance', 'globalThis', 'Response', 'Blob', 'FormData']) }, rules },
 ];

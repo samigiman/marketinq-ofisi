@@ -12,6 +12,9 @@ export const live = {
   get on() { return this.mode !== 'offline'; },
   sub(type, fn) { (listeners[type] ||= []).push(fn); },
 };
+// «AI Lab» (Living Office) hadisələri: öz tipləri var, main kampaniya/KPI panelinə toxunmur.
+export const LIVING_EVENT_TYPES = ['discussion', 'research', 'consult', 'learning', 'roster', 'settings', 'workspace', 'campaign-v2', 'kpi-v2', 'usage'];
+const LIVING_TYPES = new Set(LIVING_EVENT_TYPES);
 const fire = (type, ev) => (listeners[type] || []).forEach(fn => { try { fn(ev); } catch (e) { console.error(e); } });
 
 const badge = () => document.getElementById('liveBadge');
@@ -47,6 +50,21 @@ live.approveCampaign = (draft, acceptedMissing) => post('/api/campaign/approve',
 live.controlCampaign = (campaignId, action, options = {}) => post('/api/campaign/control', { campaignId, action, ...options });
 live.discardCampaign = draft => changeDraft('/api/campaign/discard', { campaignId: draft.id, revision: draft.revision });
 live.team = async (text) => post('/api/team', { text });
+// Rəhbərin apardığı müzakirə: iştirakçıları rəhbər mövzuya görə özü seçir, sonda yekun təklif yazır.
+live.discuss = async (topic) => post('/api/discussion', { topic });
+live.cancelDiscussion = async (id) => post(`/api/discussion/${encodeURIComponent(id)}/cancel`, {});
+live.retryTeam = async (id) => post('/api/team/retry', { id });
+// Yekun otağı üçün mənbələr: komanda işləri, müzakirələr, kampaniyalar (köhnə və v2). Biri açılmasa boş siyahı.
+live.yekunSources = async () => {
+  const get = (url, map) => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(map).catch(() => []);
+  const [teams, discussions, campaigns, campaignsV2] = await Promise.all([
+    get('/api/teams', j => (Array.isArray(j) ? j : [])),
+    get('/api/discussions', j => (Array.isArray(j?.discussions) ? j.discussions : [])),
+    get('/api/campaigns', j => (Array.isArray(j) ? j : [])),
+    get('/api/v2/campaigns', j => (Array.isArray(j?.campaigns) ? j.campaigns : [])),
+  ]);
+  return { teams, discussions, campaigns, campaignsV2 };
+};
 live.feedback = async (file, verdict, note) => post('/api/feedback', { file, verdict, note });
 live.route = async (text) => fetch('/api/route?text=' + encodeURIComponent(text), { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
 live.resume = async (campaignId) => post('/api/campaign/resume', { campaignId });
@@ -163,6 +181,7 @@ live.init = async () => {
       fire('hello', ev);
       return;
     }
+    if (LIVING_TYPES.has(ev.type)) { fire(ev.type, ev); return; }
     if (ev.type === 'kpi' || ev.type === 'office-life' || ev.type === 'market-career') { fire(ev.type, ev); return; }
     if (ev.type === 'pc' || ev.type === 'chat' || ev.type === 'staff' || ev.type === 'social' || ev.type === 'team' || ev.type === 'feedback' || ev.type === 'idea' || ev.type === 'setup' || ev.type === 'talk' || ev.type === 'drive' || ev.type === 'image' || ev.type === 'update' || ev.type === 'study' || ev.type === 'order' || ev.type === 'world') { fire(ev.type, ev); return; }
     if (ev.type === 'job') {
