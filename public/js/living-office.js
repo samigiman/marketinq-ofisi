@@ -1,6 +1,6 @@
-// Living Office extension: multi-agent discussions, neural learning & computer, marketplace,
-// provider hot-swap, multi-client workspaces & wave-based campaign v2.
-// Non-destructive addon mounted into #dock / #moreNav using origin/main's <dialog> pattern.
+// Ofisin canlı hissələri: müzakirə və məsləhət, öyrənmə və kompüter, agent bazarı, model və API,
+// müştərilər (iş sahələri) və dalğalı kampaniya v2. Ayrıca bölmə deyil: hər hissə ofisdə öz yerindən açılır
+// (Rəhbər masası, Komanda paneli, İdarəetmə → Ayarlar) və eyni pəncərəni həmin hissənin adı ilə göstərir.
 
 import { live, LIVING_EVENT_TYPES } from '../live.js';
 import { AGENTS, byId } from './agents.js';
@@ -16,11 +16,11 @@ import { DEPTS } from '../team.js';
 const BRAIN_SVG = (size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.54Z"/></svg>`;
 
 const TABS = [
-  ['discuss', () => l('🗣️ Müzakirə & Məsləhət', '🗣️ Discuss & Consult')],
-  ['learning', () => l('🧠 Öyrənmə & Kompüter', '🧠 Learning & Computer')],
-  ['market', () => l('🏪 Agent Bazarı', '🏪 Agent Market')],
-  ['settings', () => l('⚙️ Model & API', '⚙️ Model & API')],
-  ['workspaces', () => l('🏢 İş Sahələri & Kampaniya v2', '🏢 Workspaces & Campaign v2')],
+  ['discuss', () => l('Müzakirələr və məsləhət', 'Discussions and advice')],
+  ['learning', () => l('Öyrənmə və kompüter', 'Learning and computer')],
+  ['market', () => l('Agent bazarı', 'Agent market')],
+  ['settings', () => l('Model və API', 'Model and API')],
+  ['workspaces', () => l('Müştərilər və kampaniyalar', 'Clients and campaigns')],
 ];
 
 const state = {
@@ -95,10 +95,7 @@ function injectStyles() {
 dialog#livingLabDlg{width:min(940px,calc(100% - 24px));height:min(760px,calc(100dvh - 36px))}
 dialog#livingLabDlg .hd{flex-wrap:wrap;gap:var(--s2)}
 dialog#livingLabDlg .hd .lo-ws{margin-left:auto;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lo-tabs{display:flex;gap:4px;padding:6px var(--s3);border-bottom:1px solid var(--line);background:var(--bg);overflow-x:auto;flex:none;scrollbar-width:thin}
-.lo-tabs button{flex:none;min-height:36px;padding:0 var(--s3);border-radius:var(--r);font-size:var(--fs-1);font-weight:600;color:var(--ink-2);white-space:nowrap;border:1px solid transparent}
-.lo-tabs button:hover{background:var(--bg-sunk);color:var(--ink)}
-.lo-tabs button[aria-selected=true]{background:var(--acc-soft);color:var(--acc);border-color:var(--acc)}
+.lo-office-tools{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s3)}
 dialog#livingLabDlg .bd{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--s4);padding:var(--s4)}
 .lo-subtabs{display:flex;gap:6px;flex-wrap:wrap}
 .lo-subtabs button{min-height:34px;padding:0 var(--s3);border:1px solid var(--line-strong);border-radius:var(--r-pill);font-size:var(--fs-1);font-weight:600;color:var(--ink-2);background:var(--bg-raised)}
@@ -192,7 +189,7 @@ function agentLabel(id) {
 }
 
 // 3D ofis səhnəsi main «staff» hadisələri ilə yenilənir (işə gəliş/gediş animasiyası main.js-dədir).
-// AI Lab heyəti main heyətinə bağlıdır, ona görə burada syncStaff çağırılmır — əks halda işdə olmayanlar
+// Bu hissələrin heyəti main heyətinə bağlıdır, ona görə burada syncStaff çağırılmır — əks halda işdə olmayanlar
 // da masaya oturardı. Yalnız komanda siyahısı təzələnir.
 function syncRosterToScene() {
   renderTeam().catch?.(() => {});
@@ -206,14 +203,11 @@ dlg.className = 'dlg lo-dlg';
 dlg.id = 'livingLabDlg';
 dlg.setAttribute('aria-labelledby', 'livingLabH');
 dlg.innerHTML = `<div class="hd">
-    <h3 id="livingLabH">${l('🧠 AI Lab · Living Office', '🧠 AI Lab · Living Office')}</h3>
+    <h3 id="livingLabH"></h3>
     <span class="chip lo-ws" data-lo-ws></span>
     <span class="chip" data-lo-mode></span>
     <button class="iconbtn" data-close type="button" aria-label="${l('Bağla', 'Close')}">${icon('x')}</button>
   </div>
-  <nav class="lo-tabs" role="tablist" aria-label="${l('AI Lab bölmələri', 'AI Lab sections')}">
-    ${TABS.map(([id, label]) => `<button type="button" role="tab" data-lo-tab="${id}" aria-selected="${id === state.tab}">${label()}</button>`).join('')}
-  </nav>
   <div class="bd" id="livingLabBody"></div>`;
 document.body.append(dlg);
 initDialog(dlg);
@@ -289,36 +283,50 @@ function downloadBlob(filename, content, mime = 'application/json;charset=utf-8'
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function mountButtons() {
-  const dock = document.getElementById('dock');
-  let dockBtn = document.getElementById('btnLivingLab');
-  if (dock && !dockBtn) {
-    dockBtn = document.createElement('button');
-    dockBtn.id = 'btnLivingLab';
-    dockBtn.className = 'desk-only';
-    dockBtn.type = 'button';
-    dockBtn.setAttribute('aria-pressed', 'false');
-    dockBtn.title = l('Müzakirə, Öyrənmə, Bazar və Model', 'Discussions, Learning, Market & Model');
-    dockBtn.innerHTML = `${BRAIN_SVG(20)}<span class="dl">${l('AI Lab', 'AI Lab')}</span>`;
-    dock.append(dockBtn);
-    dockBtn.addEventListener('click', () => openLivingLab(dockBtn));
-  }
+// Hissələr ofisin öz yerlərindən açılır, ayrıca «laboratoriya» düyməsi yoxdur:
+//  · Komanda paneli → «Agent bazarı» (iş birjasının yanında)
+//  · İdarəetmə → Ayarlar → «Model və API», «Müştərilər və kampaniyalar», «Ofisin öyrənməsi»
+//  · Rəhbər masası → heyətdə «Öyrənmə», müzakirədə «Keçmiş müzakirələr» (ui.js, office:section hadisəsi ilə)
+function sectionButton(section, label, glyph, cls = 'btn') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.dataset.officeSection = section;
+  b.innerHTML = `${glyph}<span>${label}</span>`;
+  return b;
+}
 
-  const moreNav = document.getElementById('moreNav');
-  let moreBtn = document.getElementById('mLivingLab');
-  if (moreNav && !moreBtn) {
-    moreBtn = document.createElement('button');
-    moreBtn.id = 'mLivingLab';
-    moreBtn.className = 'btn';
-    moreBtn.type = 'button';
-    moreBtn.innerHTML = `${BRAIN_SVG(18)}<span>${l('AI Lab · Laboratoriya', 'AI Lab · Laboratory')}</span>`;
-    moreNav.append(moreBtn);
-    moreBtn.addEventListener('click', () => {
-      document.getElementById('sceneMenuClose')?.click();
-      openLivingLab(document.getElementById('btnNavigate') || moreBtn);
-    });
+function mountButtons() {
+  const teamAction = document.querySelector('#team .team-market-action');
+  if (teamAction && !teamAction.querySelector('[data-office-section="market"]')) {
+    teamAction.append(sectionButton('market', l('Agent bazarı', 'Agent market'), icon('users', 16)));
+  }
+  const settingsPage = document.getElementById('settingsPage');
+  if (settingsPage && !settingsPage.querySelector('.lo-office-tools')) {
+    const box = document.createElement('div');
+    box.className = 'lo-office-tools';
+    box.append(
+      sectionButton('settings', l('Model və API', 'Model and API'), icon('settings', 16)),
+      sectionButton('workspaces', l('Müştərilər və kampaniyalar', 'Clients and campaigns'), icon('folder', 16)),
+      sectionButton('learning', l('Ofisin öyrənməsi', 'Office learning'), BRAIN_SVG(16)),
+    );
+    settingsPage.insertBefore(box, document.getElementById('manageSettings'));
   }
 }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-office-section]');
+  if (!b || b.closest('#livingLabDlg')) return;
+  e.preventDefault();
+  // Başqa pəncərənin içindən açılırsa (məs. Rəhbər masası), o bağlanır, fokus sonra onun açıcısına qayıdır.
+  const host = b.closest('dialog');
+  if (host?.open) host.close();
+  openOfficeSection(b.dataset.officeSection, { opener: host?._opener || b });
+});
+document.addEventListener('office:section', e => {
+  const { section, agentId, opener } = e.detail || {};
+  openOfficeSection(section, { agentId, opener });
+});
 
 function updateHeaderChips() {
   const wsEl = dlg.querySelector('[data-lo-ws]');
@@ -337,40 +345,16 @@ function updateHeaderChips() {
   }
 }
 
-export function openLivingLab(opener = document.getElementById('btnLivingLab') || document.activeElement, tab = null) {
-  if (tab && TABS.some(([id]) => id === tab)) state.tab = tab;
-  const dockBtn = document.getElementById('btnLivingLab');
-  if (dockBtn) {
-    dockBtn.setAttribute('aria-pressed', 'true');
-    dockBtn.classList.add('on');
-  }
+export function openOfficeSection(section = state.tab, { opener = document.activeElement, agentId = '' } = {}) {
+  if (section && TABS.some(([id]) => id === section)) state.tab = section;
+  if (agentId) state.selectedAgentId = String(agentId);
+  dlg.querySelector('#livingLabH').textContent = TABS.find(([id]) => id === state.tab)?.[1]() || '';
   openDialog(dlg, opener);
   updateHeaderChips();
   renderCurrentTab(true);
 }
-
-dlg.addEventListener('dlgclose', () => {
-  const dockBtn = document.getElementById('btnLivingLab');
-  if (dockBtn) {
-    dockBtn.setAttribute('aria-pressed', 'false');
-    dockBtn.classList.remove('on');
-  }
-});
-
-dlg.querySelector('.lo-tabs').addEventListener('click', e => {
-  const btn = e.target.closest('[data-lo-tab]');
-  if (!btn) return;
-  const next = btn.dataset.loTab;
-  if (next === state.tab) return;
-  state.tab = next;
-  renderCurrentTab(true);
-});
-
-function syncTabButtons() {
-  dlg.querySelectorAll('[data-lo-tab]').forEach(btn => {
-    btn.setAttribute('aria-selected', String(btn.dataset.loTab === state.tab));
-  });
-}
+// Köhnə ad: başqa yerlərdən çağırılırsa da işləsin.
+export const openLivingLab = (opener, tab = null) => openOfficeSection(tab || state.tab, { opener });
 
 function freshPane() {
   const container = dlg.querySelector('#livingLabBody');
@@ -382,7 +366,6 @@ function freshPane() {
 }
 
 function renderCurrentTab(load = false) {
-  syncTabButtons();
   updateHeaderChips();
   if (state.tab === 'discuss') {
     renderDiscussTab();
@@ -1742,7 +1725,7 @@ function applyCampaignEvent(ev) {
   if (dlg.open && state.tab === 'workspaces') updateCampaignLiveRegion();
 }
 
-// AI Lab pəncərəsində mətn sahəsi fokusdadırsa (Rəhbər yazır), canlı hadisələr bölməni yenidən çəkməsin.
+// Bu pəncərədə mətn sahəsi fokusdadırsa (Rəhbər yazır), canlı hadisələr bölməni yenidən çəkməsin.
 function isTypingInLab() {
   const el = document.activeElement;
   return Boolean(el && dlg.contains(el) && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable));
@@ -1840,7 +1823,7 @@ for (const type of [...LIVING_EVENT_TYPES, 'snapshot']) {
 live.sub('hello', () => {
   updateHeaderChips();
 });
-// Main heyətdə qəbul/çıxarma oldu: AI Lab bazar bölməsi açıqdırsa siyahını təzələ.
+// Main heyətdə qəbul/çıxarma oldu: agent bazarı bölməsi açıqdırsa siyahını təzələ.
 live.sub('staff', ev => {
   if (ev?.phase !== 'hire' && ev?.phase !== 'fire') return;
   if (dlg.open && state.tab === 'market') loadMarketData();

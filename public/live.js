@@ -50,6 +50,21 @@ live.approveCampaign = (draft, acceptedMissing) => post('/api/campaign/approve',
 live.controlCampaign = (campaignId, action, options = {}) => post('/api/campaign/control', { campaignId, action, ...options });
 live.discardCampaign = draft => changeDraft('/api/campaign/discard', { campaignId: draft.id, revision: draft.revision });
 live.team = async (text) => post('/api/team', { text });
+// Rəhbərin apardığı müzakirə: iştirakçıları rəhbər mövzuya görə özü seçir, sonda yekun təklif yazır.
+live.discuss = async (topic) => post('/api/discussion', { topic });
+live.cancelDiscussion = async (id) => post(`/api/discussion/${encodeURIComponent(id)}/cancel`, {});
+live.retryTeam = async (id) => post('/api/team/retry', { id });
+// Yekun otağı üçün mənbələr: komanda işləri, müzakirələr, kampaniyalar (köhnə və v2). Biri açılmasa boş siyahı.
+live.yekunSources = async () => {
+  const get = (url, map) => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(map).catch(() => []);
+  const [teams, discussions, campaigns, campaignsV2] = await Promise.all([
+    get('/api/teams', j => (Array.isArray(j) ? j : [])),
+    get('/api/discussions', j => (Array.isArray(j?.discussions) ? j.discussions : [])),
+    get('/api/campaigns', j => (Array.isArray(j) ? j : [])),
+    get('/api/v2/campaigns', j => (Array.isArray(j?.campaigns) ? j.campaigns : [])),
+  ]);
+  return { teams, discussions, campaigns, campaignsV2 };
+};
 live.feedback = async (file, verdict, note) => post('/api/feedback', { file, verdict, note });
 live.route = async (text) => fetch('/api/route?text=' + encodeURIComponent(text), { cache: 'no-store' }).then(r => (r.ok ? r.json() : []));
 live.resume = async (campaignId) => post('/api/campaign/resume', { campaignId });

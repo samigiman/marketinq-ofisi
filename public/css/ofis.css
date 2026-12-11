@@ -219,6 +219,24 @@ dialog.dlg::backdrop{background:rgba(29,33,31,.42)}
 .dlg .bd{padding:var(--s4);overflow:auto}
 .dlg .bd p{margin:0}
 .dlg .acts{display:flex;justify-content:flex-end;gap:var(--s2);margin:var(--s4) 0 0}
+/* Yekun otağı: hər böyük iş bir kart (növ, başlıq, vəziyyət, kim apardı, yekun düyməsi) */
+.yekun{display:flex;flex-direction:column;gap:var(--s3)}
+.yk-card{border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:var(--r);background:var(--bg-raised);padding:var(--s3)}
+.yk-card.yk-run{border-left-color:#a1791f}.yk-card.yk-wait{border-left-color:#b2622f}.yk-card.yk-ok{border-left-color:var(--acc)}
+.yk-card.yk-part{border-left-color:#7d6b98}.yk-card.yk-bad{border-left-color:#a33a2e}
+.yk-h{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.yk-t{flex:1 1 12em;font-size:var(--fs-2);line-height:1.35}
+.yk-st{font-size:var(--fs-1);font-weight:600;color:var(--ink-2);white-space:nowrap}
+.yk-who,.yk-note{margin:6px 0 0}
+.yk-parts{margin-top:6px}.yk-parts ul{margin:4px 0 0;padding-left:1.1em}
+.yk-a{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)}.yk-a:empty{display:none}
+/* Rəhbər masası: heyət siyahısı */
+.lead-staff{margin-top:var(--s3);border-top:1px solid var(--line);padding-top:var(--s2)}
+.lead-staff summary{cursor:pointer;font-weight:600;min-height:var(--hit);display:flex;align-items:center}
+.lead-rows{list-style:none;margin:0;padding:0}
+.lead-rows li{display:grid;grid-template-columns:1fr auto;gap:2px var(--s2);padding:6px 0;border-bottom:1px solid var(--line)}
+.lead-st{grid-column:1}.lead-act{grid-column:2;grid-row:1/span 2;display:flex;gap:4px;align-items:center}
+.lead-links{margin:var(--s2) 0 0}
 .outs button{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);width:100%;min-height:var(--hit);text-align:left;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-2)}
 .outs button:hover span:first-child{text-decoration:underline}
 .outs button span:last-child{color:var(--ink-2);font-family:var(--mono);font-size:var(--fs-1);white-space:nowrap}

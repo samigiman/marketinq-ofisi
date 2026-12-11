@@ -38,7 +38,7 @@ export const CHAPTERS = [
       <li><b>Masada iş:</b> hər kəs öz işini görür. Adının üstündə nə etdiyi və irəliləyiş xətti görünür.</li>
       <li><b>Həmkara sual:</b> durub başqasının masasına gedir, sual verir, cavab alır.</li>
       <li><b>Fasilə:</b> mətbəx, divan, pəncərə önü.</li>
-      <li><b>Görüş:</b> sol paneldəki <b>Görüş</b> düyməsi ilə komandanı toplayın.</li>
+      <li><b>Müzakirə:</b> aşağıdakı <b>Rəhbər</b> düyməsində <b>Müzakirə</b> seçin. Rəhbər mövzuya uyğun işçiləri görüş masasına çağırır, müzakirəni aparır və yekun təklif yazır.</li>
       <li><b>Kompüter:</b> tapşırıq alan personaj öz kompüterində işləyir. Masasındakı monitorda terminalı görünür.</li>
     </ul>
     <p>Arxa divarda tapşırıq lövhəsi və ən son yüklənmiş KPI hesabatının ekranı var.</p>` },
@@ -48,6 +48,11 @@ export const CHAPTERS = [
     <ul><li>Soldakı <b>Bina</b> düyməsindən (telefonda <b>Daha çox</b>) binanın çölünü, aşağı ofisi və ikinci mərtəbədəki mətbəx və istirahət sahəsini seçin.</li><li>Sürükləyərək kameranı fırladın. Təkər, iki barmaq və ya aşağıdakı <b>+</b> və <b>−</b> düymələri ilə yaxınlaşıb uzaqlaşın.</li><li>Klaviaturada <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> və ya oxlar kameranı baxdığı istiqamətə görə ofis boyunca sürüşdürür, <kbd>Q</kbd> və <kbd>E</kbd> fırladır, <kbd>+</kbd> və <kbd>−</kbd> yaxınlaşdırır. <kbd>Shift</kbd> basılı olanda daha sürətli gedir.</li><li>Kamera alətlərindəki <b>Ofisdə gəz</b> düyməsini seçin və ya <kbd>V</kbd> basın. Klaviaturada oxlar və ya <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ilə (<kbd>Q</kbd>/<kbd>E</kbd> dönür), telefonda ekrandakı istiqamət düymələri ilə hərəkət edin. Ətrafa baxmaq üçün ekranı sürüşdürün.</li><li><kbd>F</kbd> və ya kamera alətlərindəki <b>Tam ekran</b> düyməsi ilə tam ekrana keçin (telefonda <b>Daha çox</b> bölməsində).</li></ul>
     <h3>Komanda</h3>
     <p>Aşağıdakı <b>Komanda</b> düyməsi siyahını açır: orada hər kəsin nə etdiyi görünür. <b>Söhbət</b> son danışdığınız işçini açır. İşçini seçəndə sağda paneli açılır. Səhnədə işçinin özünə klikləmək və ya yaxınlaşanda <kbd>Enter</kbd> basmaq da olar.</p>
+    <h3>Rəhbər masası</h3>
+    <p>Aşağıdakı <b>Rəhbər</b> düyməsi (telefonda <b>Daha çox</b> bölməsində) üç işi bir yerdə verir: <b>İşi böl</b> (rəhbər işi 2–4 nəfərə bölür, sonra birləşdirir), <b>Müzakirə</b> (rəhbər iştirakçıları özü seçir və aparır) və <b>Kampaniya</b>. Altdakı <b>Heyəti idarə et</b> siyahısında kimin nə etdiyi görünür, oradan işçi ilə söhbət açmaq, onun öyrənmə və kompüter bölməsinə keçmək, işə götürmək və ya çıxarmaq olar.</p>
+    <h3>Yekun otağı</h3>
+    <p><b>Yekun</b> düyməsi bütün böyük işlərin nəticəsini bir yerdə göstərir: komanda işi, müzakirə və kampaniya. Hər kartda kim apardı, kim qatıldı, iş nə vəziyyətdədir və <b>Yekunu aç</b> düyməsi var. Gedən müzakirəni buradan dayandırmaq, yarımçıq komanda işini rəhbərə yenidən böldürmək olar. Ayrı sənədlər və şəkillər qonşu bölmələrdədir.</p>
+    <p>Agent bazarı Komanda panelində, iş birjasının yanındadır. Model və API, müştərilər və ofisin öyrənməsi <b>İdarəetmə → Ayarlar</b> bölməsindədir.</p>
     <h3>Personaj paneli</h3>
     <ul>
       <li><b>Söhbət:</b> canlı yazışma.</li>
