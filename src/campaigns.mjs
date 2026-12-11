@@ -544,7 +544,7 @@ export function createCampaignRunner({
     stepRecord.startedAt = Date.now();
 
     emit({
-      type: 'campaign',
+      type: 'campaign-v2',
       phase: 'step-start',
       campaignId: camp.id,
       wave: waveIndex,
@@ -589,7 +589,7 @@ export function createCampaignRunner({
         lastDeltaAt = now;
         const text = typeof acc === 'string' ? acc : String(acc ?? '');
         emit({
-          type: 'campaign',
+          type: 'campaign-v2',
           phase: 'delta',
           campaignId: camp.id,
           wave: waveIndex,
@@ -631,7 +631,7 @@ export function createCampaignRunner({
     }
 
     emit({
-      type: 'campaign',
+      type: 'campaign-v2',
       phase: 'step-done',
       campaignId: camp.id,
       wave: waveIndex,
@@ -655,7 +655,7 @@ export function createCampaignRunner({
         await saveCampaign(camp);
 
         emit({
-          type: 'campaign',
+          type: 'campaign-v2',
           phase: 'wave-start',
           campaignId: camp.id,
           wave: w,
@@ -692,7 +692,7 @@ export function createCampaignRunner({
           await saveCampaign(camp);
 
           emit({
-            type: 'campaign',
+            type: 'campaign-v2',
             phase: 'checkpoint',
             campaignId: camp.id,
             wave: w,
@@ -728,7 +728,7 @@ export function createCampaignRunner({
       await saveCampaign(camp);
 
       emit({
-        type: 'campaign',
+        type: 'campaign-v2',
         phase: 'done',
         campaignId: camp.id,
         name: camp.brief.name,
@@ -749,7 +749,7 @@ export function createCampaignRunner({
             if (wv.status === 'running' || wv.status === 'waiting_approval') wv.status = 'cancelled';
           }
           await saveCampaign(camp);
-          emit({ type: 'campaign', phase: 'cancelled', campaignId: camp.id, campaign: camp });
+          emit({ type: 'campaign-v2', phase: 'cancelled', campaignId: camp.id, campaign: camp });
         }
       } else {
         camp.status = 'error';
@@ -762,7 +762,7 @@ export function createCampaignRunner({
         if (camp.waves[camp.currentWave]) camp.waves[camp.currentWave].status = 'error';
         await saveCampaign(camp);
         emit({
-          type: 'campaign',
+          type: 'campaign-v2',
           phase: 'error',
           campaignId: camp.id,
           error: camp.error,
@@ -859,7 +859,7 @@ export function createCampaignRunner({
     };
     activeRun.set(camp.id, run);
 
-    emit({ type: 'campaign', phase: 'start', campaignId: camp.id, campaign: camp });
+    emit({ type: 'campaign-v2', phase: 'start', campaignId: camp.id, campaign: camp });
 
     // Arxa planda dalğaları işə salırıq
     void runCampaignWaves(camp, template, run, campDirAbs);
@@ -910,7 +910,7 @@ export function createCampaignRunner({
     run.checkpointResolve = null;
     resolveGate({ approved: true, feedback: cleanFeedback });
 
-    emit({ type: 'campaign', phase: 'resumed', campaignId: camp.id, feedback: cleanFeedback });
+    emit({ type: 'campaign-v2', phase: 'resumed', campaignId: camp.id, feedback: cleanFeedback });
     return camp;
   }
 
@@ -933,7 +933,7 @@ export function createCampaignRunner({
     const previousOutput = step.output || '';
 
     emit({
-      type: 'campaign',
+      type: 'campaign-v2',
       phase: 'step-start',
       campaignId: camp.id,
       wave: step.wave,
@@ -972,7 +972,7 @@ export function createCampaignRunner({
         lastDeltaAt = now;
         const text = typeof acc === 'string' ? acc : String(acc ?? '');
         emit({
-          type: 'campaign',
+          type: 'campaign-v2',
           phase: 'delta',
           campaignId: camp.id,
           wave: step.wave,
@@ -1029,7 +1029,7 @@ export function createCampaignRunner({
     await saveCampaign(camp);
 
     emit({
-      type: 'campaign',
+      type: 'campaign-v2',
       phase: 'step-done',
       campaignId: camp.id,
       wave: step.wave,
@@ -1073,7 +1073,7 @@ export function createCampaignRunner({
         if (wv.status === 'running' || wv.status === 'waiting_approval') wv.status = 'cancelled';
       }
       await saveCampaign(camp);
-      emit({ type: 'campaign', phase: 'cancelled', campaignId: camp.id, campaign: camp });
+      emit({ type: 'campaign-v2', phase: 'cancelled', campaignId: camp.id, campaign: camp });
     }
 
     return camp;

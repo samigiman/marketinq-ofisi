@@ -2,7 +2,7 @@
 // provider hot-swap, multi-client workspaces & wave-based campaign v2.
 // Non-destructive addon mounted into #dock / #moreNav using origin/main's <dialog> pattern.
 
-import { live } from '../live.js';
+import { live, LIVING_EVENT_TYPES } from '../live.js';
 import { AGENTS, byId, syncStaff } from './agents.js';
 import { toast, renderTeam } from './ui.js';
 import { esc, icon, initDialog, openDialog, confirmDialog } from './util.js';
@@ -50,8 +50,6 @@ const state = {
   reviseTarget: null,
 };
 
-let sseSource = null;
-let lastSseStamp = '';
 
 /* ---------------- HTTP helper ---------------- */
 async function api(url, opts = {}) {
@@ -1715,8 +1713,7 @@ function applyDiscussionEvent(ev) {
 }
 
 function applyCampaignEvent(ev) {
-  const isV2 = Boolean(ev.campaign?.waves || ev.wave != null || ev.stepKey || ['wave-start', 'step-start', 'checkpoint', 'resumed'].includes(ev.phase) || (state.activeCampaign?.id && ev.campaignId === state.activeCampaign.id));
-  if (!isV2) return;
+  // Yalnız «campaign-v2» hadisələri gəlir — main kampaniya paneli ilə qarışmır.
   if (ev.campaign) {
     state.activeCampaign = ev.campaign;
   } else if (state.activeCampaign && (!ev.campaignId || state.activeCampaign.id === ev.campaignId)) {
@@ -1749,9 +1746,6 @@ function applyCampaignEvent(ev) {
 
 function handleLivingEvent(ev) {
   if (!ev || typeof ev !== 'object') return;
-  const sig = `${ev.type}|${ev.phase || ''}|${ev.discussionId || ev.campaignId || ev.agentId || ''}|${ev.chars || ''}`;
-  if (sig === lastSseStamp && ev.type === 'campaign') return;
-  lastSseStamp = sig;
 
   if (ev.type === 'snapshot') {
     if (ev.workspaces) state.workspaces = ev.workspaces;
@@ -1814,34 +1808,17 @@ function handleLivingEvent(ev) {
     if (dlg.open && state.tab === 'workspaces') renderWorkspacesTab();
     return;
   }
-  if (ev.type === 'campaign' || ev.type === 'v2-campaign') {
+  if (ev.type === 'campaign-v2') {
     applyCampaignEvent(ev);
   }
 }
 
-function connectLivingSse() {
-  if (sseSource || !live.on) return;
-  try {
-    sseSource = new EventSource('/api/events');
-    sseSource.onmessage = m => {
-      try { handleLivingEvent(JSON.parse(m.data)); } catch {}
-    };
-    sseSource.onerror = () => {
-      if (sseSource?.readyState === 2) {
-        sseSource.close();
-        sseSource = null;
-      }
-    };
-  } catch {}
-}
-
-for (const type of ['discussion', 'research', 'consult', 'learning', 'roster', 'settings', 'workspace', 'campaign', 'snapshot']) {
+// Hadisələr main live.js-in tək SSE axınından gəlir (ikinci EventSource açılmır).
+for (const type of [...LIVING_EVENT_TYPES, 'snapshot']) {
   live.sub(type, ev => handleLivingEvent({ type, ...ev }));
 }
 live.sub('hello', () => {
-  connectLivingSse();
   updateHeaderChips();
 });
 
 mountButtons();
-if (live.on) connectLivingSse();

@@ -318,7 +318,7 @@ export async function createLivingOffice({
 
   const campaignEmit = (ev) => {
     emit(ev);
-    if (ev?.type === 'campaign' && ev.phase === 'step-done') {
+    if (ev?.type === 'campaign-v2' && ev.phase === 'step-done') {
       const camp = store.getCampaign(ev.campaignId);
       const wsId = camp?.workspaceId || store.getActiveWorkspace()?.id || 'default';
       emit({ type: 'usage', workspaceId: wsId, usage: store.getUsageSummary(wsId) });
@@ -341,7 +341,7 @@ export async function createLivingOffice({
           emit({ type: 'learning', phase: kind, agentId: ev.agentId, dashboard });
         })().catch(() => {});
       }
-    } else if (ev?.type === 'campaign' && ev.phase === 'resumed') {
+    } else if (ev?.type === 'campaign-v2' && ev.phase === 'resumed') {
       const camp = store.getCampaign(ev.campaignId);
       const waveSteps = camp?.steps?.filter(s => s.wave === camp.currentWave && s.status === 'done') || [];
       const targetIds = [...new Set(waveSteps.map(s => s.agentId))];
@@ -972,7 +972,7 @@ export async function createLivingOffice({
           return json(res, 400, { error: e.message });
         }
         const saved = await store.setKpi(wsId, parsed);
-        emit({ type: 'kpi', workspaceId: wsId, kpi: saved });
+        emit({ type: 'kpi-v2', workspaceId: wsId, kpi: saved });
         return json(res, 200, { workspaceId: wsId, kpi: saved });
       }
 
