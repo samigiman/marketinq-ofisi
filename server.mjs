@@ -2008,7 +2008,17 @@ const PWA_ASSET = p => p === '/manifest.webmanifest' || p === '/sw.js' || p === 
 const REMOTE_LOGIN_OK = p => p === '/giris.html' || p === '/api/login' || p === '/css/tokens.css' || p === '/manifest.webmanifest' || p === '/sw.js' || p === '/offline.html' || p === '/js/pwa.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(p);
 const REMOTE_POST_OK = p => ['/api/task', '/api/task/retry', '/api/pc/file', '/api/team', '/api/team/retry', '/api/campaign', '/api/campaign/approve', '/api/campaign/discard', '/api/campaign/resume', '/api/campaign/control', '/api/chat', '/api/talk', '/api/feedback', '/api/ideas/generate',
   '/api/ideas/resolve', '/api/market/hire', '/api/market/career', '/api/staff/hire', '/api/staff/fire', '/api/logout', '/api/study', '/api/interview', '/api/staff/resign', '/api/image', '/api/image/png', '/api/social/photo'].includes(p)
-  || /^\/api\/world\/(?:propose|[a-z0-9]{4,24}\/(?:accept|reject|rename|demolish))$/.test(p); // Tikinti: yalnız redaktor sessiyası (baxış hesabı POST edə bilmir)
+  || /^\/api\/world\/(?:propose|[a-z0-9]{4,24}\/(?:accept|reject|rename|demolish))$/.test(p) // Tikinti: yalnız redaktor sessiyası (baxış hesabı POST edə bilmir)
+  || LAB_REMOTE_POST(p);
+// AI Lab: telefondan (girişli redaktor sessiyası) iş başlatmaq olar — müzakirə, məsləhət, araşdırma, v2 kampaniya,
+// heyət və bazardan işə götürmə. Ayarlar (API açarları), iş sahələri, idxal, agent faylları və bacarıqlar yalnız
+// ofisin kompüterindən dəyişir.
+function LAB_REMOTE_POST(p) {
+  return ['/api/discussion', '/api/consult', '/api/research', '/api/v2/campaign', '/api/roster/hire', '/api/marketplace/hire'].includes(p)
+    || /^\/api\/v2\/campaign\/[a-z0-9]{1,32}\/(?:approve|revise|cancel)$/i.test(p)
+    || /^\/api\/discussion\/[a-z0-9_-]{1,64}\/cancel$/i.test(p)
+    || /^\/api\/roster\/[a-z0-9_-]{1,64}\/fire$/i.test(p);
+}
 const LOCAL_ONLY_PAGE = p => p === '/setup.html' || p === '/setup.js' || (p.startsWith('/api/setup/') && p !== '/api/setup/logo') || p === '/api/access/audit';
 const VIEWER_READ = new Set(['/operations.html', '/team.js', '/live.js', '/api/health', '/api/setup', '/api/campaigns',
   '/api/kpi', '/api/kpi/template', '/api/campaign/asset', '/api/output', '/api/events']);
@@ -2452,7 +2462,9 @@ const server = http.createServer(async (req, res) => {
       if (input?.action === 'send') return json(res, 202, await messaging.send(input));
       return json(res, 400, { error: 'Kanal üçün düzgün əməliyyat seçin.' });
     }
-    if (await livingOffice.handle(req, res, url, { boundPort: server.address()?.port || PORT })) return;
+    // Uzaqdan gələn sorğu bura yalnız remoteGate-dən (giriş + eyni origin + icazəli POST siyahısı) keçibsə çatır.
+    const labRemote = !isLocalRequest(req) && Boolean(req.officeActor) && req.officeActor.role !== 'viewer';
+    if (await livingOffice.handle(req, res, url, { boundPort: server.address()?.port || PORT, trustedRemote: labRemote })) return;
     // İş başladan sorğular: günlük limit dolubsa və ya növbə uzundursa dərhal 429 (arxada səssiz xəta yox).
     if (req.method === 'POST' && ['/api/task', '/api/team', '/api/campaign/approve', '/api/campaign/resume', '/api/chat'].includes(url.pathname)) {
       const blocked = admission('task');

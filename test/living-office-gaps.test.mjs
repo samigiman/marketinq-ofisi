@@ -7,6 +7,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import http from 'node:http';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -277,5 +278,42 @@ describe('3D ofis: AI Lab hadisələri (lab-3d.js)', () => {
     assert.match(src, /learning: \[l\('Öyrənir'/);
     assert.match(src, /this\.activities\.lab \|\| this\.activities\.learn/);
     assert.match(src, /active\?\.kind === 'learn' \? 'learning'/);
+  });
+});
+
+describe('AI Lab telefondan (girişli sessiya ilə)', () => {
+  const PW = 'cox-uzun-ofis-sifresi';
+  const HOST = 'ofis.example', ORIGIN = 'https://ofis.example';
+  // Tunel sorğusu: başqa Host və yönləndirmə başlığı (test/telefon.test.mjs-dəki kimi)
+  const far = (base, method, p, { cookie, data } = {}) => new Promise((resolve, reject) => {
+    const u = new URL(base + p), body = data === undefined ? '' : JSON.stringify(data);
+    const h = { host: HOST, 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'https', ...(method !== 'GET' ? { origin: ORIGIN } : {}),
+      ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}) };
+    const r = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, headers: h },
+      x => { let b = ''; x.on('data', d => (b += d)); x.on('end', () => { let json = null; try { json = JSON.parse(b); } catch {} resolve({ status: x.statusCode, json, headers: x.headers }); }); });
+    r.on('error', reject); r.end(body);
+  });
+  let outDir, srv;
+  before(async () => { outDir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-remote-')); srv = await startServer(outDir, { REMOTE_CONTROL: '1', OFFICE_PASSWORD: PW, SOCIAL: '0' }); });
+  after(async () => { await srv?.stop(); if (outDir) await rm(outDir, { recursive: true, force: true }); });
+
+  it('girişsiz bağlıdır; girişlə iş başlatmaq olar, ayarlar yalnız ofisin kompüterindən', async () => {
+    assert.equal((await far(srv.base, 'GET', '/api/roster')).status, 401);
+    assert.equal((await far(srv.base, 'POST', '/api/consult', { data: { fromAgentId: 'cmo', toAgentId: 'copy', question: 'Salam?' } })).status, 401);
+
+    const login = await far(srv.base, 'POST', '/api/login', { data: { password: PW } });
+    assert.equal(login.status, 200);
+    const cookie = login.headers['set-cookie'][0].split(';')[0];
+
+    const roster = await far(srv.base, 'GET', '/api/roster', { cookie });
+    assert.equal(roster.status, 200);
+    assert.ok(roster.json.active.some(a => a.id === 'cmo'));
+    const consult = await far(srv.base, 'POST', '/api/consult', { cookie, data: { fromAgentId: 'cmo', toAgentId: 'copy', question: 'Başlıq necə olsun?' } });
+    assert.equal(consult.status, 200);
+    assert.ok(consult.json.answer.length > 0);
+
+    assert.equal((await far(srv.base, 'GET', '/api/settings', { cookie })).status, 403);
+    assert.equal((await far(srv.base, 'POST', '/api/settings', { cookie, data: { provider: 'mock' } })).status, 403);
+    assert.equal((await far(srv.base, 'POST', '/api/agent/skills', { cookie, data: { agentId: 'copy', name: 'X' } })).status, 403);
   });
 });

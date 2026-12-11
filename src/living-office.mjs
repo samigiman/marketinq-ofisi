@@ -559,7 +559,9 @@ export async function createLivingOffice({
     return false;
   }
 
-  async function handle(req, res, url, { boundPort } = {}) {
+  // trustedRemote: server.mjs uzaqdan gələn sorğunu öz giriş sistemi ilə yoxlayıb (telefon/Tailscale, redaktor sessiyası).
+  // Yalnız onda lokal host yoxlaması keçilir; girişsiz uzaq sorğu heç vaxt bura çatmır.
+  async function handle(req, res, url, { boundPort, trustedRemote = false } = {}) {
     const parsedUrl = url instanceof URL ? url : new URL(String(url || req?.url || '/'), 'http://localhost');
     let pathname;
     try {
@@ -573,9 +575,12 @@ export async function createLivingOffice({
       return false;
     }
 
-    const sec = checkSecurity(req, boundPort);
+    const sec = trustedRemote === true ? { ok: true } : checkSecurity(req, boundPort);
     if (!sec.ok) {
       return json(res, sec.status, { error: sec.error });
+    }
+    if (trustedRemote === true && pathname === '/api/settings') {
+      return json(res, 403, { error: 'Model və API ayarlarını yalnız ofisin kompüterindən dəyişmək olar' });
     }
 
     // LLM işi başladan sorğular main-in günlük limiti və növbəsindən keçir (dolubsa dərhal 429).
