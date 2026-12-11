@@ -317,3 +317,38 @@ describe('AI Lab telefondan (girişli sessiya ilə)', () => {
     assert.equal((await far(srv.base, 'POST', '/api/agent/skills', { cookie, data: { agentId: 'copy', name: 'X' } })).status, 403);
   });
 });
+
+describe('v2 kampaniya təsdiq nöqtəsi', () => {
+  it('status «waiting_approval» görünən an gələn təsdiq 409 almır (CI yarışı)', async () => {
+    const { createCampaignRunner } = await import('../src/campaigns.mjs');
+    const { TEAM } = await import('../public/team.js');
+    const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-cp-'));
+    const saved = new Map();
+    let gate = null;
+    // Yavaş anbar: təsdiq nöqtəsində saxlama yarımçıq qalır, status isə artıq yaddaşda dəyişib.
+    const store = {
+      async saveCampaign(c) {
+        saved.set(c.id, c);
+        if (c.status === 'waiting_approval' && !gate) await new Promise(r => { gate = r; });
+      },
+      getCampaign: id => saved.get(id) || null,
+      getActiveCampaign: () => null,
+      listCampaigns: () => [...saved.values()],
+    };
+    const providers = { run: async ({ mockFn }) => ({ text: mockFn ? mockFn() : 'ok', usage: {} }) };
+    const byId = Object.fromEntries(TEAM.map(t => [t.id, t]));
+    const runner = createCampaignRunner({ store, memory: null, providers, outDir: dir, byId });
+    try {
+      const camp = await runner.start({ templateId: 'seo-growth', brief: { name: 'Yarış' }, pauseAtCheckpoints: true });
+      await pollUntil(() => gate);
+      assert.equal(saved.get(camp.id).status, 'waiting_approval');
+      const approved = runner.approve(camp.id, ''); // saxlama hələ bitməyib
+      gate();
+      await approved;
+      await pollUntil(() => ['done', 'error'].includes(saved.get(camp.id).status) && saved.get(camp.id));
+      assert.equal(saved.get(camp.id).status, 'done', saved.get(camp.id).error);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

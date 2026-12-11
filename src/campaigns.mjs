@@ -712,23 +712,29 @@ export function createCampaignRunner({
 
         const isLastWave = w === template.waves.length - 1;
         if (wave.checkpoint && camp.pauseAtCheckpoints && !isLastWave) {
+          // Təsdiq qəbuledicisi status «waiting_approval» olmamışdan ƏVVƏL qurulur: status görünən kimi
+          // gələn təsdiq/ləğv sorğusu «Aktiv təsdiq nöqtəsi tapılmadı» (409) almasın.
+          let decided = null;
+          const decisionPromise = new Promise(resolve => {
+            run.checkpointResolve = d => { decided = d || {}; resolve(d); };
+          });
           camp.status = 'waiting_approval';
           camp.waitingCheckpoint = { wave: w, waveName: wave.name };
           if (camp.waves[w]) camp.waves[w].status = 'waiting_approval';
           await saveCampaign(camp);
 
-          emit({
-            type: 'campaign-v2',
-            phase: 'checkpoint',
-            campaignId: camp.id,
-            wave: w,
-            waveName: wave.name,
-            campaign: camp,
-          });
+          if (!decided) {
+            emit({
+              type: 'campaign-v2',
+              phase: 'checkpoint',
+              campaignId: camp.id,
+              wave: w,
+              waveName: wave.name,
+              campaign: camp,
+            });
+          }
 
-          const decision = await new Promise(resolve => {
-            run.checkpointResolve = resolve;
-          });
+          const decision = await decisionPromise;
           run.checkpointResolve = null;
 
           if (run.cancelled || decision?.cancelled || run.ac.signal.aborted) {
