@@ -429,3 +429,13 @@ describe('Codex baxışı düzəlişləri', () => {
     }
   });
 });
+
+describe('markdown linkləri', () => {
+  it('dırnaqlı ünvan link olmur (atributdan çıxma cəhdi)', async () => {
+    const { renderMarkdown } = await import('../public/js/markdown.js');
+    const html = renderMarkdown('[x](https://evil.example/"onclick="alert(1)) və [y](https://ok.example/a?b=1)');
+    assert.ok(!html.includes('evil.example'.concat('/&quot;')) || !/<a href="https:\/\/evil/.test(html));
+    assert.ok(!/<a href="https:\/\/evil/.test(html), html);
+    assert.match(html, /<a href="https:\/\/ok\.example\/a\?b=1"/);
+  });
+});

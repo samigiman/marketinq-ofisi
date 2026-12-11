@@ -29,7 +29,8 @@ function renderInline(text) {
   const links = [];
   s = s.replace(/\[([^\]]+)\]\(((?:\([^)\s]*\)|[^)\s])+)\)/g, (full, label, url) => {
     const cleanUrl = url.trim();
-    if (!SAFE_URL_RE.test(cleanUrl)) {
+    // Əlavə qoruma: dırnaq və ya bucaq mötərizəsi olan (escape olunmuş) ünvan link olmur.
+    if (!SAFE_URL_RE.test(cleanUrl) || /&(?:quot|lt|gt|#0*3[49]|#x0*2[27]);|['"<>]/i.test(cleanUrl)) {
       return formatEmphasis(label);
     }
     const idx = links.length;
