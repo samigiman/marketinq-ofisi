@@ -638,6 +638,7 @@ export function createCampaignRunner({
     await recordStepUsage(camp, step.id, result);
 
     const summary = await distillOutput(output, memory);
+    if (run.cancelled || run.ac.signal.aborted) throw makeAbortError(); // yazılış zamanı dayandırılıbsa «done» olmasın
     stepRecord.output = output;
     stepRecord.summary = summary;
     stepRecord.file = relFile;
@@ -690,7 +691,9 @@ export function createCampaignRunner({
         });
 
         const waveRecords = camp.steps.filter(s => s.wave === w);
-        await Promise.all(
+        // allSettled: xəta olsa da bütün addımların bitməsi (dayandırılması) gözlənilir,
+        // sonra kampaniya bir dəfə «error» kimi saxlanır — gec bitən addım statusu geri yazmasın.
+        const settled = await Promise.allSettled(
           wave.steps.map((step, idx) =>
             executeStep({
               camp,
@@ -711,6 +714,8 @@ export function createCampaignRunner({
             }),
           ),
         );
+        const rejected = settled.find(r => r.status === 'rejected');
+        if (rejected) throw run.failure || rejected.reason;
 
         if (run.cancelled || run.ac.signal.aborted) throw makeAbortError();
 
@@ -776,7 +781,8 @@ export function createCampaignRunner({
       });
     } catch (caught) {
       const e = run.failure || caught;
-      if (!run.failure && isAbortError(e, run)) {
+      // Rəhbər ləğv edibsə (cancel artıq saxlayıb və bildirib) xəta onu üstələməsin.
+      if (run.cancelled || (!run.failure && isAbortError(e, run))) {
         if (!run.cancelEmitted) {
           run.cancelEmitted = true;
           camp.status = 'cancelled';

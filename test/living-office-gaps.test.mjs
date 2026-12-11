@@ -499,3 +499,67 @@ describe('Cursor Bugbot düzəlişləri', () => {
     assert.match(src, /ev\.phase === 'error' \|\| ev\.phase === 'cancelled'\) \{\n      toast\(/);
   });
 });
+
+describe('Cursor Bugbot: dalğa xətası və ləğv', () => {
+  async function makeRunner(providers) {
+    const { createCampaignRunner } = await import('../src/campaigns.mjs');
+    const { TEAM } = await import('../public/team.js');
+    const dir = await mkdtemp(path.join(tmpdir(), 'ofis-gaps-bug2-'));
+    const saved = new Map();
+    const events = [];
+    const store = {
+      async saveCampaign(c) { saved.set(c.id, c); },
+      getCampaign: id => saved.get(id) || null, getActiveCampaign: () => null, listCampaigns: () => [...saved.values()],
+    };
+    const byId = Object.fromEntries(TEAM.map(t => [t.id, t]));
+    const runner = createCampaignRunner({ store, memory: null, providers, outDir: dir, byId, emit: ev => events.push(ev) });
+    return { runner, saved, events, dir };
+  }
+  const terminal = (events, id) => events.filter(e => e.campaignId === id && ['error', 'cancelled', 'done'].includes(e.phase)).map(e => e.phase);
+
+  it('xətadan sonra gec bitən addım «done» olmur, yalnız bir «error» hadisəsi var', async () => {
+    const providers = {
+      async run({ agentId }) {
+        if (agentId === 'marketer') throw new Error('Provayder xətası');
+        await new Promise(r => setTimeout(r, 60)); // siqnala baxmayan yavaş addım
+        return { text: 'gec cavab' };
+      },
+    };
+    const { runner, saved, events, dir } = await makeRunner(providers);
+    try {
+      const camp = await runner.start({ templateId: 'seo-growth', brief: { name: 'Gec' }, pauseAtCheckpoints: false });
+      await pollUntil(() => terminal(events, camp.id).length);
+      await new Promise(r => setTimeout(r, 100));
+      const c = saved.get(camp.id);
+      assert.equal(c.status, 'error');
+      assert.notEqual(c.steps.find(s => s.agentId === 'seo').status, 'done');
+      assert.deepEqual(terminal(events, camp.id), ['error']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('xəta pəncərəsində Rəhbərin ləğvi qalır, «error» onu üstələmir', async () => {
+    let release;
+    const slow = new Promise(r => { release = r; });
+    const providers = {
+      async run({ agentId }) {
+        if (agentId === 'marketer') throw new Error('Provayder xətası');
+        await slow;
+        return { text: 'gec' };
+      },
+    };
+    const { runner, saved, events, dir } = await makeRunner(providers);
+    try {
+      const camp = await runner.start({ templateId: 'seo-growth', brief: { name: 'Ləğv' }, pauseAtCheckpoints: false });
+      await new Promise(r => setTimeout(r, 20)); // marketer artıq xəta verib, seo hələ işləyir
+      await runner.cancel(camp.id);
+      release();
+      await new Promise(r => setTimeout(r, 50));
+      assert.equal(saved.get(camp.id).status, 'cancelled');
+      assert.deepEqual(terminal(events, camp.id), ['cancelled']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
