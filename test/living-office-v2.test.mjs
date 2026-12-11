@@ -7,6 +7,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 
 import { TEAM } from '../public/team.js';
 import { escapeHtml, renderMarkdown } from '../public/js/markdown.js';
@@ -250,6 +251,10 @@ describe('Unit: learning.mjs, markdown.js, tools.mjs & security.mjs', () => {
       const rel = await learning.selectRelevantSkills('copy', 'AIDA sloqan yaz', 2);
       assert.ok(rel.skills.some(s => s.name === 'AIDA Kopirayting'));
 
+      // Ölçülən: təlim server axınını dondurmur (ən uzun bloklanma), disk yazısı daxil ümumi vaxt yox.
+      // Ümumi vaxt paralel testli CI maşınında fayl yazısına görə 100 ms-i keçə bilir.
+      const loopDelay = monitorEventLoopDelay({ resolution: 5 });
+      loopDelay.enable();
       const t0 = performance.now();
       const step = await learning.trainStep('copy', {
         text: 'Müştəri yönümlü qısa AIDA reklam sloqanı hazırlandı',
@@ -259,7 +264,10 @@ describe('Unit: learning.mjs, markdown.js, tools.mjs & security.mjs', () => {
         kind: 'task',
       });
       const elapsed = performance.now() - t0;
-      assert.ok(elapsed < 100, `trainStep çox ləng oldu: ${elapsed}ms`);
+      loopDelay.disable();
+      const blockedMs = loopDelay.max / 1e6;
+      assert.ok(blockedMs < 100, `trainStep server axınını ${blockedMs}ms bloklayıb`);
+      assert.ok(elapsed < 2000, `trainStep çox ləng oldu: ${elapsed}ms`);
       assert.ok(step.epochs >= 1);
       assert.ok(step.xp >= 15);
 
